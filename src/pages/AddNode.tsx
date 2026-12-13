@@ -11,18 +11,22 @@ export default function AddNode() {
   const [description, setDescription] = useState("");
   const [ttl, setTtl] = useState("1h");
   const [insecure, setInsecure] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"ok" | "failed" | null>(null);
   const result = create.data;
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    setCopied(false);
+    setCopied(null);
     create.mutate({ description, ttl, ...(insecure ? { insecure: true } : {}) });
   }
 
   async function copy(text: string) {
-    await navigator.clipboard.writeText(text);
-    setCopied(true);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied("ok");
+    } catch {
+      setCopied("failed"); // no clipboard access (insecure context or denied permission)
+    }
   }
 
   return (
@@ -71,7 +75,8 @@ export default function AddNode() {
                 <Snippet label="Join token" value={result.token} onCopy={copy} />
               </>
             )}
-            {copied && <p className="text-green-700 dark:text-green-400">Copied to clipboard.</p>}
+            {copied === "ok" && <p className="text-green-700 dark:text-green-400">Copied to clipboard.</p>}
+            {copied === "failed" && <p className="text-red-700 dark:text-red-400">Couldn't copy automatically; select the text above and copy it manually.</p>}
             <p>
               Once the node joins it appears under <Link className="underline" to="/nodes">Nodes</Link>.
             </p>
