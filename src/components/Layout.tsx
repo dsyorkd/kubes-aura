@@ -1,3 +1,6 @@
+import { useEffect, useSyncExternalStore } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { live, startLiveUpdates } from "@/api/live";
 import { Cpu, LayoutDashboard, LogOut, Network } from "lucide-react";
 import { NavLink, Outlet, Navigate, useLocation } from "react-router-dom";
 import clsx from "clsx";
@@ -13,6 +16,13 @@ const NAV = [
 export default function Layout() {
   const { user, loading, logout } = useAuth();
   const loc = useLocation();
+  const qc = useQueryClient();
+  const isLive = useSyncExternalStore(live.subscribe, () => live.connected);
+  const signedIn = !!user;
+
+  // One socket for the whole signed-in session.
+  useEffect(() => (signedIn ? startLiveUpdates(qc) : undefined), [signedIn, qc]);
+
   if (loading) return <Loading />;
   if (!user) return <Navigate to="/login" replace state={{ from: loc.pathname + loc.search + loc.hash }} />;
 
@@ -33,6 +43,9 @@ export default function Layout() {
         <div className="mt-auto border-t border-slate-200 p-4 text-sm dark:border-slate-800">
           <div className="font-medium">{user.username}</div>
           <div className="text-xs text-slate-500">{user.role}</div>
+          <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-500" title={isLive ? "Receiving live updates" : "Polling for updates"}>
+            <span className={clsx("inline-block h-2 w-2 rounded-full", isLive ? "bg-green-500" : "bg-slate-400")} />{isLive ? "Live" : "Polling"}
+          </div>
           <button onClick={logout} className="mt-2 flex items-center gap-1.5 text-slate-600 hover:underline dark:text-slate-400">
             <LogOut size={14} />Sign out
           </button>

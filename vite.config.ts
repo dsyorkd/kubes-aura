@@ -12,10 +12,9 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      "/api": target,
+      "/api": { target, ws: true }, // includes /api/v1/ws
       "/health": target,
       "/ready": target,
-      "/ws": { target, ws: true },
     },
   },
 });
