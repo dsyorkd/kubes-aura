@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { useDeleteNode, valid, useNode, useNodeGPIO, useWriteGPIO } from "@/api/hooks";
+import { useClusters, useDeleteNode, useDeprovisionNode, useProvisionNode, valid, useNode, useNodeGPIO, useWriteGPIO } from "@/api/hooks";
 import { useAuth } from "@/auth/AuthContext";
 import { Button, Card, Empty, ErrorState, Loading, StatusBadge, fmtBytes, fmtTime } from "@/components/ui";
 
@@ -41,6 +42,7 @@ export default function NodeDetail() {
           {rows.map(([k, v]) => <div key={k}><dt className="text-slate-500">{k}</dt><dd className="font-medium">{v}</dd></div>)}
         </dl>
       </Card>
+      {can("operator") && <ClusterAssignment id={id} clusterId={n.cluster_id} />}
       <Card title="GPIO">
         {write.error && <ErrorState error={write.error} />}
         {gpio.isLoading ? <Loading /> : gpio.error ? <ErrorState error={gpio.error} /> :
@@ -64,5 +66,34 @@ export default function NodeDetail() {
         )}
       </Card>
     </div>
+  );
+}
+
+/** Only mounted for operators so viewers don't poll the cluster list. */
+function ClusterAssignment({ id, clusterId }: { id: number; clusterId?: number }) {
+  const clusters = useClusters();
+  const provision = useProvisionNode();
+  const deprovision = useDeprovisionNode();
+  const [target, setTarget] = useState("");
+  return (
+    <Card title="Cluster">
+      {provision.error && <ErrorState error={provision.error} />}
+      {deprovision.error && <ErrorState error={deprovision.error} />}
+      {clusterId ? (
+        <div className="flex items-center justify-between text-sm">
+          <span>Member of cluster #{clusterId}</span>
+          <Button variant="outline" disabled={deprovision.isPending} onClick={() => deprovision.mutate({ id })}>Remove from cluster</Button>
+        </div>
+      ) : (
+        <div className="flex items-center gap-2 text-sm">
+          <select aria-label="Cluster" value={target} onChange={(e) => setTarget(e.target.value)}
+            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 dark:border-slate-700 dark:bg-slate-950">
+            <option value="">Select a cluster…</option>
+            {clusters.data?.clusters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          <Button disabled={!target || provision.isPending} onClick={() => provision.mutate({ id, clusterId: Number(target) })}>Add to cluster</Button>
+        </div>
+      )}
+    </Card>
   );
 }
