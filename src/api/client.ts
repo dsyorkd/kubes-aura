@@ -1,36 +1,98 @@
-/**
- * API Client Wrapper
- *
- * This wraps the auto-generated API client with configuration and error handling.
- * DO NOT modify generated files directly - edit this wrapper instead.
- */
+import type { ApiErrorBody, TokenPair, User } from "./types";
 
-// TODO: Uncomment when API client is generated
-// import { OpenAPI } from './generated';
-// import { config } from '@/lib/config';
+const BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "/api/v1";
+const REFRESH_KEY = "kubes-aura.refresh";
 
-// Configure the generated client
-// OpenAPI.BASE = config.piController.apiBaseUrl;
-// OpenAPI.WITH_CREDENTIALS = true;
-// OpenAPI.CREDENTIALS = 'include';
-
-// Add auth token from localStorage
-// OpenAPI.TOKEN = async () => {
-//   const token = localStorage.getItem('auth_token');
-//   return token || '';
-// };
-
-// Export all generated services and models
-// export * from './generated';
-
-// Custom error handler
 export class ApiError extends Error {
-  constructor(
-    public status: number,
-    public statusText: string,
-    public body: any
-  ) {
-    super(`API Error ${status}: ${statusText}`);
-    this.name = 'ApiError';
+  constructor(public status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
   }
+}
+
+// The access token lives in memory only (15 min TTL). The refresh token is kept
+// in localStorage so a reload doesn't force a re-login.
+let accessToken: string | null = null;
+let onSessionLost: () => void = () => {};
+let refreshing: Promise<TokenPair | null> | null = null;
+// Bumped on every clear() so a refresh that finishes after logout can't revive the session.
+let generation = 0;
+
+export const session = {
+  get token() { return accessToken; },
+  get refreshToken() { return localStorage.getItem(REFRESH_KEY); },
+  set(pair: TokenPair) {
+    accessToken = pair.access_token;
+    localStorage.setItem(REFRESH_KEY, pair.refresh_token);
+  },
+  clear() {
+    generation++;
+    accessToken = null;
+    localStorage.removeItem(REFRESH_KEY);
+  },
+  onLost(fn: () => void) { onSessionLost = fn; },
+};
+
+async function parse<T>(res: Response): Promise<T> {
+  if (res.ok) return (res.status === 204 ? undefined : await res.json()) as T;
+  let body: ApiErrorBody = {};
+  try { body = await res.json(); } catch { /* non-JSON error body */ }
+  throw new ApiError(res.status, body.message ?? body.error ?? res.statusText);
+}
+
+function send(path: string, init: RequestInit, withAuth: boolean) {
+  const headers = new Headers(init.headers);
+  if (init.body) headers.set("Content-Type", "application/json");
+  if (withAuth && accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
+  return fetch(`${BASE}${path}`, { ...init, headers });
+}
+
+export async function refreshSession(): Promise<TokenPair | null> {
+  const rt = session.refreshToken;
+  if (!rt) return null;
+  const gen = generation;
+  refreshing ??= (async () => {
+    try {
+      const res = await send("/auth/refresh", {
+        method: "POST", body: JSON.stringify({ refresh_token: rt }),
+      }, false);
+      const pair = await parse<TokenPair>(res);
+      if (gen !== generation) return null; // logged out while refreshing
+      session.set(pair);
+      return pair;
+    } catch {
+      if (gen === generation) session.clear();
+      return null;
+    } finally {
+      refreshing = null;
+    }
+  })();
+  return refreshing;
+}
+
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  let res = await send(path, init, true);
+  if (res.status === 401 && session.refreshToken) {
+    if (await refreshSession()) res = await send(path, init, true);
+  }
+  if (res.status === 401) onSessionLost();
+  return parse<T>(res);
+}
+
+export const api = {
+  get: <T>(path: string) => request<T>(path),
+  post: <T>(path: string, body?: unknown) =>
+    request<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) }),
+  put: <T>(path: string, body: unknown) =>
+    request<T>(path, { method: "PUT", body: JSON.stringify(body) }),
+  del: <T>(path: string) => request<T>(path, { method: "DELETE" }),
+};
+
+export async function login(username: string, password: string): Promise<User> {
+  const res = await send("/auth/login", {
+    method: "POST", body: JSON.stringify({ username, password }),
+  }, false);
+  const pair = await parse<TokenPair>(res);
+  session.set(pair);
+  return pair.user;
 }

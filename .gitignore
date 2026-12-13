@@ -6,39 +6,32 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
+dev-debug.log
 
-node_modules
+# Dependencies and build output
+node_modules/
 dist
 dist-ssr
 *.local
+
+# Environment variables
+.env
+.env.*
+!.env.example
 
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
 .idea
-.DS_Store
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
 
-
-.mcp.json
-bun.lockb
-
-
-dev-debug.log
-# Dependency directories
-node_modules/
-# Environment variables
-.env
-.vscode
 # OS specific
+.DS_Store
+Thumbs.db
 
-# Task files
-# tasks.json
-# tasks/
-
-# Generated API client (regenerate with npm run generate-api)
-src/api/generated/ 
+# Local tooling
+.mcp.json
