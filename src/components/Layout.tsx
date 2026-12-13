@@ -30,7 +30,7 @@ export default function Layout() {
             </NavLink>
           ))}
         </nav>
-        <div className="mt-auto hidden border-t border-slate-200 p-4 text-sm md:block dark:border-slate-800">
+        <div className="mt-auto border-t border-slate-200 p-4 text-sm dark:border-slate-800">
           <div className="font-medium">{user.username}</div>
           <div className="text-xs text-slate-500">{user.role}</div>
           <button onClick={logout} className="mt-2 flex items-center gap-1.5 text-slate-600 hover:underline dark:text-slate-400">
