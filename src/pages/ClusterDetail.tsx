@@ -1,12 +1,16 @@
-import { useParams } from "react-router-dom";
-import { useCluster, useClusterNodes, valid } from "@/api/hooks";
+import { useNavigate, useParams } from "react-router-dom";
+import { useCluster, useClusterNodes, useDeleteCluster, valid } from "@/api/hooks";
+import { useAuth } from "@/auth/AuthContext";
 import NodeTable from "@/components/NodeTable";
-import { Card, ErrorState, Loading, StatusBadge } from "@/components/ui";
+import { Button, Card, ErrorState, Loading, StatusBadge } from "@/components/ui";
 
 export default function ClusterDetail() {
   const id = Number(useParams().id);
   const cluster = useCluster(id);
   const nodes = useClusterNodes(id);
+  const nav = useNavigate();
+  const { can } = useAuth();
+  const del = useDeleteCluster();
 
   if (!valid(id)) return <ErrorState error={new Error("Invalid cluster id")} />;
   if (cluster.isLoading) return <Loading />;
@@ -15,7 +19,16 @@ export default function ClusterDetail() {
 
   return (
     <div className="space-y-6">
-      <h1 className="flex items-center gap-3 text-2xl font-bold">{c.name}<StatusBadge status={c.status} /></h1>
+      <div className="flex items-center justify-between">
+        <h1 className="flex items-center gap-3 text-2xl font-bold">{c.name}<StatusBadge status={c.status} /></h1>
+        {can("admin") && (
+          <Button variant="danger" disabled={del.isPending}
+            onClick={() => { if (confirm(`Delete cluster ${c.name}?`)) del.mutate(id, { onSuccess: () => nav("/clusters") }); }}>
+            Delete
+          </Button>
+        )}
+      </div>
+      {del.error && <ErrorState error={del.error} />}
       <Card title="Details">
         <dl className="grid grid-cols-2 gap-4 text-sm md:grid-cols-3">
           <div><dt className="text-slate-500">Description</dt><dd className="font-medium">{c.description || "–"}</dd></div>

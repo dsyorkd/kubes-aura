@@ -61,3 +61,50 @@ export function useDeleteNode() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["nodes"] }),
   });
 }
+
+// ---- Mutations -------------------------------------------------------------
+
+export function useCreateCluster() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { name: string; description: string }) => api.post<Cluster>("/clusters", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["clusters"] }),
+  });
+}
+
+export function useDeleteCluster() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api.del(`/clusters/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["clusters"] }),
+  });
+}
+
+export interface NewNode {
+  name: string;
+  ip_address: string;
+  mac_address: string;
+  role: "master" | "worker";
+}
+
+export function useCreateNode() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: NewNode) => api.post<PiNode>("/nodes", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["nodes"] }),
+  });
+}
+
+function useNodeAssignment(op: "provision" | "deprovision") {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, clusterId }: { id: number; clusterId?: number }) =>
+      api.post(`/nodes/${id}/${op}`, op === "provision" ? { cluster_id: clusterId } : undefined),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["nodes"] });
+      qc.invalidateQueries({ queryKey: ["clusters"] });
+    },
+  });
+}
+export const useProvisionNode = () => useNodeAssignment("provision");
+export const useDeprovisionNode = () => useNodeAssignment("deprovision");
