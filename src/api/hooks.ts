@@ -76,7 +76,10 @@ export function useDeleteCluster() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => api.del(`/clusters/${id}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["clusters"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["clusters"] });
+      qc.invalidateQueries({ queryKey: ["nodes"] }); // member nodes become unassigned
+    },
   });
 }
 

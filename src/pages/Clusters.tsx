@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { useClusters } from "@/api/hooks";
 import { useAuth } from "@/auth/AuthContext";
-import { Button, Card, Empty, ErrorState, Loading, StatusBadge } from "@/components/ui";
+import { Card, LinkButton, Empty, ErrorState, Loading, StatusBadge } from "@/components/ui";
 
 export default function Clusters() {
   const { data, isLoading, error } = useClusters();
@@ -10,7 +10,7 @@ export default function Clusters() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">Clusters</h1>
-        {can("operator") && <Link to="/clusters/new"><Button type="button">New cluster</Button></Link>}
+        {can("operator") && <LinkButton to="/clusters/new">New cluster</LinkButton>}
       </div>
       {isLoading ? <Loading /> : error ? <ErrorState error={error} /> : (
         <Card>

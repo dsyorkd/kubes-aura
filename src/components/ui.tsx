@@ -1,5 +1,6 @@
 import clsx from "clsx";
 import { Loader2 } from "lucide-react";
+import { Link, type LinkProps } from "react-router-dom";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 
 export function Card({ title, action, children, className }: {
@@ -39,19 +40,23 @@ export function StatusBadge({ status }: { status: string }) {
   );
 }
 
-export function Button({ variant = "default", className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "default" | "outline" | "danger" }) {
-  return (
-    <button
-      {...p}
-      className={clsx(
-        "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-50",
-        variant === "default" && "bg-indigo-600 text-white hover:bg-indigo-500",
-        variant === "outline" && "border border-slate-300 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800",
-        variant === "danger" && "bg-red-600 text-white hover:bg-red-500",
-        className,
-      )}
-    />
+type Variant = "default" | "outline" | "danger";
+const buttonClass = (variant: Variant, className?: string) =>
+  clsx(
+    "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-50",
+    variant === "default" && "bg-indigo-600 text-white hover:bg-indigo-500",
+    variant === "outline" && "border border-slate-300 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800",
+    variant === "danger" && "bg-red-600 text-white hover:bg-red-500",
+    className,
   );
+
+export function Button({ variant = "default", className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
+  return <button {...p} className={buttonClass(variant, className)} />;
+}
+
+/** A link that looks like a button; avoids nesting a <button> inside an <a>. */
+export function LinkButton({ variant = "default", className, ...p }: LinkProps & { variant?: Variant }) {
+  return <Link {...p} className={buttonClass(variant, className)} />;
 }
 
 export function Loading() {
