@@ -120,9 +120,11 @@ export interface JoinToken {
   install_command?: string;
   /** Why there is no install command, or a caveat about the one returned (e.g. no TLS, localhost). */
   install_warning?: string;
+  /** Files for a Raspberry Pi OS boot partition, keyed by file name (pi-join.conf, pi-join.sh). Absent on older controllers. */
+  boot_files?: Record<string, string>;
 }
 
 export const useCreateJoinToken = () =>
   useMutation({
-    mutationFn: (body: { description: string; ttl: string; insecure?: boolean }) => api.post<JoinToken>("/join-tokens", body),
+    mutationFn: (body: { description: string; ttl: string; insecure?: boolean; node_name?: string }) => api.post<JoinToken>("/join-tokens", body),
   });
