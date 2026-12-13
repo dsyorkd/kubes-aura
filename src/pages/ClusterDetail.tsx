@@ -1,5 +1,5 @@
 import { useParams } from "react-router-dom";
-import { useCluster, useClusterNodes } from "@/api/hooks";
+import { useCluster, useClusterNodes, valid } from "@/api/hooks";
 import NodeTable from "@/components/NodeTable";
 import { Card, ErrorState, Loading, StatusBadge } from "@/components/ui";
 
@@ -8,6 +8,7 @@ export default function ClusterDetail() {
   const cluster = useCluster(id);
   const nodes = useClusterNodes(id);
 
+  if (!valid(id)) return <ErrorState error={new Error("Invalid cluster id")} />;
   if (cluster.isLoading) return <Loading />;
   if (cluster.error || !cluster.data) return <ErrorState error={cluster.error ?? new Error("Cluster not found")} />;
   const c = cluster.data;

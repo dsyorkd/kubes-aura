@@ -1,5 +1,5 @@
 import { useNavigate, useParams } from "react-router-dom";
-import { useDeleteNode, useNode, useNodeGPIO, useWriteGPIO } from "@/api/hooks";
+import { useDeleteNode, valid, useNode, useNodeGPIO, useWriteGPIO } from "@/api/hooks";
 import { useAuth } from "@/auth/AuthContext";
 import { Button, Card, Empty, ErrorState, Loading, StatusBadge, fmtBytes, fmtTime } from "@/components/ui";
 
@@ -12,6 +12,7 @@ export default function NodeDetail() {
   const write = useWriteGPIO(id);
   const del = useDeleteNode();
 
+  if (!valid(id)) return <ErrorState error={new Error("Invalid node id")} />;
   if (node.isLoading) return <Loading />;
   if (node.error || !node.data) return <ErrorState error={node.error ?? new Error("Node not found")} />;
   const n = node.data;

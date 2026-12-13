@@ -34,7 +34,7 @@ const COLORS: Record<string, string> = {
 export function StatusBadge({ status }: { status: string }) {
   return (
     <span className={clsx("inline-block rounded-full px-2 py-0.5 text-xs font-medium", COLORS[TONES[status] ?? "gray"])}>
-      {status.replace("_", " ")}
+      {status.replace(/_/g, " ")}
     </span>
   );
 }

@@ -14,7 +14,7 @@ export default function Layout() {
   const { user, loading, logout } = useAuth();
   const loc = useLocation();
   if (loading) return <Loading />;
-  if (!user) return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
+  if (!user) return <Navigate to="/login" replace state={{ from: loc.pathname + loc.search + loc.hash }} />;
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">

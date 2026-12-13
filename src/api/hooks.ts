@@ -2,6 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import type { Cluster, GPIODevice, PiNode, SystemMetrics } from "./types";
 
+/** Route params can be NaN/0; don't fire requests for those. */
+export const valid = (id: number) => Number.isInteger(id) && id > 0;
+
 const POLL = 10_000; // ms; replaced by WebSocket push in a later phase
 
 export const useNodes = () =>
@@ -12,12 +15,13 @@ export const useNodes = () =>
   });
 
 export const useNode = (id: number) =>
-  useQuery({ queryKey: ["nodes", id], queryFn: () => api.get<PiNode>(`/nodes/${id}`), refetchInterval: POLL });
+  useQuery({ queryKey: ["nodes", id], queryFn: () => api.get<PiNode>(`/nodes/${id}`), enabled: valid(id), refetchInterval: POLL });
 
 export const useNodeGPIO = (id: number) =>
   useQuery({
     queryKey: ["nodes", id, "gpio"],
     queryFn: () => api.get<{ devices: GPIODevice[] }>(`/nodes/${id}/gpio`),
+    enabled: valid(id),
     refetchInterval: POLL,
   });
 
@@ -29,12 +33,13 @@ export const useClusters = () =>
   });
 
 export const useCluster = (id: number) =>
-  useQuery({ queryKey: ["clusters", id], queryFn: () => api.get<Cluster>(`/clusters/${id}`) });
+  useQuery({ queryKey: ["clusters", id], queryFn: () => api.get<Cluster>(`/clusters/${id}`), enabled: valid(id) });
 
 export const useClusterNodes = (id: number) =>
   useQuery({
     queryKey: ["clusters", id, "nodes"],
     queryFn: () => api.get<{ nodes: PiNode[] }>(`/clusters/${id}/nodes`),
+    enabled: valid(id),
     refetchInterval: POLL,
   });
 
