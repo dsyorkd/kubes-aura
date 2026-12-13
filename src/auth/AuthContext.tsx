@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { login as apiLogin, refreshSession, session } from "@/api/client";
 import type { Role, User } from "@/api/types";
 
@@ -19,7 +20,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const logout = useCallback(() => { session.clear(); setUser(null); }, []);
+  const queryClient = useQueryClient();
+
+  // Drop cached API data too, so the next user never sees the previous user's nodes/GPIO.
+  const logout = useCallback(() => { session.clear(); queryClient.clear(); setUser(null); }, [queryClient]);
 
   useEffect(() => {
     session.onLost(logout);

@@ -15,6 +15,8 @@ export class ApiError extends Error {
 let accessToken: string | null = null;
 let onSessionLost: () => void = () => {};
 let refreshing: Promise<TokenPair | null> | null = null;
+// Bumped on every clear() so a refresh that finishes after logout can't revive the session.
+let generation = 0;
 
 export const session = {
   get token() { return accessToken; },
@@ -24,6 +26,7 @@ export const session = {
     localStorage.setItem(REFRESH_KEY, pair.refresh_token);
   },
   clear() {
+    generation++;
     accessToken = null;
     localStorage.removeItem(REFRESH_KEY);
   },
@@ -47,16 +50,18 @@ function send(path: string, init: RequestInit, withAuth: boolean) {
 export async function refreshSession(): Promise<TokenPair | null> {
   const rt = session.refreshToken;
   if (!rt) return null;
+  const gen = generation;
   refreshing ??= (async () => {
     try {
       const res = await send("/auth/refresh", {
         method: "POST", body: JSON.stringify({ refresh_token: rt }),
       }, false);
       const pair = await parse<TokenPair>(res);
+      if (gen !== generation) return null; // logged out while refreshing
       session.set(pair);
       return pair;
     } catch {
-      session.clear();
+      if (gen === generation) session.clear();
       return null;
     } finally {
       refreshing = null;
