@@ -1,92 +1,58 @@
-/**
- * React Query Hooks for API
- *
- * Custom hooks that wrap the generated API client with React Query
- */
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "./client";
+import type { Cluster, GPIODevice, PiNode, SystemMetrics } from "./types";
 
-import { useQuery, useMutation, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
-// TODO: Uncomment when API client is generated
-// import { DefaultService } from './generated/services/DefaultService';
+const POLL = 10_000; // ms; replaced by WebSocket push in a later phase
 
-// TODO: Implement hooks when API client is generated
+export const useNodes = () =>
+  useQuery({
+    queryKey: ["nodes"],
+    queryFn: () => api.get<{ nodes: PiNode[]; total: number }>("/nodes?limit=200"),
+    refetchInterval: POLL,
+  });
 
-// Health hooks
-// export function useHealth(options?: Omit<UseQueryOptions<any>, 'queryKey' | 'queryFn'>) {
-//   return useQuery({
-//     queryKey: ['health'],
-//     queryFn: () => DefaultService.health(),
-//     ...options,
-//   });
-// }
+export const useNode = (id: number) =>
+  useQuery({ queryKey: ["nodes", id], queryFn: () => api.get<PiNode>(`/nodes/${id}`), refetchInterval: POLL });
 
-// export function useReadiness(options?: Omit<UseQueryOptions<any>, 'queryKey' | 'queryFn'>) {
-//   return useQuery({
-//     queryKey: ['ready'],
-//     queryFn: () => DefaultService.ready(),
-//     ...options,
-//   });
-// }
+export const useNodeGPIO = (id: number) =>
+  useQuery({
+    queryKey: ["nodes", id, "gpio"],
+    queryFn: () => api.get<{ devices: GPIODevice[] }>(`/nodes/${id}/gpio`),
+    refetchInterval: POLL,
+  });
 
-// Cluster hooks
-// export function useClusters(params?: { limit?: number; offset?: number }) {
-//   return useQuery({
-//     queryKey: ['clusters', params],
-//     queryFn: () => DefaultService.clusters(params?.limit, params?.offset),
-//   });
-// }
+export const useClusters = () =>
+  useQuery({
+    queryKey: ["clusters"],
+    queryFn: () => api.get<{ clusters: Cluster[]; total: number }>("/clusters?limit=200"),
+    refetchInterval: POLL,
+  });
 
-// export function useCluster(id: string) {
-//   return useQuery({
-//     queryKey: ['clusters', id],
-//     queryFn: () => DefaultService.clusters1(id),
-//     enabled: !!id,
-//   });
-// }
+export const useCluster = (id: number) =>
+  useQuery({ queryKey: ["clusters", id], queryFn: () => api.get<Cluster>(`/clusters/${id}`) });
 
-// export function useCreateCluster() {
-//   const queryClient = useQueryClient();
+export const useClusterNodes = (id: number) =>
+  useQuery({
+    queryKey: ["clusters", id, "nodes"],
+    queryFn: () => api.get<{ nodes: PiNode[] }>(`/clusters/${id}/nodes`),
+    refetchInterval: POLL,
+  });
 
-//   return useMutation({
-//     mutationFn: (cluster: any) => DefaultService.clusters2(cluster),
-//     onSuccess: () => {
-//       queryClient.invalidateQueries({ queryKey: ['clusters'] });
-//     },
-//   });
-// }
+export const useMetrics = () =>
+  useQuery({ queryKey: ["metrics"], queryFn: () => api.get<SystemMetrics>("/system/metrics"), refetchInterval: POLL });
 
-// Node hooks
-// export function useNodes(params?: {
-//   limit?: number;
-//   offset?: number;
-//   includeGpio?: boolean;
-//   clusterId?: number;
-//   status?: string;
-//   role?: string;
-//   discoveryMethod?: string;
-//   nodeType?: string;
-// }) {
-//   return useQuery({
-//     queryKey: ['nodes', params],
-//     queryFn: () =>
-//       DefaultService.nodes(
-//         params?.limit,
-//         params?.offset,
-//         params?.includeGpio,
-//         params?.clusterId,
-//         params?.status,
-//         params?.role,
-//         params?.discoveryMethod,
-//         params?.nodeType
-//       ),
-//   });
-// }
+export function useWriteGPIO(nodeId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, value }: { id: number; value: number }) => api.post(`/gpio/${id}/write`, { value }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["nodes", nodeId, "gpio"] }),
+  });
+}
 
-// export function useNode(id: string) {
-//   return useQuery({
-//     queryKey: ['nodes', id],
-//     queryFn: () => DefaultService.nodes1(id),
-//     enabled: !!id,
-//   });
-// }
-
-// Add more hooks as needed for other endpoints
+export function useDeleteNode() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api.del(`/nodes/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["nodes"] }),
+  });
+}
