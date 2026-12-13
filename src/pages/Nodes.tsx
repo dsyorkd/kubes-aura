@@ -13,6 +13,7 @@ export default function Nodes() {
         <h1 className="text-2xl font-bold">Nodes</h1>
         <div className="flex gap-2">
           {can("operator") && <Link to="/nodes/new"><Button variant="outline" type="button">Register manually</Button></Link>}
+          {can("admin") && <Link to="/nodes/add"><Button type="button">Add node</Button></Link>}
         </div>
       </div>
       {isLoading ? <Loading /> : error ? <ErrorState error={error} /> : <Card><NodeTable nodes={data?.nodes ?? []} /></Card>}

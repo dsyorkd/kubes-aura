@@ -12,6 +12,7 @@ import Clusters from "@/pages/Clusters";
 import ClusterDetail from "@/pages/ClusterDetail";
 import NewCluster from "@/pages/NewCluster";
 import NewNode from "@/pages/NewNode";
+import AddNode from "@/pages/AddNode";
 import "./index.css";
 
 const queryClient = new QueryClient({
@@ -28,6 +29,7 @@ createRoot(document.getElementById("root")!).render(
             <Route element={<Layout />}>
               <Route index element={<Dashboard />} />
               <Route path="nodes" element={<Nodes />} />
+              <Route path="nodes/add" element={<AddNode />} />
               <Route path="nodes/new" element={<NewNode />} />
               <Route path="nodes/:id" element={<NodeDetail />} />
               <Route path="clusters" element={<Clusters />} />

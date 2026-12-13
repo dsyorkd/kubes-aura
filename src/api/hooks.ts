@@ -108,3 +108,16 @@ function useNodeAssignment(op: "provision" | "deprovision") {
 }
 export const useProvisionNode = () => useNodeAssignment("provision");
 export const useDeprovisionNode = () => useNodeAssignment("deprovision");
+
+export interface JoinToken {
+  id: number;
+  token: string;
+  expires_at: string;
+  /** Present when the controller can generate a one-line install command. */
+  install_command?: string;
+}
+
+export const useCreateJoinToken = () =>
+  useMutation({
+    mutationFn: (body: { description: string; ttl: string; insecure?: boolean }) => api.post<JoinToken>("/join-tokens", body),
+  });
