@@ -115,6 +115,8 @@ export interface JoinToken {
   expires_at: string;
   /** Present when the controller can generate a one-line install command. */
   install_command?: string;
+  /** Why there is no install command, or a caveat about the one returned (e.g. no TLS, localhost). */
+  install_warning?: string;
 }
 
 export const useCreateJoinToken = () =>

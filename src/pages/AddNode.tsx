@@ -54,13 +54,20 @@ export default function AddNode() {
         <Card title="2. Run this on the new node">
           <div className="space-y-3 text-sm">
             <p>This token works once and expires {fmtTime(result.expires_at)}. It is shown only now.</p>
+            {result.install_warning && (
+              <p role="alert" className="rounded-md bg-amber-50 p-3 text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                {result.install_warning}
+              </p>
+            )}
             {result.install_command ? (
               <Snippet label="Install command" value={result.install_command} onCopy={copy} />
             ) : (
               <>
-                <p className="rounded-md bg-amber-50 p-3 text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-                  This controller doesn't return an install command yet, so only the token is available.
-                </p>
+                {!result.install_warning && (
+                  <p className="rounded-md bg-amber-50 p-3 text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                    This controller doesn't return an install command yet, so only the token is available.
+                  </p>
+                )}
                 <Snippet label="Join token" value={result.token} onCopy={copy} />
               </>
             )}
