@@ -1,0 +1,299 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
+import clsx from "clsx";
+import { Check } from "lucide-react";
+import { useBootstrapCluster, useClusters, useCreateCluster, useNodes, useProvisionNode } from "@/api/hooks";
+import type { PiNode } from "@/api/types";
+import { useAuth } from "@/auth/AuthContext";
+import BlinkLed from "@/components/BlinkLed";
+import { Button, Card, ErrorState, Field, LinkButton, Loading, inputClass } from "@/components/ui";
+import {
+  PRESETS, freeNodes, nextAction, nodesNeeded, planProblems, progressPercent, suggestPlan, type Plan, type Preset,
+} from "./plan";
+import Topology, { type Slot } from "./Topology";
+
+const STEPS = ["Layout", "Pick Pis", "Review", "Build", "Try it"] as const;
+const GB = 1024 ** 3;
+const SAVED = "kubes-aura.k8s-project";
+
+interface Saved { step: number; presetId: string; plan: Plan }
+
+/** The build outlives the page, so a reload mid-build resumes at the build step with the same plan. */
+function loadSaved(): Saved | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(SAVED) ?? "null") as Saved | null;
+    return s && s.step >= 3 && s.plan && Array.isArray(s.plan.workers) ? s : null;
+  } catch {
+    return null;
+  }
+}
+const describe = (n: PiNode) => `${n.name} · ${n.memory ? `${Math.round(n.memory / GB)} GB` : "? GB"} · ${n.ip_address}`;
+
+/** Build a Kubernetes cluster: choose a layout, choose Pis, review, watch it build, then try it. */
+export default function KubernetesProject() {
+  const nodesQ = useNodes();
+  const clustersQ = useClusters();
+  const saved = useRef(loadSaved()).current;
+  const [step, setStep] = useState(saved?.step ?? 0);
+  const [preset, setPreset] = useState<Preset>(PRESETS.find((p) => p.id === saved?.presetId) ?? PRESETS[0]);
+  const [plan, setPlan] = useState<Plan>(saved?.plan ?? { name: "homelab", workers: [] });
+
+  useEffect(() => {
+    if (step >= 3 && step < 4) localStorage.setItem(SAVED, JSON.stringify({ step, presetId: preset.id, plan }));
+    else localStorage.removeItem(SAVED);
+  }, [step, preset, plan]);
+
+  if (nodesQ.isLoading || clustersQ.isLoading) return <Loading />;
+  if (nodesQ.error || clustersQ.error) return <ErrorState error={nodesQ.error ?? clustersQ.error} />;
+  const nodes = nodesQ.data?.nodes ?? [];
+
+  function choose(p: Preset) {
+    setPreset(p);
+    setPlan((cur) => suggestPlan(p, nodes, cur.name));
+    setStep(1);
+  }
+
+  return (
+    <div className="max-w-3xl space-y-6">
+      <div>
+        <Link className="text-sm text-slate-500 hover:underline" to="/projects">← All projects</Link>
+        <h1 className="mt-1 text-2xl font-bold">Build a Kubernetes cluster</h1>
+        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+          Kubernetes runs your apps across several computers and keeps them going when one fails. Pick a layout, and we'll install it on your Pis.
+        </p>
+      </div>
+      <Stepper step={step} onJump={(i) => i < step && step !== 3 && setStep(i)} />
+
+      {step === 0 && <LayoutStep onChoose={choose} nodes={nodes} />}
+      {step === 1 && <PickStep preset={preset} plan={plan} setPlan={setPlan} nodes={nodes} onBack={() => setStep(0)} onNext={() => setStep(2)} />}
+      {step === 2 && <ReviewStep preset={preset} plan={plan} setPlan={setPlan} nodes={nodes} onBack={() => setStep(1)} onBuild={() => setStep(3)} />}
+      {step === 3 && <BuildStep plan={plan} onDone={() => setStep(4)} />}
+      {step === 4 && <TryStep plan={plan} nodes={nodes} />}
+    </div>
+  );
+}
+
+function Stepper({ step, onJump }: { step: number; onJump: (i: number) => void }) {
+  return (
+    <ol className="flex flex-wrap gap-2" aria-label="Progress">
+      {STEPS.map((label, i) => (
+        <li key={label} aria-current={i === step ? "step" : undefined}>
+          <button type="button" onClick={() => onJump(i)} disabled={i >= step}
+            className={clsx("flex items-center gap-2 rounded-full border px-3 py-1 text-sm disabled:cursor-default",
+              i < step && "border-green-300 bg-green-50 text-green-800 dark:border-green-900 dark:bg-green-950 dark:text-green-300",
+              i === step && "border-indigo-400 bg-indigo-50 font-medium text-indigo-800 dark:border-indigo-700 dark:bg-indigo-950 dark:text-indigo-200",
+              i > step && "border-slate-200 text-slate-500 dark:border-slate-800")}>
+            {i < step ? <Check size={14} aria-label="done" /> : <span className="text-xs">{i + 1}</span>}
+            {label}
+          </button>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+const slotsFor = (preset: Preset) => ({
+  controlPlane: {} as Slot,
+  workers: Array.from({ length: preset.workers ?? 2 }, () => ({}) as Slot),
+});
+
+function LayoutStep({ onChoose, nodes }: { onChoose: (p: Preset) => void; nodes: PiNode[] }) {
+  const have = freeNodes(nodes).length;
+  return (
+    <div className="space-y-3">
+      <p className="text-sm">You have <strong>{have}</strong> free {have === 1 ? "Pi" : "Pis"}. Choose a layout:</p>
+      <div className="grid gap-4 md:grid-cols-2">
+        {PRESETS.map((p) => {
+          const need = nodesNeeded(p);
+          const enough = p.workers === null || have >= need;
+          const s = slotsFor(p);
+          return (
+            <button key={p.id} type="button" onClick={() => onChoose(p)}
+              className="rounded-lg border border-slate-200 bg-white p-4 text-left hover:border-indigo-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold">{p.title}</span>
+                {p.badge && <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">{p.badge}</span>}
+              </div>
+              <div className="my-3">
+                {p.workers === null
+                  ? <p className="py-8 text-center text-sm text-slate-400">You decide the roles</p>
+                  : <Topology controlPlane={s.controlPlane} workers={s.workers} alsoRunsApps={p.workers === 0} />}
+              </div>
+              <p className="text-sm text-slate-600 dark:text-slate-400">{p.blurb}</p>
+              <p className={clsx("mt-2 text-xs", enough ? "text-green-700 dark:text-green-400" : "text-amber-700 dark:text-amber-400")}>
+                {p.workers === null ? "Any number of Pis" : enough ? `Needs ${need} ${need === 1 ? "Pi" : "Pis"}: you have enough` : `Needs ${need} Pis: add ${need - have} more`}
+              </p>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function PickStep({ preset, plan, setPlan, nodes, onBack, onNext }: {
+  preset: Preset; plan: Plan; setPlan: (p: Plan) => void; nodes: PiNode[]; onBack: () => void; onNext: () => void;
+}) {
+  const pool = freeNodes(nodes);
+  const problems = planProblems({ ...plan, name: "ok" }, nodes, preset);
+  const fixed = preset.workers !== null;
+  const setCp = (id: number) => setPlan({ ...plan, controlPlane: id, workers: plan.workers.filter((w) => w !== id) });
+  const setWorker = (i: number, id: number) => setPlan({ ...plan, workers: plan.workers.map((w, j) => (j === i ? id : w)) });
+  const toggle = (id: number) =>
+    setPlan({ ...plan, workers: plan.workers.includes(id) ? plan.workers.filter((w) => w !== id) : [...plan.workers, id] });
+  const nodeSlot = (id?: number): Slot => {
+    const n = nodes.find((x) => x.id === id);
+    return n ? { label: n.name, sub: n.memory ? `${Math.round(n.memory / GB)} GB` : undefined, status: n.status } : {};
+  };
+  const wantWorkers = preset.workers ?? Math.max(plan.workers.length, 1);
+  const slots = Array.from({ length: wantWorkers }, (_, i) => nodeSlot(plan.workers[i]));
+
+  return (
+    <Card title={`Pick Pis for "${preset.title}"`}>
+      <div className="space-y-4">
+        <Topology controlPlane={nodeSlot(plan.controlPlane)} workers={fixed && preset.workers === 0 ? [] : slots} alsoRunsApps={preset.workers === 0} />
+        {pool.length === 0 && <p className="text-sm text-slate-500">No free Pis yet.</p>}
+        <Field label="Control plane" hint="The Pi that runs Kubernetes itself. The one with the most RAM is a good choice.">
+          <select className={inputClass} value={plan.controlPlane ?? ""} onChange={(e) => setCp(Number(e.target.value))}>
+            <option value="" disabled>Choose a Pi…</option>
+            {pool.map((n) => <option key={n.id} value={n.id}>{describe(n)}</option>)}
+          </select>
+        </Field>
+        {fixed
+          ? Array.from({ length: preset.workers ?? 0 }, (_, i) => (
+              <Field key={i} label={`Worker ${i + 1}`}>
+                <select className={inputClass} value={plan.workers[i] ?? ""} onChange={(e) => setWorker(i, Number(e.target.value))}>
+                  <option value="" disabled>Choose a Pi…</option>
+                  {pool.filter((n) => n.id !== plan.controlPlane && (n.id === plan.workers[i] || !plan.workers.includes(n.id))).map((n) => <option key={n.id} value={n.id}>{describe(n)}</option>)}
+                </select>
+              </Field>
+            ))
+          : (
+            <fieldset className="space-y-1 text-sm">
+              <legend className="font-medium">Workers</legend>
+              {pool.filter((n) => n.id !== plan.controlPlane).map((n) => (
+                <label key={n.id} className="flex items-center gap-2">
+                  <input type="checkbox" checked={plan.workers.includes(n.id)} onChange={() => toggle(n.id)} />{describe(n)}
+                </label>
+              ))}
+            </fieldset>
+          )}
+        {problems.length > 0 && (
+          <ul className="space-y-1 text-sm text-amber-800 dark:text-amber-300" role="status">
+            {problems.map((p) => <li key={p}>{p}</li>)}
+          </ul>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" onClick={onBack}>Back</Button>
+          <Button disabled={problems.length > 0} onClick={onNext}>Next</Button>
+          <LinkButton variant="outline" to="/nodes/add">Add another Pi</LinkButton>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function ReviewStep({ preset, plan, setPlan, nodes, onBack, onBuild }: {
+  preset: Preset; plan: Plan; setPlan: (p: Plan) => void; nodes: PiNode[]; onBack: () => void; onBuild: () => void;
+}) {
+  const { can } = useAuth();
+  const problems = planProblems(plan, nodes, preset);
+  const slot = (id?: number): Slot => {
+    const n = nodes.find((x) => x.id === id);
+    return n ? { label: n.name, sub: n.ip_address } : {};
+  };
+  return (
+    <Card title="Review">
+      <div className="space-y-4 text-sm">
+        <Topology controlPlane={slot(plan.controlPlane)} workers={plan.workers.map(slot)} alsoRunsApps={plan.workers.length === 0} />
+        <Field label="Cluster name" hint="Letters, digits, dots, hyphens or underscores.">
+          <input className={inputClass} value={plan.name} maxLength={63} onChange={(e) => setPlan({ ...plan, name: e.target.value.trim() })} />
+        </Field>
+        <p>
+          This installs K3s, a small Kubernetes, on {1 + plan.workers.length} {plan.workers.length === 0 ? "Pi" : "Pis"}. It downloads from the internet and takes a few minutes. You can leave the page while it works.
+        </p>
+        {problems.length > 0 && <ul className="space-y-1 text-amber-800 dark:text-amber-300" role="status">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
+        {!can("operator") && <p className="text-slate-500">Building needs the operator role. Ask an admin, or sign in as one.</p>}
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={onBack}>Back</Button>
+          <Button disabled={problems.length > 0 || !can("operator")} onClick={onBuild}>Build it</Button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function BuildStep({ plan, onDone }: { plan: Plan; onDone: () => void }) {
+  const nodesQ = useNodes();
+  const clustersQ = useClusters();
+  const create = useCreateCluster();
+  const bootstrap = useBootstrapCluster();
+  const provision = useProvisionNode();
+  const fired = useRef("");
+  const [retries, setRetries] = useState(0);
+
+  const nodes = nodesQ.data?.nodes ?? [];
+  const clusters = clustersQ.data?.clusters ?? [];
+  const loaded = !!nodesQ.data && !!clustersQ.data;
+  const action = loaded ? nextAction(plan, clusters, nodes) : null;
+  const key = action ? `${JSON.stringify(action)}#${retries}` : "";
+  const lastError = create.error ?? bootstrap.error ?? provision.error;
+
+  useEffect(() => {
+    if (!action || fired.current === key) return;
+    fired.current = key;
+    if (action.kind === "create") create.mutate({ name: plan.name, description: "Built with the Kubernetes project" });
+    else if (action.kind === "bootstrap") bootstrap.mutate({ clusterId: action.clusterId, nodeId: action.nodeId });
+    else if (action.kind === "join") provision.mutate({ id: action.nodeId, clusterId: action.clusterId });
+    else if (action.kind === "done") onDone();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  if (!loaded) return <Loading />;
+  const pct = progressPercent(plan, clusters, nodes);
+  const failed = action?.kind === "failed" ? action : null;
+  const label = action?.kind === "wait" ? action.reason
+    : action?.kind === "create" ? "Creating the cluster…"
+    : action?.kind === "bootstrap" ? "Starting the install…"
+    : action?.kind === "join" ? "Sending a worker to join…" : "Finishing up…";
+
+  return (
+    <Card title="Building your cluster">
+      <div className="space-y-4 text-sm">
+        <div role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+          <div className="h-full bg-indigo-600 transition-all" style={{ width: `${pct}%` }} />
+        </div>
+        <p role="status">{failed ? "Something went wrong." : label}</p>
+        {failed && (
+          <div role="alert" className="space-y-3 rounded-md bg-red-50 p-3 text-red-800 dark:bg-red-950 dark:text-red-200">
+            <p>{failed.reason}</p>
+            {failed.retry && <Button onClick={() => { fired.current = ""; setRetries((r) => r + 1); bootstrap.mutate({ clusterId: failed.retry!.clusterId, nodeId: failed.retry!.nodeId }); }}>Try again</Button>}
+          </div>
+        )}
+        {lastError && <ErrorState error={lastError} />}
+        <p className="text-slate-500">Safe to leave: the controller keeps working, and this page picks up where it was.</p>
+      </div>
+    </Card>
+  );
+}
+
+function TryStep({ plan, nodes }: { plan: Plan; nodes: PiNode[] }) {
+  const all = nodes.filter((n) => n.id === plan.controlPlane || plan.workers.includes(n.id));
+  const section = (title: string, body: ReactNode) => <Card title={title}>{body}</Card>;
+  return (
+    <div className="space-y-4">
+      {section("Your cluster is running 🎉", (
+        <div className="space-y-3 text-sm">
+          <Topology controlPlane={{ label: nodes.find((n) => n.id === plan.controlPlane)?.name, status: "ready" }}
+            workers={plan.workers.map((id) => ({ label: nodes.find((n) => n.id === id)?.name, status: "ready" }))} alsoRunsApps={plan.workers.length === 0} />
+          <p>Next, make something physical happen, or build another project on the same Pis.</p>
+          <div className="flex gap-2">
+            <LinkButton to="/clusters">View cluster</LinkButton>
+            <LinkButton variant="outline" to="/projects">Pick your next project</LinkButton>
+          </div>
+        </div>
+      ))}
+      {section("Optional: blink an LED", <BlinkLed nodes={all} />)}
+    </div>
+  );
+}

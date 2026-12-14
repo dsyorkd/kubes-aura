@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PiNode } from "@/api/types";
-import { PROJECTS, fit, usableNodes } from "./projects";
+import { PROJECTS, fit, usableNodes } from "./catalog";
 
 const GB = 1024 ** 3;
 const pi = (id: number, gb: number, status: PiNode["status"] = "ready") => ({ id, name: `pi${id}`, memory: gb * GB, status } as PiNode);

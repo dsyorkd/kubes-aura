@@ -2,6 +2,8 @@ import type { PiNode } from "@/api/types";
 
 export type Level = "starter" | "intermediate" | "advanced";
 
+export type IconName = "kubernetes" | "shield" | "led" | "database" | "balancer" | "failover" | "monitoring" | "git" | "files";
+
 /** One thing a project needs a node for, e.g. "database". */
 export interface Component {
   role: string;
@@ -15,6 +17,11 @@ export interface Project {
   title: string;
   blurb: string;
   level: Level;
+  icon: IconName;
+  /** Rough time to finish, in minutes. */
+  minutes: number;
+  /** One thing the project teaches, shown on the card. */
+  learn: string;
   components: Component[];
   /** Route of the guided build, or undefined while the project is only planned. */
   path?: string;
@@ -27,6 +34,9 @@ export interface Project {
 export const PROJECTS: Project[] = [
   {
     id: "kubernetes",
+    icon: "kubernetes",
+    minutes: 15,
+    learn: "How Kubernetes schedules work across several computers",
     title: "Your first Kubernetes cluster",
     blurb: "Join a Pi, name a cluster, install Kubernetes, then blink an LED from your browser.",
     level: "starter",
@@ -35,6 +45,9 @@ export const PROJECTS: Project[] = [
   },
   {
     id: "pihole",
+    icon: "shield",
+    minutes: 20,
+    learn: "How DNS works and how filtering at the network level protects every device",
     title: "Pi-hole network ad blocker",
     blurb: "Block ads and trackers for every device on your network by making one Pi your DNS server.",
     level: "starter",
@@ -42,6 +55,9 @@ export const PROJECTS: Project[] = [
   },
   {
     id: "gpio-station",
+    icon: "led",
+    minutes: 15,
+    learn: "Reading and driving hardware pins from software",
     title: "Sensor and LED station",
     blurb: "Read a temperature sensor and drive LEDs from a Pi, then control them through the API.",
     level: "starter",
@@ -49,6 +65,9 @@ export const PROJECTS: Project[] = [
   },
   {
     id: "web-db",
+    icon: "database",
+    minutes: 30,
+    learn: "How services find each other and share data across machines",
     title: "Web server + database",
     blurb: "Put a database on one Pi and a web app on another, and watch them talk across your network.",
     level: "intermediate",
@@ -59,6 +78,9 @@ export const PROJECTS: Project[] = [
   },
   {
     id: "web-db-lb",
+    icon: "balancer",
+    minutes: 60,
+    learn: "Redundancy, load balancing and what a single point of failure costs",
     title: "Web + database + load balancer",
     blurb: "Add a load balancer in front of two web servers, then pull a plug and see what survives.",
     level: "advanced",
@@ -71,6 +93,9 @@ export const PROJECTS: Project[] = [
   },
   {
     id: "failover-lab",
+    icon: "failover",
+    minutes: 45,
+    learn: "How a cluster detects a failed node and moves work away from it",
     title: "Kubernetes failover lab",
     blurb: "Run a three-Pi cluster, unplug a node, and watch workloads move and the cluster report degraded.",
     level: "advanced",
@@ -82,6 +107,9 @@ export const PROJECTS: Project[] = [
   },
   {
     id: "monitoring",
+    icon: "monitoring",
+    minutes: 40,
+    learn: "Collecting metrics over time and reading them on a dashboard",
     title: "Home dashboard (Prometheus + Grafana)",
     blurb: "Graph the temperature, load and memory of every Pi in your fleet.",
     level: "intermediate",
@@ -92,6 +120,9 @@ export const PROJECTS: Project[] = [
   },
   {
     id: "git-ci",
+    icon: "git",
+    minutes: 45,
+    learn: "Continuous integration: every push builds and tests itself",
     title: "Self-hosted Git and CI runner",
     blurb: "Host your own repositories and run builds on a second Pi.",
     level: "intermediate",
@@ -102,6 +133,9 @@ export const PROJECTS: Project[] = [
   },
   {
     id: "file-server",
+    icon: "files",
+    minutes: 20,
+    learn: "Network storage, shares and permissions",
     title: "Media and file server",
     blurb: "Share files and stream media around the house from a Pi with a disk attached.",
     level: "starter",

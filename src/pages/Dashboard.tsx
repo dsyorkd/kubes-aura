@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { useClusters, useMetrics, useNodes } from "@/api/hooks";
 import { Card, ErrorState, LinkButton, Loading, Stat, StatusBadge, fmtBytes } from "@/components/ui";
-import { isFreshInstall } from "@/pages/setupSteps";
+
 
 export default function Dashboard() {
   const nodes = useNodes();
@@ -16,7 +16,7 @@ export default function Dashboard() {
   const attention = list.filter((n) => ["failed", "not_ready"].includes(n.status));
   const uptime = metrics.data ? `${Math.floor(metrics.data.uptime_seconds / 3600)}h` : "–";
 
-  if (isFreshInstall(list, clusters.data?.clusters ?? [])) {
+  if (list.length === 0 && (clusters.data?.clusters ?? []).length === 0) {
     return (
       <div className="space-y-6">
         <h1 className="text-2xl font-bold">Welcome to Kubes Aura</h1>
