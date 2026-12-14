@@ -128,3 +128,33 @@ export const useCreateJoinToken = () =>
   useMutation({
     mutationFn: (body: { description: string; ttl: string; insecure?: boolean; node_name?: string }) => api.post<JoinToken>("/join-tokens", body),
   });
+
+/** Installs a K3s server on the node and makes it the cluster's control plane (202; poll the cluster). */
+export function useBootstrapCluster() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ clusterId, nodeId }: { clusterId: number; nodeId: number }) =>
+      api.post<Cluster>(`/clusters/${clusterId}/bootstrap`, { node_id: nodeId }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["clusters"] });
+      qc.invalidateQueries({ queryKey: ["nodes"] });
+    },
+  });
+}
+
+export interface NewGPIO {
+  name: string;
+  node_id: number;
+  pin_number: number;
+  direction: "input" | "output";
+  pull_mode: "none" | "up" | "down";
+  device_type: "digital";
+}
+
+export function useCreateGPIO(nodeId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: NewGPIO) => api.post<GPIODevice>("/gpio", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["nodes", nodeId, "gpio"] }),
+  });
+}

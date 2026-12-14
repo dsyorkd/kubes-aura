@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { useClusters, useMetrics, useNodes } from "@/api/hooks";
-import { Card, ErrorState, Loading, Stat, StatusBadge, fmtBytes } from "@/components/ui";
+import { Card, ErrorState, LinkButton, Loading, Stat, StatusBadge, fmtBytes } from "@/components/ui";
+import { isFreshInstall } from "@/pages/setupSteps";
 
 export default function Dashboard() {
   const nodes = useNodes();
@@ -14,6 +15,21 @@ export default function Dashboard() {
   const ready = list.filter((n) => n.status === "ready").length;
   const attention = list.filter((n) => ["failed", "not_ready"].includes(n.status));
   const uptime = metrics.data ? `${Math.floor(metrics.data.uptime_seconds / 3600)}h` : "–";
+
+  if (isFreshInstall(list, clusters.data?.clusters ?? [])) {
+    return (
+      <div className="space-y-6">
+        <h1 className="text-2xl font-bold">Welcome to Kubes Aura</h1>
+        <Card>
+          <p className="font-medium">Nothing here yet, and that's fine.</p>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            A short guide takes you from a Pi in a drawer to a running Kubernetes cluster and a blinking LED, in about ten minutes.
+          </p>
+          <div className="mt-3"><LinkButton to="/projects/kubernetes">Start the guide</LinkButton></div>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

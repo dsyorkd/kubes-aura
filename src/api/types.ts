@@ -55,6 +55,8 @@ export interface Cluster {
   status: ClusterStatus;
   version: string;
   master_endpoint: string;
+  /** Why the cluster is in its current status, e.g. why an install failed. */
+  status_message?: string;
   created_at: string;
   updated_at: string;
   nodes?: PiNode[];

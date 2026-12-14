@@ -14,6 +14,8 @@ import ClusterDetail from "@/pages/ClusterDetail";
 import NewCluster from "@/pages/NewCluster";
 import NewNode from "@/pages/NewNode";
 import AddNode from "@/pages/AddNode";
+import Setup from "@/pages/Setup";
+import Projects from "@/pages/Projects";
 import "./index.css";
 
 const queryClient = new QueryClient({
@@ -29,6 +31,9 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/login" element={<Login />} />
             <Route element={<Layout />}>
               <Route index element={<Dashboard />} />
+              <Route path="projects" element={<Projects />} />
+              <Route path="projects/kubernetes" element={<Setup />} />
+              <Route path="setup" element={<Navigate to="/projects/kubernetes" replace />} />
               <Route path="nodes" element={<Nodes />} />
               <Route path="nodes/add" element={<RequireRole min="admin"><AddNode /></RequireRole>} />
               <Route path="nodes/new" element={<RequireRole min="operator"><NewNode /></RequireRole>} />
