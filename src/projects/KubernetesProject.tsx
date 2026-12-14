@@ -1,18 +1,17 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import clsx from "clsx";
 import { Check } from "lucide-react";
 import { useBootstrapCluster, useClusters, useCreateCluster, useNodes, useProvisionNode } from "@/api/hooks";
 import type { PiNode } from "@/api/types";
 import { useAuth } from "@/auth/AuthContext";
-import BlinkLed from "@/components/BlinkLed";
 import { Button, Card, ErrorState, Field, LinkButton, Loading, inputClass } from "@/components/ui";
 import {
   PRESETS, freeNodes, nextAction, nodesNeeded, planProblems, progressPercent, suggestPlan, type Plan, type Preset,
 } from "./plan";
 import Topology, { type Slot } from "./Topology";
 
-const STEPS = ["Layout", "Pick Pis", "Review", "Build", "Try it"] as const;
+const STEPS = ["Layout", "Pick Pis", "Review", "Build", "Done"] as const;
 const GB = 1024 ** 3;
 const SAVED = "kubes-aura.k8s-project";
 
@@ -68,7 +67,7 @@ export default function KubernetesProject() {
       {step === 1 && <PickStep preset={preset} plan={plan} setPlan={setPlan} nodes={nodes} onBack={() => setStep(0)} onNext={() => setStep(2)} />}
       {step === 2 && <ReviewStep preset={preset} plan={plan} setPlan={setPlan} nodes={nodes} onBack={() => setStep(1)} onBuild={() => setStep(3)} />}
       {step === 3 && <BuildStep plan={plan} onDone={() => setStep(4)} />}
-      {step === 4 && <TryStep plan={plan} nodes={nodes} />}
+      {step === 4 && <DoneStep plan={plan} nodes={nodes} />}
     </div>
   );
 }
@@ -277,23 +276,19 @@ function BuildStep({ plan, onDone }: { plan: Plan; onDone: () => void }) {
   );
 }
 
-function TryStep({ plan, nodes }: { plan: Plan; nodes: PiNode[] }) {
-  const all = nodes.filter((n) => n.id === plan.controlPlane || plan.workers.includes(n.id));
-  const section = (title: string, body: ReactNode) => <Card title={title}>{body}</Card>;
+function DoneStep({ plan, nodes }: { plan: Plan; nodes: PiNode[] }) {
+  const name = (id?: number) => nodes.find((n) => n.id === id)?.name;
   return (
-    <div className="space-y-4">
-      {section("Your cluster is running 🎉", (
-        <div className="space-y-3 text-sm">
-          <Topology controlPlane={{ label: nodes.find((n) => n.id === plan.controlPlane)?.name, status: "ready" }}
-            workers={plan.workers.map((id) => ({ label: nodes.find((n) => n.id === id)?.name, status: "ready" }))} alsoRunsApps={plan.workers.length === 0} />
-          <p>Next, make something physical happen, or build another project on the same Pis.</p>
-          <div className="flex gap-2">
-            <LinkButton to="/clusters">View cluster</LinkButton>
-            <LinkButton variant="outline" to="/projects">Pick your next project</LinkButton>
-          </div>
+    <Card title="Your cluster is running 🎉">
+      <div className="space-y-3 text-sm">
+        <Topology controlPlane={{ label: name(plan.controlPlane), status: "ready" }}
+          workers={plan.workers.map((id) => ({ label: name(id), status: "ready" }))} alsoRunsApps={plan.workers.length === 0} />
+        <p>Kubernetes is up on {1 + plan.workers.length} {plan.workers.length === 0 ? "Pi" : "Pis"}. You can see it under Clusters, or pick another project to build on the same Pis.</p>
+        <div className="flex gap-2">
+          <LinkButton to="/clusters">View cluster</LinkButton>
+          <LinkButton variant="outline" to="/projects">Pick your next project</LinkButton>
         </div>
-      ))}
-      {section("Optional: blink an LED", <BlinkLed nodes={all} />)}
-    </div>
+      </div>
+    </Card>
   );
 }
