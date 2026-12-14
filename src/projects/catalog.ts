@@ -1,0 +1,189 @@
+import type { PiNode } from "@/api/types";
+
+export type Level = "starter" | "intermediate" | "advanced";
+
+export type IconName = "kubernetes" | "shield" | "led" | "database" | "balancer" | "failover" | "monitoring" | "git" | "files";
+
+/** One thing a project needs a node for, e.g. "database". */
+export interface Component {
+  role: string;
+  blurb: string;
+  /** Minimum RAM in GB; 0 means any Pi. */
+  minMemoryGB: number;
+}
+
+export interface Project {
+  id: string;
+  title: string;
+  blurb: string;
+  level: Level;
+  icon: IconName;
+  /** Rough time to finish, in minutes. */
+  minutes: number;
+  /** One thing the project teaches, shown on the card. */
+  learn: string;
+  components: Component[];
+  /** Route of the guided build, or undefined while the project is only planned. */
+  path?: string;
+}
+
+/**
+ * The catalog is data, so a new project is an entry here plus its guide. Only
+ * projects with a `path` can be started today; the rest show what they will need.
+ */
+export const PROJECTS: Project[] = [
+  {
+    id: "kubernetes",
+    icon: "kubernetes",
+    minutes: 15,
+    learn: "How Kubernetes schedules work across several computers",
+    title: "Your first Kubernetes cluster",
+    blurb: "Choose a layout, pick your Pis, and watch Kubernetes install across them.",
+    level: "starter",
+    components: [{ role: "control plane", blurb: "Runs Kubernetes", minMemoryGB: 1 }],
+    path: "/projects/kubernetes",
+  },
+  {
+    id: "pihole",
+    icon: "shield",
+    minutes: 20,
+    learn: "How DNS works and how filtering at the network level protects every device",
+    title: "Pi-hole network ad blocker",
+    blurb: "Block ads and trackers for every device on your network by making one Pi your DNS server.",
+    level: "starter",
+    components: [{ role: "DNS server", blurb: "Answers DNS and filters it", minMemoryGB: 1 }],
+  },
+  {
+    id: "gpio-station",
+    icon: "led",
+    minutes: 15,
+    learn: "Reading and driving hardware pins from software",
+    title: "Blink an LED",
+    blurb: "Wire an LED to a Pi and switch it on and off from your browser. Your first taste of hardware control.",
+    level: "starter",
+    components: [{ role: "GPIO node", blurb: "Has the wiring attached", minMemoryGB: 1 }],
+    path: "/projects/led",
+  },
+  {
+    id: "web-db",
+    icon: "database",
+    minutes: 30,
+    learn: "How services find each other and share data across machines",
+    title: "Web server + database",
+    blurb: "Put a database on one Pi and a web app on another, and watch them talk across your network.",
+    level: "intermediate",
+    components: [
+      { role: "database", blurb: "Stores the data", minMemoryGB: 2 },
+      { role: "web server", blurb: "Serves the site", minMemoryGB: 1 },
+    ],
+  },
+  {
+    id: "web-db-lb",
+    icon: "balancer",
+    minutes: 60,
+    learn: "Redundancy, load balancing and what a single point of failure costs",
+    title: "Web + database + load balancer",
+    blurb: "Add a load balancer in front of two web servers, then pull a plug and see what survives.",
+    level: "advanced",
+    components: [
+      { role: "database", blurb: "Stores the data", minMemoryGB: 2 },
+      { role: "web server", blurb: "Serves the site", minMemoryGB: 1 },
+      { role: "web server", blurb: "A second copy for redundancy", minMemoryGB: 1 },
+      { role: "load balancer", blurb: "Spreads the traffic", minMemoryGB: 1 },
+    ],
+  },
+  {
+    id: "failover-lab",
+    icon: "failover",
+    minutes: 45,
+    learn: "How a cluster detects a failed node and moves work away from it",
+    title: "Kubernetes failover lab",
+    blurb: "Run a three-Pi cluster, unplug a node, and watch workloads move and the cluster report degraded.",
+    level: "advanced",
+    components: [
+      { role: "control plane", blurb: "Runs Kubernetes", minMemoryGB: 2 },
+      { role: "worker", blurb: "Runs workloads", minMemoryGB: 1 },
+      { role: "worker", blurb: "A second one to fail over to", minMemoryGB: 1 },
+    ],
+  },
+  {
+    id: "monitoring",
+    icon: "monitoring",
+    minutes: 40,
+    learn: "Collecting metrics over time and reading them on a dashboard",
+    title: "Home dashboard (Prometheus + Grafana)",
+    blurb: "Graph the temperature, load and memory of every Pi in your fleet.",
+    level: "intermediate",
+    components: [
+      { role: "metrics store", blurb: "Prometheus keeps the history", minMemoryGB: 2 },
+      { role: "dashboards", blurb: "Grafana draws the graphs", minMemoryGB: 1 },
+    ],
+  },
+  {
+    id: "git-ci",
+    icon: "git",
+    minutes: 45,
+    learn: "Continuous integration: every push builds and tests itself",
+    title: "Self-hosted Git and CI runner",
+    blurb: "Host your own repositories and run builds on a second Pi.",
+    level: "intermediate",
+    components: [
+      { role: "git server", blurb: "Holds your repositories", minMemoryGB: 2 },
+      { role: "build runner", blurb: "Runs your CI jobs", minMemoryGB: 2 },
+    ],
+  },
+  {
+    id: "file-server",
+    icon: "files",
+    minutes: 20,
+    learn: "Network storage, shares and permissions",
+    title: "Media and file server",
+    blurb: "Share files and stream media around the house from a Pi with a disk attached.",
+    level: "starter",
+    components: [{ role: "file server", blurb: "Serves files over the network", minMemoryGB: 2 }],
+  },
+];
+
+const GB = 1024 ** 3;
+
+/** Nodes that could take on a component: registered and not broken. */
+export const usableNodes = (nodes: PiNode[]) => nodes.filter((n) => n.status !== "failed" && n.status !== "unknown");
+
+export interface Assignment {
+  component: Component;
+  node?: PiNode;
+}
+
+export interface Fit {
+  /** Every component got a node. */
+  ok: boolean;
+  assignments: Assignment[];
+  /** Plain-words summary of what is missing, empty when ok. */
+  missing: string;
+}
+
+/**
+ * Matches components to distinct nodes, giving the hungriest components the
+ * smallest node that still fits so the big nodes stay free for later ones.
+ * A node with unknown memory (0) is treated as fitting only 1 GB needs.
+ */
+export function fit(project: Project, nodes: PiNode[]): Fit {
+  const pool = [...usableNodes(nodes)].sort((a, b) => a.memory - b.memory);
+  const order = project.components.map((c, i) => ({ c, i })).sort((a, b) => b.c.minMemoryGB - a.c.minMemoryGB);
+  const result: Assignment[] = project.components.map((component) => ({ component }));
+
+  for (const { c, i } of order) {
+    const idx = pool.findIndex((n) => (n.memory || (c.minMemoryGB <= 1 ? c.minMemoryGB * GB : 0)) >= c.minMemoryGB * GB);
+    if (idx >= 0) result[i].node = pool.splice(idx, 1)[0];
+  }
+
+  const missing = result.filter((a) => !a.node);
+  if (missing.length === 0) return { ok: true, assignments: result, missing: "" };
+  const big = missing.filter((a) => a.component.minMemoryGB > 1).length;
+  const need = missing.length === 1 ? "1 more Pi" : `${missing.length} more Pis`;
+  return {
+    ok: false,
+    assignments: result,
+    missing: `Needs ${need}${big ? ` (${big} with 2 GB or more of RAM)` : ""}.`,
+  };
+}
