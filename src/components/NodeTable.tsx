@@ -5,7 +5,22 @@ import { Empty, StatusBadge, fmtBytes, fmtTime } from "./ui";
 export default function NodeTable({ nodes }: { nodes: PiNode[] }) {
   if (nodes.length === 0) return <Empty>No nodes yet.</Empty>;
   return (
-    <div className="overflow-x-auto">
+    <>
+    <ul className="divide-y divide-slate-100 sm:hidden dark:divide-slate-800">
+      {nodes.map((n) => (
+        <li key={n.id}>
+          <Link to={`/nodes/${n.id}`} className="flex items-center justify-between gap-3 py-3">
+            <div className="min-w-0">
+              <div className="font-medium">{n.name}</div>
+              <div className="truncate text-xs text-slate-500"><span className="font-mono">{n.ip_address}</span> · {n.role} · {fmtBytes(n.memory)}</div>
+              <div className="text-xs text-slate-500">{n.model || "–"} · seen {fmtTime(n.last_seen)}</div>
+            </div>
+            <StatusBadge status={n.status} />
+          </Link>
+        </li>
+      ))}
+    </ul>
+    <div className="hidden overflow-x-auto sm:block">
       <table className="w-full text-left text-sm">
         <thead className="text-xs uppercase text-slate-500">
           <tr>{["Name", "Status", "Role", "IP", "Model", "Memory", "Last seen"].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr>
@@ -25,5 +40,6 @@ export default function NodeTable({ nodes }: { nodes: PiNode[] }) {
         </tbody>
       </table>
     </div>
+    </>
   );
 }

@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { diagramStyle } from "./Topology";
 import { needsEgressGateway, type IstioConfig } from "./istio";
 
 type Tone = "ok" | "blocked" | "neutral";
@@ -44,7 +45,7 @@ export default function MeshDiagram({ config }: { config: IstioConfig }) {
   const label = `Traffic through the mesh. Ingress: ${ingressLabel} allowed. Egress: ${restricted ? `only ${config.allowedHosts.join(", ") || "listed hosts"}` : "any host"}${gw ? ", through the egress gateway" : ""}.`;
 
   return (
-    <svg viewBox="0 0 640 250" role="img" aria-label={label} className="mx-auto w-full max-w-2xl">
+    <div className="overflow-x-auto"><svg viewBox="0 0 640 250" style={diagramStyle(640, 520)} role="img" aria-label={label} className="mx-auto block">
       <rect x={118} y={8} width={gw ? 384 : 300} height={234} rx={12} strokeWidth={2} strokeDasharray="6 4"
         className="fill-indigo-50/40 stroke-indigo-300 dark:fill-indigo-950/30 dark:stroke-indigo-800" />
       <text x={130} y={26} className="fill-indigo-600 text-[10px] uppercase tracking-wide dark:fill-indigo-300">service mesh{config.strictMtls ? " · mTLS" : ""}</text>
@@ -81,6 +82,6 @@ export default function MeshDiagram({ config }: { config: IstioConfig }) {
           )}
         </>
       )}
-    </svg>
+    </svg></div>
   );
 }
