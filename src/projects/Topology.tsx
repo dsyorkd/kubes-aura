@@ -12,7 +12,7 @@ const STATUS_STROKE: Record<string, string> = {
   ready: "stroke-green-500", provisioning: "stroke-blue-500", failed: "stroke-red-500", not_ready: "stroke-amber-500",
 };
 
-function Box({ x, y, w, h, role, slot }: { x: number; y: number; w: number; h: number; role: string; slot: Slot }) {
+export function Box({ x, y, w, h, role, slot }: { x: number; y: number; w: number; h: number; role: string; slot: Slot }) {
   const empty = slot.label === undefined;
   return (
     <g>
