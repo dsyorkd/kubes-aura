@@ -7,7 +7,7 @@ import type { PiNode } from "@/api/types";
 import { useAuth } from "@/auth/AuthContext";
 import { Button, Card, ErrorState, Field, LinkButton, Loading, inputClass } from "@/components/ui";
 import {
-  PRESETS, freeNodes, nextAction, nodesNeeded, planProblems, progressPercent, suggestPlan, type Plan, type Preset,
+  PRESETS, emptyPlan, freeNodes, nextAction, nodesNeeded, planProblems, progressPercent, serversOf, suggestPlan, type Plan, type Preset,
 } from "./plan";
 import Topology, { type Slot } from "./Topology";
 
@@ -35,7 +35,7 @@ export default function KubernetesProject() {
   const saved = useRef(loadSaved()).current;
   const [step, setStep] = useState(saved?.step ?? 0);
   const [preset, setPreset] = useState<Preset>(PRESETS.find((p) => p.id === saved?.presetId) ?? PRESETS[0]);
-  const [plan, setPlan] = useState<Plan>(saved?.plan ?? { name: "homelab", workers: [] });
+  const [plan, setPlan] = useState<Plan>(saved?.plan ? { ...emptyPlan(""), ...saved.plan } : emptyPlan("homelab"));
 
   useEffect(() => {
     if (step >= 3 && step < 4) localStorage.setItem(SAVED, JSON.stringify({ step, presetId: preset.id, plan }));
@@ -93,6 +93,7 @@ function Stepper({ step, onJump }: { step: number; onJump: (i: number) => void }
 
 const slotsFor = (preset: Preset) => ({
   controlPlane: {} as Slot,
+  extraServers: Array.from({ length: serversOf(preset) - 1 }, () => ({}) as Slot),
   workers: Array.from({ length: preset.workers ?? 2 }, () => ({}) as Slot),
 });
 
@@ -116,7 +117,7 @@ function LayoutStep({ onChoose, nodes }: { onChoose: (p: Preset) => void; nodes:
               <div className="my-3">
                 {p.workers === null
                   ? <p className="py-8 text-center text-sm text-slate-400">You decide the roles</p>
-                  : <Topology controlPlane={s.controlPlane} workers={s.workers} alsoRunsApps={p.workers === 0} />}
+                  : <Topology controlPlane={s.controlPlane} extraServers={s.extraServers} workers={s.workers} alsoRunsApps={p.workers === 0} />}
               </div>
               <p className="text-sm text-slate-600 dark:text-slate-400">{p.blurb}</p>
               <p className={clsx("mt-2 text-xs", enough ? "text-green-700 dark:text-green-400" : "text-amber-700 dark:text-amber-400")}>
@@ -136,8 +137,10 @@ function PickStep({ preset, plan, setPlan, nodes, onBack, onNext }: {
   const pool = freeNodes(nodes);
   const problems = planProblems({ ...plan, name: "ok" }, nodes, preset);
   const fixed = preset.workers !== null;
-  const setCp = (id: number) => setPlan({ ...plan, controlPlane: id, workers: plan.workers.filter((w) => w !== id) });
+  const setCp = (id: number) => setPlan({ ...plan, controlPlane: id, extraServers: plan.extraServers.filter((w) => w !== id), workers: plan.workers.filter((w) => w !== id) });
   const setWorker = (i: number, id: number) => setPlan({ ...plan, workers: plan.workers.map((w, j) => (j === i ? id : w)) });
+  const setServer = (i: number, id: number) => setPlan({ ...plan, extraServers: plan.extraServers.map((w, j) => (j === i ? id : w)) });
+  const taken = (except?: number) => new Set([plan.controlPlane, ...plan.extraServers, ...plan.workers].filter((x) => x !== undefined && x !== except));
   const toggle = (id: number) =>
     setPlan({ ...plan, workers: plan.workers.includes(id) ? plan.workers.filter((w) => w !== id) : [...plan.workers, id] });
   const nodeSlot = (id?: number): Slot => {
@@ -146,11 +149,12 @@ function PickStep({ preset, plan, setPlan, nodes, onBack, onNext }: {
   };
   const wantWorkers = preset.workers ?? Math.max(plan.workers.length, 1);
   const slots = Array.from({ length: wantWorkers }, (_, i) => nodeSlot(plan.workers[i]));
+  const serverSlots = Array.from({ length: serversOf(preset) - 1 }, (_, i) => nodeSlot(plan.extraServers[i]));
 
   return (
     <Card title={`Pick Pis for "${preset.title}"`}>
       <div className="space-y-4">
-        <Topology controlPlane={nodeSlot(plan.controlPlane)} workers={fixed && preset.workers === 0 ? [] : slots} alsoRunsApps={preset.workers === 0} />
+        <Topology controlPlane={nodeSlot(plan.controlPlane)} extraServers={serverSlots} workers={fixed && preset.workers === 0 ? [] : slots} alsoRunsApps={preset.workers === 0} />
         {pool.length === 0 && <p className="text-sm text-slate-500">No free Pis yet.</p>}
         <Field label="Control plane" hint="The Pi that runs Kubernetes itself. The one with the most RAM is a good choice.">
           <select className={inputClass} value={plan.controlPlane ?? ""} onChange={(e) => setCp(Number(e.target.value))}>
@@ -158,19 +162,27 @@ function PickStep({ preset, plan, setPlan, nodes, onBack, onNext }: {
             {pool.map((n) => <option key={n.id} value={n.id}>{describe(n)}</option>)}
           </select>
         </Field>
+        {serverSlots.map((_, i) => (
+          <Field key={`s${i}`} label={`Control plane server ${i + 2}`}>
+            <select className={inputClass} value={plan.extraServers[i] ?? ""} onChange={(e) => setServer(i, Number(e.target.value))}>
+              <option value="" disabled>Choose a Pi…</option>
+              {pool.filter((n) => n.id === plan.extraServers[i] || !taken().has(n.id)).map((n) => <option key={n.id} value={n.id}>{describe(n)}</option>)}
+            </select>
+          </Field>
+        ))}
         {fixed
           ? Array.from({ length: preset.workers ?? 0 }, (_, i) => (
               <Field key={i} label={`Worker ${i + 1}`}>
                 <select className={inputClass} value={plan.workers[i] ?? ""} onChange={(e) => setWorker(i, Number(e.target.value))}>
                   <option value="" disabled>Choose a Pi…</option>
-                  {pool.filter((n) => n.id !== plan.controlPlane && (n.id === plan.workers[i] || !plan.workers.includes(n.id))).map((n) => <option key={n.id} value={n.id}>{describe(n)}</option>)}
+                  {pool.filter((n) => n.id === plan.workers[i] || !taken().has(n.id)).map((n) => <option key={n.id} value={n.id}>{describe(n)}</option>)}
                 </select>
               </Field>
             ))
           : (
             <fieldset className="space-y-1 text-sm">
               <legend className="font-medium">Workers</legend>
-              {pool.filter((n) => n.id !== plan.controlPlane).map((n) => (
+              {pool.filter((n) => n.id !== plan.controlPlane && !plan.extraServers.includes(n.id)).map((n) => (
                 <label key={n.id} className="flex items-center gap-2">
                   <input type="checkbox" checked={plan.workers.includes(n.id)} onChange={() => toggle(n.id)} />{describe(n)}
                 </label>
@@ -204,12 +216,12 @@ function ReviewStep({ preset, plan, setPlan, nodes, onBack, onBuild }: {
   return (
     <Card title="Review">
       <div className="space-y-4 text-sm">
-        <Topology controlPlane={slot(plan.controlPlane)} workers={plan.workers.map(slot)} alsoRunsApps={plan.workers.length === 0} />
+        <Topology controlPlane={slot(plan.controlPlane)} extraServers={plan.extraServers.map(slot)} workers={plan.workers.map(slot)} alsoRunsApps={plan.workers.length === 0 && plan.extraServers.length === 0} />
         <Field label="Cluster name" hint="Letters, digits, dots, hyphens or underscores.">
           <input className={inputClass} value={plan.name} maxLength={63} onChange={(e) => setPlan({ ...plan, name: e.target.value.trim() })} />
         </Field>
         <p>
-          This installs K3s, a small Kubernetes, on {1 + plan.workers.length} {plan.workers.length === 0 ? "Pi" : "Pis"}. It downloads from the internet and takes a few minutes. You can leave the page while it works.
+          This installs K3s, a small Kubernetes, on {1 + plan.extraServers.length + plan.workers.length} {1 + plan.extraServers.length + plan.workers.length === 1 ? "Pi" : "Pis"}{plan.extraServers.length > 0 ? ", with a control plane that keeps working if one server fails" : ""}. It downloads from the internet and takes a few minutes. You can leave the page while it works.
         </p>
         {problems.length > 0 && <ul className="space-y-1 text-amber-800 dark:text-amber-300" role="status">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
         {!can("operator") && <p className="text-slate-500">Building needs the operator role. Ask an admin, or sign in as one.</p>}
@@ -242,8 +254,8 @@ function BuildStep({ plan, onDone }: { plan: Plan; onDone: () => void }) {
     if (!action || fired.current === key) return;
     fired.current = key;
     if (action.kind === "create") create.mutate({ name: plan.name, description: "Built with the Kubernetes project" });
-    else if (action.kind === "bootstrap") bootstrap.mutate({ clusterId: action.clusterId, nodeId: action.nodeId });
-    else if (action.kind === "join") provision.mutate({ id: action.nodeId, clusterId: action.clusterId });
+    else if (action.kind === "bootstrap") bootstrap.mutate({ clusterId: action.clusterId, nodeId: action.nodeId, ha: action.ha });
+    else if (action.kind === "join") provision.mutate({ id: action.nodeId, clusterId: action.clusterId, role: action.role });
     else if (action.kind === "done") onDone();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
@@ -254,7 +266,7 @@ function BuildStep({ plan, onDone }: { plan: Plan; onDone: () => void }) {
   const label = action?.kind === "wait" ? action.reason
     : action?.kind === "create" ? "Creating the cluster…"
     : action?.kind === "bootstrap" ? "Starting the install…"
-    : action?.kind === "join" ? "Sending a worker to join…" : "Finishing up…";
+    : action?.kind === "join" ? (action.role === "master" ? "Sending a control plane server to join…" : "Sending a worker to join…") : "Finishing up…";
 
   return (
     <Card title="Building your cluster">
@@ -266,7 +278,7 @@ function BuildStep({ plan, onDone }: { plan: Plan; onDone: () => void }) {
         {failed && (
           <div role="alert" className="space-y-3 rounded-md bg-red-50 p-3 text-red-800 dark:bg-red-950 dark:text-red-200">
             <p>{failed.reason}</p>
-            {failed.retry && <Button onClick={() => { fired.current = ""; setRetries((r) => r + 1); bootstrap.mutate({ clusterId: failed.retry!.clusterId, nodeId: failed.retry!.nodeId }); }}>Try again</Button>}
+            {failed.retry && <Button onClick={() => { fired.current = ""; setRetries((r) => r + 1); bootstrap.mutate({ clusterId: failed.retry!.clusterId, nodeId: failed.retry!.nodeId, ha: failed.retry!.ha }); }}>Try again</Button>}
           </div>
         )}
         {lastError && <ErrorState error={lastError} />}
@@ -282,8 +294,9 @@ function DoneStep({ plan, nodes }: { plan: Plan; nodes: PiNode[] }) {
     <Card title="Your cluster is running 🎉">
       <div className="space-y-3 text-sm">
         <Topology controlPlane={{ label: name(plan.controlPlane), status: "ready" }}
-          workers={plan.workers.map((id) => ({ label: name(id), status: "ready" }))} alsoRunsApps={plan.workers.length === 0} />
-        <p>Kubernetes is up on {1 + plan.workers.length} {plan.workers.length === 0 ? "Pi" : "Pis"}. You can see it under Clusters, or pick another project to build on the same Pis.</p>
+          extraServers={plan.extraServers.map((id) => ({ label: name(id), status: "ready" }))}
+          workers={plan.workers.map((id) => ({ label: name(id), status: "ready" }))} alsoRunsApps={plan.workers.length === 0 && plan.extraServers.length === 0} />
+        <p>Kubernetes is up on {1 + plan.extraServers.length + plan.workers.length} {1 + plan.extraServers.length + plan.workers.length === 1 ? "Pi" : "Pis"}. You can see it under Clusters, or pick another project to build on the same Pis.</p>
         <div className="flex gap-2">
           <LinkButton to="/clusters">View cluster</LinkButton>
           <LinkButton variant="outline" to="/projects">Pick your next project</LinkButton>

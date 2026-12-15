@@ -101,8 +101,8 @@ export function useCreateNode() {
 function useNodeAssignment(op: "provision" | "deprovision") {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, clusterId }: { id: number; clusterId?: number }) =>
-      api.post(`/nodes/${id}/${op}`, op === "provision" ? { cluster_id: clusterId } : undefined),
+    mutationFn: ({ id, clusterId, role }: { id: number; clusterId?: number; role?: "worker" | "master" }) =>
+      api.post(`/nodes/${id}/${op}`, op === "provision" ? { cluster_id: clusterId, ...(role ? { role } : {}) } : undefined),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["nodes"] });
       qc.invalidateQueries({ queryKey: ["clusters"] });
@@ -133,8 +133,8 @@ export const useCreateJoinToken = () =>
 export function useBootstrapCluster() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ clusterId, nodeId }: { clusterId: number; nodeId: number }) =>
-      api.post<Cluster>(`/clusters/${clusterId}/bootstrap`, { node_id: nodeId }),
+    mutationFn: ({ clusterId, nodeId, ha }: { clusterId: number; nodeId: number; ha?: boolean }) =>
+      api.post<Cluster>(`/clusters/${clusterId}/bootstrap`, { node_id: nodeId, ...(ha ? { ha: true } : {}) }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["clusters"] });
       qc.invalidateQueries({ queryKey: ["nodes"] });

@@ -27,53 +27,84 @@ describe("suggestPlan", () => {
 describe("planProblems", () => {
   const nodes = [pi(1, 4), pi(2, 2)];
   it("accepts a good plan", () => {
-    expect(planProblems({ name: "lab", controlPlane: 1, workers: [2] }, nodes, { ...preset("trio"), workers: 1 })).toEqual([]);
+    expect(planProblems({ name: "lab", controlPlane: 1, extraServers: [], workers: [2] }, nodes, { ...preset("trio"), workers: 1 })).toEqual([]);
   });
   it("says how many Pis are missing", () => {
     const plan = suggestPlan(preset("trio"), nodes, "lab");
     expect(planProblems(plan, nodes, preset("trio"))).toContain("Needs 1 more Pi. Add one, or pick a smaller layout.");
   });
   it("rejects bad names, overlaps and vanished Pis", () => {
-    const p = planProblems({ name: "bad name!", controlPlane: 1, workers: [1, 9] }, nodes, preset("custom"));
+    const p = planProblems({ name: "bad name!", controlPlane: 1, extraServers: [], workers: [1, 9] }, nodes, preset("custom"));
     expect(p.join(" ")).toMatch(/Cluster name/);
-    expect(p.join(" ")).toMatch(/both control plane and worker/);
+    expect(p.join(" ")).toMatch(/one job/);
     expect(p.join(" ")).toMatch(/no longer available/);
-    expect(planProblems({ name: "lab", workers: [] }, nodes, preset("custom"))).toContain("Pick a Pi for the control plane.");
+    expect(planProblems({ name: "lab", extraServers: [], workers: [] }, nodes, preset("custom"))).toContain("Pick a Pi for the control plane.");
   });
 });
 
 describe("nextAction", () => {
-  const plan: Plan = { name: "lab", controlPlane: 1, workers: [2, 3] };
+  const plan: Plan = { name: "lab", controlPlane: 1, extraServers: [], workers: [2, 3] };
   const nodes = (over: Partial<PiNode>[] = [{}, {}, {}]) => [pi(1, 4, over[0]), pi(2, 2, over[1]), pi(3, 2, over[2])];
 
   it("walks create, bootstrap, wait, join, join, done", () => {
     expect(nextAction(plan, [], nodes())).toEqual({ kind: "create" });
-    expect(nextAction(plan, [cl("pending")], nodes())).toEqual({ kind: "bootstrap", clusterId: 7, nodeId: 1 });
+    expect(nextAction(plan, [cl("pending")], nodes())).toEqual({ kind: "bootstrap", clusterId: 7, nodeId: 1, ha: false });
     expect(nextAction(plan, [cl("provisioning")], nodes())).toMatchObject({ kind: "wait" });
-    expect(nextAction(plan, [cl("active")], nodes())).toEqual({ kind: "join", clusterId: 7, nodeId: 2 });
+    expect(nextAction(plan, [cl("active")], nodes())).toEqual({ kind: "join", clusterId: 7, nodeId: 2, role: "worker" });
     expect(nextAction(plan, [cl("active")], nodes([{ cluster_id: 7 }, { cluster_id: 7, status: "provisioning" }, {}]))).toMatchObject({ kind: "wait" });
-    expect(nextAction(plan, [cl("active")], nodes([{ cluster_id: 7 }, { cluster_id: 7 }, {}]))).toEqual({ kind: "join", clusterId: 7, nodeId: 3 });
+    expect(nextAction(plan, [cl("active")], nodes([{ cluster_id: 7 }, { cluster_id: 7 }, {}]))).toEqual({ kind: "join", clusterId: 7, nodeId: 3, role: "worker" });
     expect(nextAction(plan, [cl("active")], nodes([{ cluster_id: 7 }, { cluster_id: 7 }, { cluster_id: 7 }]))).toEqual({ kind: "done", clusterId: 7 });
   });
   it("offers a retry when the install failed, with the controller's reason", () => {
     const a = nextAction(plan, [cl("failed", { status_message: "no network" })], nodes());
-    expect(a).toMatchObject({ kind: "failed", reason: "no network", retry: { kind: "bootstrap", clusterId: 7, nodeId: 1 } });
+    expect(a).toMatchObject({ kind: "failed", reason: "no network", retry: { kind: "bootstrap", clusterId: 7, nodeId: 1, ha: false } });
   });
   it("reports a worker that failed to join", () => {
     const a = nextAction(plan, [cl("active")], nodes([{ cluster_id: 7 }, { cluster_id: 7, status: "failed" }, {}]));
     expect(a).toMatchObject({ kind: "failed", reason: "pi2 could not join the cluster." });
   });
   it("is done straight away for a single-Pi plan once active", () => {
-    expect(nextAction({ name: "lab", controlPlane: 1, workers: [] }, [cl("degraded")], nodes())).toEqual({ kind: "done", clusterId: 7 });
+    expect(nextAction({ name: "lab", controlPlane: 1, extraServers: [], workers: [] }, [cl("degraded")], nodes())).toEqual({ kind: "done", clusterId: 7 });
   });
 });
 
 describe("progressPercent", () => {
-  const plan: Plan = { name: "lab", controlPlane: 1, workers: [2] };
+  const plan: Plan = { name: "lab", controlPlane: 1, extraServers: [], workers: [2] };
   it("moves from 0 to 100", () => {
     expect(progressPercent(plan, [], [pi(1, 4), pi(2, 2)])).toBe(0);
     expect(progressPercent(plan, [cl("provisioning")], [pi(1, 4), pi(2, 2)])).toBe(33);
     expect(progressPercent(plan, [cl("active")], [pi(1, 4), pi(2, 2)])).toBe(67);
     expect(progressPercent(plan, [cl("active")], [pi(1, 4), pi(2, 2, { cluster_id: 7 })])).toBe(100);
+  });
+});
+
+describe("multi-server (HA) plans", () => {
+  const ha = PRESETS.find((p) => p.id === "ha3w2")!;
+  const nodes = [pi(1, 8), pi(2, 4), pi(3, 4), pi(4, 2), pi(5, 2)];
+
+  it("suggests three servers then the workers", () => {
+    const p = suggestPlan(ha, nodes, "lab");
+    expect(p.controlPlane).toBe(1);
+    expect(p.extraServers).toEqual([2, 3]);
+    expect(p.workers).toEqual([4, 5]);
+    expect(nodesNeeded(ha)).toBe(5);
+    expect(planProblems(p, nodes, ha)).toEqual([]);
+  });
+  it("needs enough Pis for the servers", () => {
+    const p = suggestPlan(ha, nodes.slice(0, 2), "lab");
+    expect(planProblems(p, nodes.slice(0, 2), ha).join(" ")).toMatch(/more control plane/);
+  });
+  it("asks for an odd number of servers", () => {
+    const even = { name: "lab", controlPlane: 1, extraServers: [2], workers: [] as number[] };
+    expect(planProblems(even, nodes, { ...ha, servers: 2, workers: 0 }).join(" ")).toMatch(/odd number/);
+  });
+  it("bootstraps with ha, then joins servers before workers", () => {
+    const plan: Plan = { name: "lab", controlPlane: 1, extraServers: [2, 3], workers: [4] };
+    const ns = (over: Partial<PiNode>[]) => [pi(1, 8, over[0]), pi(2, 4, over[1]), pi(3, 4, over[2]), pi(4, 2, over[3])];
+    expect(nextAction(plan, [cl("pending")], ns([]))).toEqual({ kind: "bootstrap", clusterId: 7, nodeId: 1, ha: true });
+    expect(nextAction(plan, [cl("active")], ns([]))).toEqual({ kind: "join", clusterId: 7, nodeId: 2, role: "master" });
+    expect(nextAction(plan, [cl("active")], ns([{ cluster_id: 7 }, { cluster_id: 7 }, {}, {}]))).toEqual({ kind: "join", clusterId: 7, nodeId: 3, role: "master" });
+    expect(nextAction(plan, [cl("active")], ns([{ cluster_id: 7 }, { cluster_id: 7 }, { cluster_id: 7 }, {}]))).toEqual({ kind: "join", clusterId: 7, nodeId: 4, role: "worker" });
+    expect(progressPercent(plan, [cl("active")], ns([{ cluster_id: 7 }, { cluster_id: 7 }]))).toBe(60);
   });
 });
