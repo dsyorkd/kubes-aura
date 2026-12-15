@@ -33,28 +33,38 @@ export function Box({ x, y, w, h, role, slot }: { x: number; y: number; w: numbe
  * joined by a line. It labels what each Pi does so a layout can be understood
  * at a glance.
  */
-export default function Topology({ controlPlane, workers, alsoRunsApps }: { controlPlane: Slot; workers: Slot[]; alsoRunsApps?: boolean }) {
+export default function Topology({ controlPlane, extraServers = [], workers, alsoRunsApps }: {
+  controlPlane: Slot; extraServers?: Slot[]; workers: Slot[]; alsoRunsApps?: boolean;
+}) {
   const bw = 112, bh = 66, gap = 16;
-  const n = Math.max(workers.length, 1);
-  const width = Math.max(n * bw + (n - 1) * gap, bw) + 24;
+  const servers = [controlPlane, ...extraServers];
+  const n = Math.max(workers.length, servers.length, 1);
+  const width = n * bw + (n - 1) * gap + 24;
   const height = workers.length ? 2 * bh + 70 : bh + 30;
   const cx = width / 2;
-  const startX = (width - (n * bw + (n - 1) * gap)) / 2;
+  const rowX = (count: number) => (width - (count * bw + (count - 1) * gap)) / 2;
+  const startX = rowX(workers.length || 1);
+  const serverX = rowX(servers.length);
   const busY = bh + 30;
+  const line = "stroke-slate-300 dark:stroke-slate-600";
+  const role = (i: number) => (extraServers.length ? "control plane" : alsoRunsApps && workers.length === 0 ? "control plane + apps" : "control plane") + (extraServers.length && i === 0 ? " (first)" : "");
 
-  const summary = `Cluster with one control plane and ${workers.length} ${workers.length === 1 ? "worker" : "workers"}`;
+  const summary = `Cluster with ${servers.length} control plane ${servers.length === 1 ? "server" : "servers"} and ${workers.length} ${workers.length === 1 ? "worker" : "workers"}`;
   return (
     <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={summary} className="mx-auto w-full max-w-md">
-      <Box x={cx - bw / 2} y={8} w={bw} h={bh} role={alsoRunsApps && workers.length === 0 ? "control plane + apps" : "control plane"} slot={controlPlane} />
+      {servers.map((s, i) => <Box key={i} x={serverX + i * (bw + gap)} y={8} w={bw} h={bh} role={role(i)} slot={s} />)}
+      {extraServers.length > 0 && (
+        <line x1={serverX + bw / 2} y1={4} x2={serverX + (servers.length - 1) * (bw + gap) + bw / 2} y2={4} className={line} strokeWidth={2} strokeDasharray="4 3" />
+      )}
       {workers.length > 0 && (
         <>
-          <line x1={cx} y1={8 + bh} x2={cx} y2={busY} className="stroke-slate-300 dark:stroke-slate-600" strokeWidth={2} />
-          <line x1={startX + bw / 2} y1={busY} x2={startX + (n - 1) * (bw + gap) + bw / 2} y2={busY} className="stroke-slate-300 dark:stroke-slate-600" strokeWidth={2} />
+          <line x1={cx} y1={8 + bh} x2={cx} y2={busY} className={line} strokeWidth={2} />
+          <line x1={startX + bw / 2} y1={busY} x2={startX + (workers.length - 1) * (bw + gap) + bw / 2} y2={busY} className={line} strokeWidth={2} />
           {workers.map((w, i) => {
             const x = startX + i * (bw + gap);
             return (
               <g key={i}>
-                <line x1={x + bw / 2} y1={busY} x2={x + bw / 2} y2={busY + 16} className="stroke-slate-300 dark:stroke-slate-600" strokeWidth={2} />
+                <line x1={x + bw / 2} y1={busY} x2={x + bw / 2} y2={busY + 16} className={line} strokeWidth={2} />
                 <Box x={x} y={busY + 16} w={bw} h={bh} role="worker" slot={w} />
               </g>
             );
