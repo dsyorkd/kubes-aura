@@ -104,6 +104,7 @@ export const PROJECTS: Project[] = [
       { role: "database", blurb: "Stores the data", minMemoryGB: 2 },
       { role: "web server", blurb: "Serves the site", minMemoryGB: 1 },
     ],
+    path: "/projects/web-db",
   },
   {
     id: "web-db-lb",
