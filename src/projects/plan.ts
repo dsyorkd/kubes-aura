@@ -11,8 +11,10 @@ export interface Preset {
 
 export const PRESETS: Preset[] = [
   { id: "single", title: "One Pi", blurb: "The control plane also runs your apps. The quickest way to see Kubernetes work.", workers: 0, badge: "Quickest" },
+  { id: "pair", title: "Pair", blurb: "One control plane and one worker. The smallest cluster that really spreads work.", workers: 1 },
   { id: "trio", title: "Starter trio", blurb: "One control plane and two workers. Enough to watch Kubernetes spread and recover work.", workers: 2, badge: "Popular" },
   { id: "homelab", title: "Homelab four", blurb: "One control plane and three workers, for heavier projects and failover experiments.", workers: 3 },
+  { id: "wide", title: "Homelab five", blurb: "One control plane and four workers: room for several real projects side by side.", workers: 4 },
   { id: "custom", title: "Custom", blurb: "Choose exactly which Pis do what.", workers: null },
 ];
 

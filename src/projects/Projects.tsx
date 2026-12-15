@@ -74,6 +74,7 @@ function ProjectCard({ project, nodes }: { project: Project; nodes: Parameters<t
   const Icon = ICONS[project.icon];
   const f = fit(project, nodes);
   const live = !!project.path;
+  const target = project.path ?? `/projects/${project.id}`;
   const body = (
     <>
       <div className="flex items-start gap-4">
@@ -93,12 +94,15 @@ function ProjectCard({ project, nodes }: { project: Project; nodes: Parameters<t
           {f.ok ? `Your Pis can do this (${project.components.length} ${project.components.length === 1 ? "Pi" : "Pis"})` : f.missing}
         </span>
         {live ? <span className="flex items-center gap-1 font-medium text-indigo-600 dark:text-indigo-400">Start <ArrowRight size={14} aria-hidden /></span>
-              : <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-500 dark:bg-slate-800">Coming soon</span>}
+              : <span className="flex items-center gap-1 font-medium text-slate-600 dark:text-slate-400">See layouts <ArrowRight size={14} aria-hidden /></span>}
       </div>
     </>
   );
   const cls = "block rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900";
-  return live
-    ? <Link to={project.path!} className={clsx(cls, "hover:border-indigo-400 hover:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500")}>{body}</Link>
-    : <div className={clsx(cls, "opacity-80")}>{body}</div>;
+  return (
+    <Link to={target} className={clsx(cls, "hover:border-indigo-400 hover:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500", !live && "opacity-90")}>
+      {body}
+      {!live && <span className="sr-only">Guided build coming soon</span>}
+    </Link>
+  );
 }
