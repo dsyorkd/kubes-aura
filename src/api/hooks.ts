@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import { pollInterval } from "./live";
-import type { Cluster, GPIODevice, PiNode, SystemMetrics } from "./types";
+import type { AppStatus, Cluster, GPIODevice, PiNode, SystemMetrics } from "./types";
 
 /** Route params can be NaN/0; don't fire requests for those. */
 export const valid = (id: number) => Number.isInteger(id) && id > 0;
@@ -156,5 +156,40 @@ export function useCreateGPIO(nodeId: number) {
   return useMutation({
     mutationFn: (body: NewGPIO) => api.post<GPIODevice>("/gpio", body),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["nodes", nodeId, "gpio"] }),
+  });
+}
+
+/** Fast while an app is changing, slow once it settles. */
+const appPoll = (s?: AppStatus) => (s?.phase === "deploying" || s?.phase === "removing" ? 2_000 : 15_000);
+
+/** Query options for an app's state on one node, shared so several nodes can be watched with useQueries. */
+export const appStatusQuery = (nodeId: number, app: string) => ({
+  queryKey: ["nodes", nodeId, "apps", app],
+  queryFn: () => api.get<AppStatus>(`/nodes/${nodeId}/apps/${app}`),
+  enabled: valid(nodeId),
+  refetchInterval: (q: { state: { data?: AppStatus } }) => appPoll(q.state.data),
+  retry: false,
+});
+
+/** Where an app stands on one node. A node that isn't reachable shows as an error, not as "not deployed". */
+export const useAppStatus = (nodeId: number, app: string) => useQuery(appStatusQuery(nodeId, app));
+
+/** Starts a deploy (202). The reply carries the settings used, including a generated password, shown only once. */
+export function useDeployApp() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ nodeId, app, settings }: { nodeId: number; app: string; settings: Record<string, string> }) =>
+      api.post<{ app: string; node_id: number; settings: Record<string, string> }>(`/nodes/${nodeId}/apps/${app}`, { settings }),
+    onSuccess: (_d, v) => qc.invalidateQueries({ queryKey: ["nodes", v.nodeId, "apps", v.app] }),
+  });
+}
+
+/** Starts removing an app; purge also deletes its stored data. */
+export function useRemoveApp() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ nodeId, app, purge }: { nodeId: number; app: string; purge?: boolean }) =>
+      api.del<{ app: string }>(`/nodes/${nodeId}/apps/${app}${purge ? "?purge=true" : ""}`),
+    onSuccess: (_d, v) => qc.invalidateQueries({ queryKey: ["nodes", v.nodeId, "apps", v.app] }),
   });
 }

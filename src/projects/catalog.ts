@@ -75,6 +75,7 @@ export const PROJECTS: Project[] = [
     blurb: "Block ads and trackers for every device on your network by making one Pi your DNS server.",
     level: "starter",
     components: [{ role: "DNS server", blurb: "Answers DNS and filters it", minMemoryGB: 1 }],
+    path: "/projects/pihole",
   },
   {
     id: "gpio-station",
