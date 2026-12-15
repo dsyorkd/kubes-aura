@@ -92,3 +92,17 @@ export interface ApiErrorBody {
   error?: string;
   message?: string;
 }
+
+export type AppPhase = "not_deployed" | "deploying" | "running" | "stopped" | "removing" | "failed" | "unspecified";
+
+export interface AppEndpoint { name: string; port: number; protocol: string }
+
+/** An app deployed on a node by the controller (GET /nodes/{id}/apps/{app}). */
+export interface AppStatus {
+  app: string;
+  node_id: number;
+  phase: AppPhase;
+  message?: string;
+  image?: string;
+  endpoints: AppEndpoint[];
+}
