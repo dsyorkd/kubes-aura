@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { live, startLiveUpdates } from "@/api/live";
-import { Cpu, LayoutDashboard, LogOut, Network, Rocket } from "lucide-react";
+import { Cpu, LayoutDashboard, Eye, LogOut, Network, Rocket } from "lucide-react";
 import { NavLink, Outlet, Navigate, useLocation } from "react-router-dom";
 import clsx from "clsx";
 import { useAuth } from "@/auth/AuthContext";
@@ -12,6 +12,7 @@ const NAV = [
   { to: "/projects", label: "Projects", icon: Rocket },
   { to: "/nodes", label: "Nodes", icon: Cpu },
   { to: "/clusters", label: "Clusters", icon: Network },
+  { to: "/observe", label: "Observe", icon: Eye },
 ];
 
 export default function Layout() {
@@ -29,8 +30,8 @@ export default function Layout() {
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
-      <aside className="border-b border-slate-200 bg-white md:w-56 md:border-b-0 md:border-r dark:border-slate-800 dark:bg-slate-900">
-        <div className="px-4 py-4 text-lg font-bold">Kubes Aura</div>
+      <aside className="flex flex-col border-b border-slate-200 bg-white md:w-56 md:border-b-0 md:border-r dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex items-center gap-2 px-4 py-4 text-lg font-bold"><span className="inline-block h-6 w-6 rounded-md bg-gradient-to-br from-indigo-500 to-violet-500" aria-hidden />Kubes Aura</div>
         <nav className="flex gap-1 px-2 pb-2 md:flex-col" aria-label="Main">
           {NAV.map(({ to, label, icon: Icon, end }) => (
             <NavLink key={to} to={to} end={end}
@@ -52,7 +53,7 @@ export default function Layout() {
           </button>
         </div>
       </aside>
-      <main className="flex-1 p-4 md:p-8"><Outlet /></main>
+      <main className="min-w-0 flex-1 p-4 md:p-8"><Outlet /></main>
     </div>
   );
 }
