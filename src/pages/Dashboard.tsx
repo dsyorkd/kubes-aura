@@ -1,5 +1,8 @@
 import { Link } from "react-router-dom";
 import { useClusters, useMetrics, useNodes } from "@/api/hooks";
+import { Sparkline } from "@/components/Sparkline";
+import { ago, useFleetHistory } from "@/observability/history";
+import { TOOLS, loadSaved } from "@/observability/integrations";
 import { Card, ErrorState, LinkButton, Loading, Stat, StatusBadge, fmtBytes } from "@/components/ui";
 
 
@@ -7,6 +10,7 @@ export default function Dashboard() {
   const nodes = useNodes();
   const clusters = useClusters();
   const metrics = useMetrics();
+  const history = useFleetHistory(nodes.data?.nodes, nodes.dataUpdatedAt);
 
   if (nodes.isLoading || clusters.isLoading) return <Loading />;
   if (nodes.error || clusters.error) return <ErrorState error={nodes.error ?? clusters.error} />;
@@ -42,6 +46,20 @@ export default function Dashboard() {
           <Stat label="Controller uptime" value={uptime} />
         </dl>
       </Card>
+      <Card title="Fleet health" action={<Link className="text-xs text-indigo-600 hover:underline dark:text-indigo-400" to="/observe">Observe more</Link>}>
+        <div className="text-indigo-600 dark:text-indigo-400"><Sparkline values={history.map((h) => h.ready)} label="Ready nodes since you opened this page" /></div>
+        <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {list.map((n) => (
+            <li key={n.id}>
+              <Link to={`/nodes/${n.id}`} className="flex items-center justify-between rounded-md border border-slate-200 px-3 py-2 text-sm hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800">
+                <span className="font-medium">{n.name}</span>
+                <span className="flex items-center gap-2 text-xs text-slate-500">{ago(n.last_seen)}<StatusBadge status={n.status} /></span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </Card>
+      <ConnectedTools />
       <div className="grid gap-6 md:grid-cols-2">
         <Card title="Needs attention">
           {attention.length === 0 ? <p className="text-sm text-slate-500">All nodes healthy.</p> : (
@@ -65,5 +83,27 @@ export default function Dashboard() {
         </Card>
       </div>
     </div>
+  );
+}
+
+/** Shortcuts to the observability tools the user has connected, or a nudge to connect one. */
+function ConnectedTools() {
+  const saved = loadSaved();
+  const connected = TOOLS.filter((t) => saved[t.id]);
+  return (
+    <Card title="Your tools">
+      {connected.length === 0 ? (
+        <p className="text-sm text-slate-500">
+          Graphs, logs and alerts live in other tools. <Link className="underline" to="/observe">Connect Grafana or Prometheus</Link> to open them from here.
+        </p>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {connected.map((t) => (
+            <a key={t.id} href={saved[t.id]! + t.path} target="_blank" rel="noopener noreferrer"
+              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">{t.name}</a>
+          ))}
+        </div>
+      )}
+    </Card>
   );
 }
