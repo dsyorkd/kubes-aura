@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import { pollInterval } from "./live";
-import type { AppStatus, Cluster, GPIODevice, PiNode, SystemMetrics } from "./types";
+import type { AppStatus, Cluster, GPIODevice, JoinRequest, PiNode, SystemMetrics } from "./types";
 
 /** Route params can be NaN/0; don't fire requests for those. */
 export const valid = (id: number) => Number.isInteger(id) && id > 0;
@@ -191,5 +191,27 @@ export function useRemoveApp() {
     mutationFn: ({ nodeId, app, purge }: { nodeId: number; app: string; purge?: boolean }) =>
       api.del<{ app: string }>(`/nodes/${nodeId}/apps/${app}${purge ? "?purge=true" : ""}`),
     onSuccess: (_d, v) => qc.invalidateQueries({ queryKey: ["nodes", v.nodeId, "apps", v.app] }),
+  });
+}
+
+/** Nodes waiting for an admin to let them in. Short-lived, so poll quickly rather than rely on the socket. */
+export const useJoinRequests = (enabled: boolean) =>
+  useQuery({
+    queryKey: ["join-requests"],
+    queryFn: () => api.get<{ requests: JoinRequest[]; total: number }>("/join-requests"),
+    enabled,
+    refetchInterval: 3_000,
+  });
+
+/** Approve (the node is enrolled and collects its own agent token) or deny a join request. */
+export function useDecideJoinRequest() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, decision }: { id: number; decision: "approve" | "deny" }) =>
+      api.post<unknown>(`/join-requests/${id}/${decision}`, {}),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["join-requests"] });
+      qc.invalidateQueries({ queryKey: ["nodes"] });
+    },
   });
 }

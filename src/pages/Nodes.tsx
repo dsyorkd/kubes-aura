@@ -1,6 +1,7 @@
 import { useNodes } from "@/api/hooks";
 import { useAuth } from "@/auth/AuthContext";
 import NodeTable from "@/components/NodeTable";
+import PendingJoinRequests from "@/components/PendingJoinRequests";
 import { Card, LinkButton, ErrorState, Loading } from "@/components/ui";
 
 export default function Nodes() {
@@ -15,6 +16,7 @@ export default function Nodes() {
           {can("admin") && <LinkButton to="/nodes/add">Add node</LinkButton>}
         </div>
       </div>
+      <PendingJoinRequests />
       {isLoading ? <Loading /> : error ? <ErrorState error={error} /> : <Card><NodeTable nodes={data?.nodes ?? []} /></Card>}
     </div>
   );
