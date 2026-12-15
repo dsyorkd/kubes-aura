@@ -299,6 +299,9 @@ spec:
   return docs.join("\n---\n") + "\n";
 }
 
+/** Public hosts used to test calls; the first one not on the allow list proves a block. */
+const PROBE_HOSTS = ["httpbin.org", "neverssl.com"];
+
 export interface Check {
   title: string;
   command: string;
@@ -323,10 +326,10 @@ export function checks(c: IstioConfig): Check[] {
   }
   const call = (h: string) => `kubectl -n ${NAMESPACE} exec deploy/client -c client -- curl -s -o /dev/null -w '%{http_code}' http://${h}`;
   if (c.egress === "allow-any") {
-    list.push({ title: "Pods can call any outside host", command: call("httpbin.org/get"), expect: "200" });
+    list.push({ title: "Pods can call any outside host", command: call(`${PROBE_HOSTS[0]}/get`), expect: "200" });
   } else {
     list.push({ title: `Pods can call ${c.allowedHosts[0]}`, command: call(c.allowedHosts[0] ?? "example.com"), expect: "200" });
-    const blocked = c.allowedHosts.includes("httpbin.org") ? "neverssl.com" : "httpbin.org";
+    const blocked = PROBE_HOSTS.find((h) => !c.allowedHosts.some((a) => a === h)) ?? PROBE_HOSTS[0];
     list.push({ title: "A host you did not list is blocked", command: call(blocked), expect: "502 (Istio sends unlisted hosts to a black hole)" });
   }
   if (needsEgressGateway(c)) {
