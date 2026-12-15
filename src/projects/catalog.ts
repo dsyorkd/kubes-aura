@@ -2,7 +2,7 @@ import type { PiNode } from "@/api/types";
 
 export type Level = "starter" | "intermediate" | "advanced";
 
-export type IconName = "kubernetes" | "shield" | "led" | "database" | "balancer" | "failover" | "monitoring" | "git" | "files";
+export type IconName = "kubernetes" | "shield" | "led" | "database" | "balancer" | "failover" | "monitoring" | "git" | "files" | "mesh";
 
 /** One thing a project needs a node for, e.g. "database". */
 export interface Component {
@@ -140,6 +140,21 @@ export const PROJECTS: Project[] = [
       { role: "worker", blurb: "Runs workloads", minMemoryGB: 1 },
       { role: "worker", blurb: "A second one to fail over to", minMemoryGB: 1 },
     ],
+  },
+  {
+    id: "istio-networking",
+    icon: "mesh",
+    minutes: 90,
+    learn: "How a service mesh controls traffic in and out of a cluster with ingress and egress policies",
+    title: "Advanced networking with Istio",
+    blurb: "Put Istio on Kubernetes, then decide who may reach your app and which outside hosts it may call.",
+    level: "advanced",
+    components: [
+      { role: "control plane", blurb: "Runs Kubernetes and Istio's brain", minMemoryGB: 2 },
+      { role: "worker", blurb: "Runs the app and the ingress gateway", minMemoryGB: 2 },
+      { role: "worker", blurb: "Runs the egress gateway and a second copy of the app", minMemoryGB: 1 },
+    ],
+    path: "/projects/istio",
   },
   {
     id: "monitoring",

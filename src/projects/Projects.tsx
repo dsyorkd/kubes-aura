@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import clsx from "clsx";
 import {
-  Activity, ArrowRight, Boxes, Clock, Database, FolderOpen, GitBranch, Lightbulb, Network, ShieldCheck, Shuffle, type LucideIcon,
+  Activity, ArrowRight, Boxes, Clock, Database, FolderOpen, GitBranch, Lightbulb, Network, ShieldCheck, Waypoints, Shuffle, type LucideIcon,
 } from "lucide-react";
 import { useNodes } from "@/api/hooks";
 import { ErrorState, Loading } from "@/components/ui";
@@ -9,7 +9,7 @@ import { PROJECTS, fit, usableNodes, type IconName, type Level, type Project } f
 
 const ICONS: Record<IconName, LucideIcon> = {
   kubernetes: Boxes, shield: ShieldCheck, led: Lightbulb, database: Database, balancer: Network,
-  failover: Shuffle, monitoring: Activity, git: GitBranch, files: FolderOpen,
+  failover: Shuffle, monitoring: Activity, git: GitBranch, files: FolderOpen, mesh: Waypoints,
 };
 const TINTS: Record<Level, string> = {
   starter: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300",
