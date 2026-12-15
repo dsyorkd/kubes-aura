@@ -9,18 +9,14 @@ import { usableNodes } from "./catalog";
 import { adminUrl, failureHint, formProblems, isPresent, phaseLabel, settingsOf } from "./pihole";
 
 const APP = "pihole";
-const PASSWORD_KEY = "kubes-aura.pihole-password";
 const GB = 1024 ** 3;
 
-/** The generated password is only ever shown once by the controller, so keep it for this tab until the user has copied it. */
-const savedPassword = (nodeId: number): string | null => {
-  try {
-    const v = JSON.parse(sessionStorage.getItem(PASSWORD_KEY) ?? "null") as { nodeId: number; password: string } | null;
-    return v && v.nodeId === nodeId ? v.password : null;
-  } catch {
-    return null;
-  }
-};
+/**
+ * The generated password is only ever shown once by the controller, so keep it in memory for this tab until the
+ * user has copied it. It is deliberately not written to storage: a reload loses it, and it can be reset on the Pi.
+ */
+let freshPassword: { nodeId: number; password: string } | null = null;
+const savedPassword = (nodeId: number): string | null => (freshPassword?.nodeId === nodeId ? freshPassword.password : null);
 
 const describe = (n: PiNode) => `${n.name} · ${n.memory ? `${Math.round(n.memory / GB)} GB` : "? GB"} · ${n.ip_address}`;
 
@@ -79,7 +75,7 @@ function Setup({ nodes, preferred, onStarted }: { nodes: PiNode[]; preferred?: n
       { nodeId, app: APP, settings: settingsOf(form) },
       {
         onSuccess: (r) => {
-          sessionStorage.setItem(PASSWORD_KEY, JSON.stringify({ nodeId, password: r.settings.password ?? "" }));
+          freshPassword = r.settings.password ? { nodeId, password: r.settings.password } : null;
           onStarted();
         },
       },
@@ -122,7 +118,7 @@ function Installed({ node, status, onRetry }: { node: PiNode; status: AppStatus;
   const busy = status.phase === "deploying" || status.phase === "removing";
 
   function forgetPassword() {
-    sessionStorage.removeItem(PASSWORD_KEY);
+    freshPassword = null;
     setPassword(null);
   }
 
@@ -149,7 +145,7 @@ function Installed({ node, status, onRetry }: { node: PiNode; status: AppStatus;
 
       {status.phase === "running" && password && (
         <Card title="Your admin password">
-          <p className="text-sm">Write this down now. For safety it is shown only here, and only until you close this note.</p>
+          <p className="text-sm">Write this down now. For safety it is shown only here, and is gone once you reload or leave this page.</p>
           <p className="mt-2 select-all rounded-md bg-slate-100 p-3 font-mono text-sm dark:bg-slate-800">{password}</p>
           <div className="mt-3"><Button variant="outline" onClick={forgetPassword}>I have saved it</Button></div>
         </Card>
