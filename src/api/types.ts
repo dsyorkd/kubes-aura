@@ -106,3 +106,20 @@ export interface AppStatus {
   image?: string;
   endpoints: AppEndpoint[];
 }
+
+/** A node asking to join; an admin approves it after matching `code` with the one on the node's screen. */
+export interface JoinRequest {
+  id: number;
+  code: string;
+  name: string;
+  ip_address: string;
+  mac_address: string;
+  architecture?: string;
+  model?: string;
+  cpu_cores?: number;
+  memory?: number;
+  /** Where the request really came from, as the controller saw it. */
+  remote_addr: string;
+  expires_at: string;
+  created_at: string;
+}

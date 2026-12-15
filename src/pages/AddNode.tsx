@@ -58,6 +58,13 @@ export default function AddNode() {
         </form>
       </Card>
 
+      <Card title="Or skip the token">
+        <p className="text-sm">
+          On a node that already has <code>pi</code>, run <code>pi join --request</code>. It finds this controller on your network, shows a code, and waits.
+          The request appears on the <strong>Nodes</strong> page, where you approve it if the code matches. Use <code>--pin</code> or <code>--ca-file</code> so the node can check this controller.
+        </p>
+      </Card>
+
       {result && (
         <Card title="2. Run this on the new node">
           <div className="space-y-3 text-sm">
