@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import type { CSSProperties } from "react";
 
 export interface Slot {
   /** Node name; undefined draws an empty, dashed slot. */
@@ -11,6 +12,15 @@ export interface Slot {
 const STATUS_STROKE: Record<string, string> = {
   ready: "stroke-green-500", provisioning: "stroke-blue-500", failed: "stroke-red-500", not_ready: "stroke-amber-500",
 };
+
+/**
+ * Sizing for a diagram of natural width `w`: never blown up far past its drawn
+ * size, and never squeezed so small the text is unreadable on a phone (the
+ * wrapper scrolls sideways instead).
+ */
+export function diagramStyle(w: number, minReadable = 440): CSSProperties {
+  return { width: "100%", maxWidth: Math.round(w * 1.25), minWidth: Math.min(w, minReadable) };
+}
 
 export function Box({ x, y, w, h, role, slot }: { x: number; y: number; w: number; h: number; role: string; slot: Slot }) {
   const empty = slot.label === undefined;
@@ -51,7 +61,7 @@ export default function Topology({ controlPlane, extraServers = [], workers, als
 
   const summary = `Cluster with ${servers.length} control plane ${servers.length === 1 ? "server" : "servers"} and ${workers.length} ${workers.length === 1 ? "worker" : "workers"}`;
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={summary} className="mx-auto w-full max-w-md">
+    <div className="overflow-x-auto"><svg viewBox={`0 0 ${width} ${height}`} style={diagramStyle(width)} role="img" aria-label={summary} className="mx-auto block">
       {servers.map((s, i) => <Box key={i} x={serverX + i * (bw + gap)} y={8} w={bw} h={bh} role={role(i)} slot={s} />)}
       {extraServers.length > 0 && (
         <line x1={serverX + bw / 2} y1={4} x2={serverX + (servers.length - 1) * (bw + gap) + bw / 2} y2={4} className={line} strokeWidth={2} strokeDasharray="4 3" />
@@ -71,6 +81,6 @@ export default function Topology({ controlPlane, extraServers = [], workers, als
           })}
         </>
       )}
-    </svg>
+    </svg></div>
   );
 }

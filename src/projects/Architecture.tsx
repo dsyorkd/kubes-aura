@@ -1,5 +1,5 @@
 import type { Tier } from "./catalog";
-import { Box } from "./Topology";
+import { Box, diagramStyle } from "./Topology";
 
 /**
  * A layered diagram: the first tier is what users reach, each tier below it
@@ -16,7 +16,7 @@ export default function Architecture({ tiers }: { tiers: Tier[] }) {
   const line = "stroke-slate-300 dark:stroke-slate-600";
 
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} role="img" className="mx-auto w-full max-w-md"
+    <div className="overflow-x-auto"><svg viewBox={`0 0 ${width} ${height}`} style={diagramStyle(width)} role="img" className="mx-auto block"
       aria-label={`${total} ${total === 1 ? "Pi" : "Pis"}: ${tiers.map((t) => `${t.count} ${t.role}`).join(", then ")}`}>
       {tiers.map((t, ti) => {
         const y = 8 + ti * (bh + rowGap);
@@ -30,6 +30,6 @@ export default function Architecture({ tiers }: { tiers: Tier[] }) {
           </g>
         );
       })}
-    </svg>
+    </svg></div>
   );
 }
