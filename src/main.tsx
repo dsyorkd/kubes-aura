@@ -18,6 +18,7 @@ import Projects from "@/projects/Projects";
 import KubernetesProject from "@/projects/KubernetesProject";
 import LedProject from "@/projects/LedProject";
 import Observability from "@/observability/Observability";
+import ProjectPage from "@/projects/ProjectPage";
 import "./index.css";
 
 const queryClient = new QueryClient({
@@ -37,6 +38,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="projects/kubernetes" element={<KubernetesProject />} />
               <Route path="projects/led" element={<LedProject />} />
               <Route path="observe" element={<Observability />} />
+              <Route path="projects/:id" element={<ProjectPage />} />
               <Route path="setup" element={<Navigate to="/projects/kubernetes" replace />} />
               <Route path="nodes" element={<Nodes />} />
               <Route path="nodes/add" element={<RequireRole min="admin"><AddNode /></RequireRole>} />
