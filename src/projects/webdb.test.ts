@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AppStatus } from "@/api/types";
 import { dbSettings, formProblems, nextStep, siteUrl, summary, webSettings } from "./webdb";
 
-const ok = { dbNodeId: 1, webNodeId: 2, database: "shop", user: "app", webPort: "80" };
+const ok = { dbNodeId: 1, webNodeId: 2, database: "shop", user: "app", webPort: "8082" };
 
 describe("web + database form", () => {
   it("accepts a sensible plan", () => expect(formProblems(ok)).toEqual([]));
@@ -18,7 +18,7 @@ describe("web + database form", () => {
   });
   it("points the web app at the database", () => {
     expect(dbSettings(ok)).toEqual({ database: "shop", user: "app" });
-    expect(webSettings(ok, "10.0.0.5", "pw")).toEqual({ db_host: "10.0.0.5", db_name: "shop", db_user: "app", db_password: "pw", web_port: "80" });
+    expect(webSettings(ok, "10.0.0.5", "pw")).toEqual({ db_host: "10.0.0.5", db_name: "shop", db_user: "app", db_password: "pw", web_port: "8082" });
   });
 });
 

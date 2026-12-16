@@ -67,6 +67,7 @@ export default function WebDbProject() {
           A MariaDB database on one Pi and a WordPress site on another. The site finds the database across your network, the way most real services are built.
         </p>
       </div>
+      {deploy.error && <ErrorState error={deploy.error} />}
       {nodes.length < 2 && !dbNode && !webNode ? (
         <Card>
           <p className="text-sm">This project uses two Pis, and you have {nodes.length}. Add another to continue.</p>
@@ -87,7 +88,7 @@ export default function WebDbProject() {
 
 function PortField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
-    <Field label="Site port" hint="80 is the normal web port.">
+    <Field label="Site port" hint="8082 stays clear of port 80, which K3s keeps for its own web server. If the Pi refuses a port, it suggests a free one.">
       <input className={inputClass} inputMode="numeric" value={value} onChange={(e) => onChange(e.target.value)} />
     </Field>
   );
@@ -95,7 +96,7 @@ function PortField({ value, onChange }: { value: string; onChange: (v: string) =
 
 function Setup({ nodes, onStarted }: { nodes: PiNode[]; onStarted: () => void }) {
   const deploy = useDeployApp();
-  const [form, setForm] = useState<WebDbForm>({ dbNodeId: nodes[0]?.id ?? 0, webNodeId: nodes[1]?.id ?? 0, database: "app", user: "app", webPort: "80" });
+  const [form, setForm] = useState<WebDbForm>({ dbNodeId: nodes[0]?.id ?? 0, webNodeId: nodes[1]?.id ?? 0, database: "app", user: "app", webPort: "8082" });
   const set = (p: Partial<WebDbForm>) => setForm((f) => ({ ...f, ...p }));
   const problems = formProblems(form);
 
@@ -145,7 +146,7 @@ function Setup({ nodes, onStarted }: { nodes: PiNode[]; onStarted: () => void })
 function AddWeb({ nodes, dbNode, onStarted }: { nodes: PiNode[]; dbNode: PiNode; onStarted: () => void }) {
   const deploy = useDeployApp();
   const others = nodes.filter((n) => n.id !== dbNode.id);
-  const [form, setForm] = useState<WebDbForm>({ dbNodeId: dbNode.id, webNodeId: others[0]?.id ?? 0, database: "app", user: "app", webPort: "80" });
+  const [form, setForm] = useState<WebDbForm>({ dbNodeId: dbNode.id, webNodeId: others[0]?.id ?? 0, database: "app", user: "app", webPort: "8082" });
   const [password, setPassword] = useState(shownPassword ?? "");
   const set = (p: Partial<WebDbForm>) => setForm((f) => ({ ...f, ...p }));
   const problems = formProblems(form);
