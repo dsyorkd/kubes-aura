@@ -56,4 +56,13 @@ describe("api client", () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ error: "Bad Request", message: "name is required" }, 400)));
     await expect(api.post("/clusters", {})).rejects.toMatchObject({ status: 400, message: "name is required" });
   });
+
+  it("returns plain-text bodies and reports errors from them", async () => {
+    const { api, ApiError } = await import("./client");
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(new Response("line 1\nline 2\n", { status: 200 }))
+      .mockResolvedValueOnce(json({ message: "pod not found" }, 404)));
+    await expect(api.text("/clusters/1/k8s/pods/a/b/logs")).resolves.toBe("line 1\nline 2\n");
+    await expect(api.text("/clusters/1/k8s/pods/a/c/logs")).rejects.toEqual(new ApiError(404, "pod not found"));
+  });
 });

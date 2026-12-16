@@ -32,10 +32,10 @@ const COLORS: Record<string, string> = {
   gray: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
 };
 
-export function StatusBadge({ status }: { status: string }) {
+export function StatusBadge({ status, label }: { status: string; label?: string }) {
   return (
     <span className={clsx("inline-block rounded-full px-2 py-0.5 text-xs font-medium", COLORS[TONES[status] ?? "gray"])}>
-      {status.replace(/_/g, " ")}
+      {label ?? status.replace(/_/g, " ")}
     </span>
   );
 }
