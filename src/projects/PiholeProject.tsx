@@ -92,7 +92,7 @@ function Setup({ nodes, preferred, onStarted }: { nodes: PiNode[]; preferred?: n
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Timezone"><input className={inputClass} value={timezone} onChange={(e) => setTimezone(e.target.value)} /></Field>
-          <Field label="Admin page port" hint="Port 80 stays free for other things.">
+          <Field label="Admin page port" hint="Port 80 stays free for other things (K3s keeps it on cluster nodes). If the Pi refuses a port, it suggests a free one.">
             <input className={inputClass} inputMode="numeric" value={webPort} onChange={(e) => setWebPort(e.target.value)} />
           </Field>
         </div>
