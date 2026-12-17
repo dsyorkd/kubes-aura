@@ -11,6 +11,7 @@ import Nodes from "@/pages/Nodes";
 import NodeDetail from "@/pages/NodeDetail";
 import Clusters from "@/pages/Clusters";
 import ClusterDetail from "@/pages/ClusterDetail";
+import ClusterExplorer from "@/explorer/ClusterExplorer";
 import NewCluster from "@/pages/NewCluster";
 import NewNode from "@/pages/NewNode";
 import AddNode from "@/pages/AddNode";
@@ -53,6 +54,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="clusters" element={<Clusters />} />
               <Route path="clusters/new" element={<RequireRole min="operator"><NewCluster /></RequireRole>} />
               <Route path="clusters/:id" element={<ClusterDetail />} />
+              <Route path="clusters/:id/explore" element={<ClusterExplorer />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

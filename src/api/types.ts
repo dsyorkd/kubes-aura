@@ -123,3 +123,64 @@ export interface JoinRequest {
   expires_at: string;
   created_at: string;
 }
+
+// ---- Inside a cluster (pi-controller docs/cluster-explorer.md) --------------
+
+export interface KubePod {
+  name: string;
+  namespace: string;
+  phase: string;
+  /** What kubectl shows, e.g. Running or CrashLoopBackOff. */
+  status: string;
+  /** Ready containers, e.g. "1/2". */
+  ready: string;
+  restarts: number;
+  node_name: string;
+  pod_ip: string;
+  containers: string[];
+  created_at: string;
+}
+
+export interface KubeWorkload {
+  kind: "Deployment" | "StatefulSet" | "DaemonSet";
+  name: string;
+  namespace: string;
+  ready: number;
+  desired: number;
+  images: string[];
+  created_at: string;
+}
+
+export interface KubeService {
+  name: string;
+  namespace: string;
+  type: string;
+  cluster_ip: string;
+  external_ips: string[];
+  ports: string[];
+  created_at: string;
+}
+
+export interface KubeNamespace { name: string; status: string; created_at: string }
+
+export interface AppliedObject { api_version: string; kind: string; name: string; namespace?: string }
+
+export interface HelmRelease {
+  name: string;
+  chart: string;
+  repo?: string;
+  version?: string;
+  namespace: string;
+  status: "installing" | "deployed" | "failed" | "unknown";
+  created_at: string;
+}
+
+export interface HelmInstall {
+  name: string;
+  chart: string;
+  repo?: string;
+  version?: string;
+  namespace?: string;
+  create_namespace?: boolean;
+  values?: string;
+}

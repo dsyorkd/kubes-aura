@@ -2,7 +2,8 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useCluster, useClusterNodes, useDeleteCluster, valid } from "@/api/hooks";
 import { useAuth } from "@/auth/AuthContext";
 import NodeTable from "@/components/NodeTable";
-import { Button, Card, ErrorState, Loading, StatusBadge } from "@/components/ui";
+import { Button, Card, ErrorState, LinkButton, Loading, StatusBadge } from "@/components/ui";
+import { Compass } from "lucide-react";
 
 export default function ClusterDetail() {
   const id = Number(useParams().id);
@@ -21,12 +22,17 @@ export default function ClusterDetail() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="flex items-center gap-3 text-2xl font-bold">{c.name}<StatusBadge status={c.status} /></h1>
+        <div className="flex gap-2">
+          {(c.status === "active" || c.status === "degraded") && (
+            <LinkButton to={`/clusters/${id}/explore`}><Compass size={16} /> Explore</LinkButton>
+          )}
         {can("admin") && (
           <Button variant="danger" disabled={del.isPending}
             onClick={() => { if (confirm(`Delete cluster ${c.name}?`)) del.mutate(id, { onSuccess: () => nav("/clusters") }); }}>
             Delete
           </Button>
         )}
+        </div>
       </div>
       {del.error && <ErrorState error={del.error} />}
       <Card title="Details">

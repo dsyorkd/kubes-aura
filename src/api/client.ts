@@ -33,11 +33,15 @@ export const session = {
   onLost(fn: () => void) { onSessionLost = fn; },
 };
 
-async function parse<T>(res: Response): Promise<T> {
-  if (res.ok) return (res.status === 204 ? undefined : await res.json()) as T;
+async function fail(res: Response): Promise<never> {
   let body: ApiErrorBody = {};
   try { body = await res.json(); } catch { /* non-JSON error body */ }
   throw new ApiError(res.status, body.message ?? body.error ?? res.statusText);
+}
+
+async function parse<T>(res: Response): Promise<T> {
+  if (res.ok) return (res.status === 204 ? undefined : await res.json()) as T;
+  return fail(res);
 }
 
 function send(path: string, init: RequestInit, withAuth: boolean) {
@@ -70,13 +74,23 @@ export async function refreshSession(): Promise<TokenPair | null> {
   return refreshing;
 }
 
-export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function authed(path: string, init: RequestInit): Promise<Response> {
   let res = await send(path, init, true);
   if (res.status === 401 && session.refreshToken) {
     if (await refreshSession()) res = await send(path, init, true);
   }
   if (res.status === 401) onSessionLost();
-  return parse<T>(res);
+  return res;
+}
+
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return parse<T>(await authed(path, init));
+}
+
+/** For endpoints that answer with a file or plain text (kubeconfig, pod logs) instead of JSON. */
+export async function requestText(path: string): Promise<string> {
+  const res = await authed(path, {});
+  return res.ok ? res.text() : fail(res);
 }
 
 export const api = {
@@ -86,6 +100,7 @@ export const api = {
   put: <T>(path: string, body: unknown) =>
     request<T>(path, { method: "PUT", body: JSON.stringify(body) }),
   del: <T>(path: string) => request<T>(path, { method: "DELETE" }),
+  text: requestText,
 };
 
 export async function login(username: string, password: string): Promise<User> {

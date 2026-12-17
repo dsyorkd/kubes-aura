@@ -1,0 +1,107 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/api/client";
+import { valid } from "@/api/hooks";
+import type {
+  AppliedObject, HelmInstall, HelmRelease, KubeNamespace, KubePod, KubeService, KubeWorkload,
+} from "@/api/types";
+
+const REFRESH = 10_000;
+const base = (id: number) => `/clusters/${id}`;
+const qs = (namespace: string) => (namespace ? `?namespace=${encodeURIComponent(namespace)}` : "");
+
+export const useNamespaces = (id: number) =>
+  useQuery({
+    queryKey: ["clusters", id, "k8s", "namespaces"],
+    queryFn: () => api.get<{ data: KubeNamespace[] }>(`${base(id)}/k8s/namespaces`).then((r) => r.data),
+    enabled: valid(id),
+  });
+
+export const usePods = (id: number, namespace: string) =>
+  useQuery({
+    queryKey: ["clusters", id, "k8s", "pods", namespace],
+    queryFn: () => api.get<{ data: KubePod[] }>(`${base(id)}/k8s/pods${qs(namespace)}`).then((r) => r.data),
+    enabled: valid(id),
+    refetchInterval: REFRESH,
+  });
+
+export const useWorkloads = (id: number, namespace: string) =>
+  useQuery({
+    queryKey: ["clusters", id, "k8s", "workloads", namespace],
+    queryFn: () => api.get<{ data: KubeWorkload[] }>(`${base(id)}/k8s/workloads${qs(namespace)}`).then((r) => r.data),
+    enabled: valid(id),
+    refetchInterval: REFRESH,
+  });
+
+export const useKubeServices = (id: number, namespace: string) =>
+  useQuery({
+    queryKey: ["clusters", id, "k8s", "services", namespace],
+    queryFn: () => api.get<{ data: KubeService[] }>(`${base(id)}/k8s/services${qs(namespace)}`).then((r) => r.data),
+    enabled: valid(id),
+    refetchInterval: REFRESH,
+  });
+
+export const podLogsPath = (id: number, pod: KubePod, container: string, tail: number) =>
+  `${base(id)}/k8s/pods/${pod.namespace}/${pod.name}/logs?tail=${tail}${container ? `&container=${encodeURIComponent(container)}` : ""}`;
+
+export const usePodLogs = (id: number, pod: KubePod | null, container: string, tail: number) =>
+  useQuery({
+    queryKey: ["clusters", id, "k8s", "logs", pod?.namespace, pod?.name, container, tail],
+    queryFn: () => api.text(podLogsPath(id, pod as KubePod, container, tail)),
+    enabled: valid(id) && pod !== null,
+    refetchInterval: REFRESH,
+  });
+
+export function useDeletePod(id: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (pod: KubePod) => api.del(`${base(id)}/k8s/pods/${pod.namespace}/${pod.name}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["clusters", id, "k8s"] }),
+  });
+}
+
+export function useApplyManifest(id: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { manifest: string; namespace: string }) =>
+      api.post<{ applied: AppliedObject[] }>(`${base(id)}/k8s/apply`, body).then((r) => r.applied),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["clusters", id, "k8s"] }),
+  });
+}
+
+export const useHelmReleases = (id: number) =>
+  useQuery({
+    queryKey: ["clusters", id, "helm"],
+    queryFn: () => api.get<{ data: HelmRelease[] }>(`${base(id)}/helm/releases`).then((r) => r.data),
+    enabled: valid(id),
+    refetchInterval: REFRESH,
+  });
+
+export function useInstallChart(id: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: HelmInstall) => api.post(`${base(id)}/helm/releases`, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["clusters", id, "helm"] }),
+  });
+}
+
+export function useRemoveChart(id: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => api.del(`${base(id)}/helm/releases/${name}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["clusters", id, "helm"] }),
+  });
+}
+
+/** Fetches the kubeconfig and hands it to the browser as a file download. */
+export async function downloadKubeconfig(id: number, clusterName: string) {
+  const text = await api.text(`${base(id)}/kubeconfig`);
+  const url = URL.createObjectURL(new Blob([text], { type: "application/yaml" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = kubeconfigFilename(clusterName);
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export const kubeconfigFilename = (clusterName: string) =>
+  `${clusterName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "cluster"}-kubeconfig.yaml`;
