@@ -2,8 +2,35 @@
 @tailwind components;
 @tailwind utilities;
 
-body { @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100; }
+:root { color-scheme: dark; }
+
+/* A dark canvas with soft aurora glows and a faint circuit-board grid. */
+body {
+  @apply text-slate-100 antialiased;
+  background-color: #080a18;
+  background-image:
+    radial-gradient(60rem 30rem at 85% -10%, rgba(139, 92, 246, 0.20), transparent 60%),
+    radial-gradient(50rem 28rem at -10% 10%, rgba(34, 211, 238, 0.13), transparent 60%),
+    linear-gradient(rgba(148, 163, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 255, 0.045) 1px, transparent 1px);
+  background-size: auto, auto, 32px 32px, 32px 32px;
+  background-attachment: fixed;
+}
+
+::selection { background: rgba(139, 92, 246, 0.45); }
+:focus-visible { outline: 2px solid #22d3ee; outline-offset: 2px; }
+input, select, textarea { color-scheme: dark; }
+input:focus, select:focus, textarea:focus { outline: none; border-color: #22d3ee; box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.18); }
+
+h1 { letter-spacing: -0.02em; }
+main h1 { background-image: linear-gradient(90deg, #67e8f9, #a78bfa 55%, #f0abfc); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.aurora-text { background-image: linear-gradient(90deg, #67e8f9, #a78bfa 55%, #f0abfc); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* Slim scrollbars that match the theme. */
+* { scrollbar-width: thin; scrollbar-color: #2a3050 transparent; }
 
 /* Grid items default to min-width:auto, so one wide child (a diagram, a code block)
    would stretch the whole page on a phone. Let them shrink and scroll instead. */
 .grid > * { min-width: 0; }
+
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

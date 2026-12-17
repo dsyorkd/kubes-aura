@@ -7,10 +7,10 @@ export function Card({ title, action, children, className }: {
   title?: string; action?: ReactNode; children: ReactNode; className?: string;
 }) {
   return (
-    <section className={clsx("rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900", className)}>
+    <section className={clsx("animate-rise rounded-xl border border-slate-700/60 bg-slate-900/70 shadow-lg shadow-black/30 backdrop-blur transition-colors hover:border-indigo-400/30", className)}>
       {title && (
-        <header className="flex items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-800">
-          <h2 className="text-sm font-semibold">{title}</h2>{action}
+        <header className="flex items-center justify-between border-b border-slate-700/60 px-4 py-3">
+          <h2 className="text-sm font-semibold tracking-wide text-slate-100">{title}</h2>{action}
         </header>
       )}
       <div className="p-4">{children}</div>
@@ -25,11 +25,11 @@ const TONES: Record<string, string> = {
   failed: "red", error: "red",
 };
 const COLORS: Record<string, string> = {
-  green: "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300",
-  blue: "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300",
-  amber: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300",
-  red: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300",
-  gray: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
+  green: "bg-emerald-400/10 text-emerald-300 ring-1 ring-inset ring-emerald-400/30",
+  blue: "bg-cyan-400/10 text-cyan-300 ring-1 ring-inset ring-cyan-400/30",
+  amber: "bg-amber-400/10 text-amber-300 ring-1 ring-inset ring-amber-400/30",
+  red: "bg-rose-400/10 text-rose-300 ring-1 ring-inset ring-rose-400/30",
+  gray: "bg-slate-700/40 text-slate-300 ring-1 ring-inset ring-slate-500/30",
 };
 
 export function StatusBadge({ status, label }: { status: string; label?: string }) {
@@ -43,10 +43,10 @@ export function StatusBadge({ status, label }: { status: string; label?: string 
 type Variant = "default" | "outline" | "danger";
 const buttonClass = (variant: Variant, className?: string) =>
   clsx(
-    "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-50",
-    variant === "default" && "bg-indigo-600 text-white hover:bg-indigo-500",
-    variant === "outline" && "border border-slate-300 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800",
-    variant === "danger" && "bg-red-600 text-white hover:bg-red-500",
+    "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition disabled:opacity-50",
+    variant === "default" && "bg-gradient-to-r from-indigo-500 to-violet-500 text-white shadow-glow-sm hover:from-cyan-500 hover:to-indigo-500 hover:shadow-glow",
+    variant === "outline" && "border border-slate-600 text-slate-200 hover:border-cyan-400/60 hover:bg-cyan-400/5",
+    variant === "danger" && "bg-rose-600 text-white hover:bg-rose-500",
     className,
   );
 
@@ -65,7 +65,7 @@ export function Loading() {
 
 export function ErrorState({ error }: { error: unknown }) {
   return (
-    <div role="alert" className="rounded-md border border-red-300 bg-red-50 p-4 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
+    <div role="alert" className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-200">
       {error instanceof Error ? error.message : "Something went wrong"}
     </div>
   );
@@ -79,7 +79,7 @@ export function Stat({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div>
       <dt className="text-xs uppercase tracking-wide text-slate-500">{label}</dt>
-      <dd className="mt-1 text-2xl font-semibold">{value}</dd>
+      <dd className="aurora-text mt-1 font-mono text-3xl font-semibold">{value}</dd>
     </div>
   );
 }
@@ -104,4 +104,4 @@ export function Field({ label, children, hint }: { label: string; children: Reac
 }
 
 export const inputClass =
-  "mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-950";
+  "mt-1 w-full rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-2 placeholder:text-slate-500";

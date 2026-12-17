@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/auth/AuthContext";
-import { Button, ErrorState } from "@/components/ui";
+import { Button, ErrorState, inputClass } from "@/components/ui";
 
 export default function Login() {
   const { user, login } = useAuth();
@@ -22,11 +22,11 @@ export default function Login() {
     finally { setBusy(false); }
   }
 
-  const input = "mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-950";
+  const input = inputClass;
   return (
     <div className="flex min-h-screen items-center justify-center p-4">
-      <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-lg border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-        <h1 className="text-xl font-bold">Sign in to Kubes Aura</h1>
+      <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-2xl border border-slate-700/60 bg-slate-900/70 p-7 shadow-glow backdrop-blur">
+        <div className="space-y-1"><div className="font-mono text-xs uppercase tracking-[0.25em] text-cyan-300/80">control plane</div><h1 className="aurora-text text-2xl font-bold">Kubes Aura</h1><p className="text-sm text-slate-400">Sign in to your fleet.</p></div>
         {!!error && <ErrorState error={error} />}
         <label className="block text-sm">Username
           <input className={input} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required autoFocus />
