@@ -24,6 +24,7 @@ export default function PodsTab({ clusterId, namespace }: { clusterId: number; n
   return (
     <div className="space-y-6">
       {del.error && <ErrorState error={del.error} />}
+      {selected && <Logs key={`${selected.namespace}/${selected.name}`} clusterId={clusterId} pod={selected} onClose={() => setSelected(null)} />}
       <Card>
         {rows.length === 0 ? <Empty>No pods here yet.</Empty> : (
           <div className="overflow-x-auto">
@@ -60,7 +61,6 @@ export default function PodsTab({ clusterId, namespace }: { clusterId: number; n
           </div>
         )}
       </Card>
-      {selected && <Logs clusterId={clusterId} pod={selected} onClose={() => setSelected(null)} />}
     </div>
   );
 }
