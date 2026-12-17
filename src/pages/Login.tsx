@@ -26,7 +26,7 @@ export default function Login() {
   return (
     <div className="flex min-h-screen items-center justify-center p-4">
       <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-lg border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-        <h1 className="text-xl font-bold">Sign in to Kubes Aura</h1>
+        <h1 className="text-xl font-bold">Sign in to Pi Controller</h1>
         {!!error && <ErrorState error={error} />}
         <label className="block text-sm">Username
           <input className={input} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required autoFocus />
