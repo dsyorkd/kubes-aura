@@ -10,7 +10,7 @@ export interface Tool {
   defaultPort: number;
   /** Path appended to the saved address when opening or checking it. */
   path: string;
-  /** Grafana and friends can usefully be shown inside Kubes Aura. */
+  /** Grafana and friends can usefully be shown inside Pi Controller. */
   embeddable: boolean;
 }
 

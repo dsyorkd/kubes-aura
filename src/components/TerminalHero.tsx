@@ -28,7 +28,7 @@ export function TerminalHero({ nodes, clusters }: { nodes: PiNode[]; clusters: n
     <div className="overflow-hidden rounded-xl border border-cyan-400/20 bg-slate-950/80 font-mono text-sm shadow-glow-sm" role="img" aria-label={`Fleet summary: ${lines[1]}`}>
       <div className="flex items-center gap-1.5 border-b border-slate-700/60 px-3 py-2" aria-hidden>
         <span className="h-2.5 w-2.5 rounded-full bg-rose-400/80" /><span className="h-2.5 w-2.5 rounded-full bg-amber-400/80" /><span className="h-2.5 w-2.5 rounded-full bg-emerald-400/80" />
-        <span className="ml-2 text-xs text-slate-500">kubes-aura ~ fleet</span>
+        <span className="ml-2 text-xs text-slate-500">pi-controller ~ fleet</span>
       </div>
       <pre className="min-h-[9.5rem] overflow-x-auto whitespace-pre p-4 leading-6" aria-hidden>
         {shown.map((l, i) => (

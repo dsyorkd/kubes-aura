@@ -1,4 +1,4 @@
-# Kubes Aura
+# Pi Controller
 
 Web UI for the [pi-controller](https://github.com/dsyorkd/pi-controller) control plane.
 Vite + React + TypeScript + Tailwind + TanStack Query.

@@ -16,7 +16,7 @@ const NAV = [
 ];
 
 function Brand() {
-  return <div className="flex items-center gap-2 text-lg font-bold"><span className="inline-block h-6 w-6 rounded-lg bg-gradient-to-br from-cyan-400 via-indigo-500 to-fuchsia-500 shadow-glow-sm" aria-hidden /><span className="aurora-text tracking-tight">Kubes Aura</span></div>;
+  return <div className="flex items-center gap-2 text-lg font-bold"><span className="inline-block h-6 w-6 rounded-lg bg-gradient-to-br from-cyan-400 via-indigo-500 to-fuchsia-500 shadow-glow-sm" aria-hidden /><span className="aurora-text tracking-tight">Pi Controller</span></div>;
 }
 
 export default function Layout() {

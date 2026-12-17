@@ -24,7 +24,7 @@ export default function Dashboard() {
   if (list.length === 0 && (clusters.data?.clusters ?? []).length === 0) {
     return (
       <div className="space-y-6">
-        <h1 className="aurora-text text-3xl font-bold">Welcome to Kubes Aura</h1>
+        <h1 className="aurora-text text-3xl font-bold">Welcome to Pi Controller</h1>
         <Card>
           <p className="font-medium">Nothing here yet, and that's fine.</p>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
