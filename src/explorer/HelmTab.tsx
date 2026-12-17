@@ -33,7 +33,10 @@ export default function HelmTab({ clusterId }: { clusterId: number }) {
                     <td className="pr-4">{r.chart}</td>
                     <td className="pr-4">{r.version || "latest"}</td>
                     <td className="pr-4">{r.namespace}</td>
-                    <td className="pr-4"><StatusBadge status={r.status === "deployed" ? "ready" : r.status === "failed" ? "failed" : "pending"} label={r.status} /></td>
+                    <td className="pr-4">
+                      <StatusBadge status={r.status === "deployed" ? "ready" : r.status === "failed" ? "failed" : "pending"} label={r.status} />
+                      {r.message && <p className="mt-1 max-w-md break-words text-xs text-red-700 dark:text-red-300">{r.message}</p>}
+                    </td>
                     <td className="text-right">
                       {can("admin") && (
                         <Button variant="outline" aria-label={`Remove ${r.name}`} disabled={remove.isPending}

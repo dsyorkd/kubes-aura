@@ -172,6 +172,8 @@ export interface HelmRelease {
   version?: string;
   namespace: string;
   status: "installing" | "deployed" | "failed" | "unknown";
+  /** Why a release is failing, e.g. that its chart was not found. */
+  message?: string;
   created_at: string;
 }
 
