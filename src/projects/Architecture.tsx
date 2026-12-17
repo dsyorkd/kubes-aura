@@ -13,7 +13,7 @@ export default function Architecture({ tiers }: { tiers: Tier[] }) {
   const cx = width / 2;
   const rowStart = (count: number) => (width - (count * bw + (count - 1) * gap)) / 2;
   const total = tiers.reduce((n, t) => n + t.count, 0);
-  const line = "stroke-slate-300 dark:stroke-slate-600";
+  const line = "stroke-cyan-400/70 flow";
 
   return (
     <div className="overflow-x-auto"><svg viewBox={`0 0 ${width} ${height}`} style={diagramStyle(width)} role="img" className="mx-auto block"

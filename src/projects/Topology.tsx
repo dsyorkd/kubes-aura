@@ -29,7 +29,7 @@ export function Box({ x, y, w, h, role, slot }: { x: number; y: number; w: numbe
       <rect x={x} y={y} width={w} height={h} rx={8}
         className={clsx("fill-white dark:fill-slate-900", empty ? "stroke-slate-300 dark:stroke-slate-600" : (slot.status && STATUS_STROKE[slot.status]) || "stroke-indigo-400")}
         strokeWidth={2} strokeDasharray={empty ? "5 4" : undefined} />
-      <text x={x + w / 2} y={y + 20} textAnchor="middle" className="fill-slate-500 text-[10px] uppercase tracking-wide">{role}</text>
+      <text x={x + w / 2} y={y + 20} textAnchor="middle" className="fill-cyan-300/70 text-[10px] uppercase tracking-wide">{role}</text>
       <text x={x + w / 2} y={y + 42} textAnchor="middle" className={clsx("text-[13px] font-semibold", empty ? "fill-slate-400" : "fill-slate-900 dark:fill-slate-100")}>
         {empty ? "pick a Pi" : slot.label}
       </text>
@@ -56,7 +56,7 @@ export default function Topology({ controlPlane, extraServers = [], workers, als
   const startX = rowX(workers.length || 1);
   const serverX = rowX(servers.length);
   const busY = bh + 30;
-  const line = "stroke-slate-300 dark:stroke-slate-600";
+  const line = "stroke-cyan-400/70 flow";
   const role = (i: number) => (extraServers.length ? "control plane" : alsoRunsApps && workers.length === 0 ? "control plane + apps" : "control plane") + (extraServers.length && i === 0 ? " (first)" : "");
 
   const summary = `Cluster with ${servers.length} control plane ${servers.length === 1 ? "server" : "servers"} and ${workers.length} ${workers.length === 1 ? "worker" : "workers"}`;
