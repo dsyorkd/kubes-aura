@@ -4,7 +4,7 @@ import { needsEgressGateway, type IstioConfig } from "./istio";
 
 type Tone = "ok" | "blocked" | "neutral";
 const STROKE: Record<Tone, string> = {
-  ok: "stroke-green-500", blocked: "stroke-red-500", neutral: "stroke-slate-300 dark:stroke-slate-600",
+  ok: "stroke-emerald-400", blocked: "stroke-rose-500", neutral: "stroke-cyan-400/60",
 };
 const FILL: Record<Tone, string> = { ok: "fill-green-500", blocked: "fill-red-500", neutral: "fill-slate-400" };
 
@@ -25,7 +25,7 @@ function Arrow({ x1, y1, x2, y2, tone, label }: { x1: number; y1: number; x2: nu
   const bx = x2 - ux * 8, by = y2 - uy * 8;
   return (
     <g>
-      <line x1={x1} y1={y1} x2={bx} y2={by} strokeWidth={2} className={STROKE[tone]} strokeDasharray={tone === "blocked" ? "5 4" : undefined} />
+      <line x1={x1} y1={y1} x2={bx} y2={by} strokeWidth={2} className={clsx(STROKE[tone], tone === "ok" && "flow")} strokeDasharray={tone === "blocked" ? "5 4" : undefined} />
       <polygon points={`${x2},${y2} ${bx - uy * 4},${by + ux * 4} ${bx + uy * 4},${by - ux * 4}`} className={FILL[tone]} />
       {label && <text x={(x1 + x2) / 2} y={(y1 + y2) / 2 - 6} textAnchor="middle" className="fill-slate-500 text-[9px]">{label}</text>}
     </g>

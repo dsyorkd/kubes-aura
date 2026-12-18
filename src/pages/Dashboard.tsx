@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { useClusters, useMetrics, useNodes } from "@/api/hooks";
+import { TerminalHero } from "@/components/TerminalHero";
 import { Sparkline } from "@/components/Sparkline";
 import { ago, useFleetHistory } from "@/observability/history";
 import { TOOLS, loadSaved } from "@/observability/integrations";
@@ -23,7 +24,7 @@ export default function Dashboard() {
   if (list.length === 0 && (clusters.data?.clusters ?? []).length === 0) {
     return (
       <div className="space-y-6">
-        <h1 className="text-2xl font-bold">Welcome to Pi Controller</h1>
+        <h1 className="aurora-text text-3xl font-bold">Welcome to Pi Controller</h1>
         <Card>
           <p className="font-medium">Nothing here yet, and that's fine.</p>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
@@ -37,7 +38,11 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold">Dashboard</h1>
+      <div>
+        <div className="font-mono text-xs uppercase tracking-[0.25em] text-cyan-300/80">mission control</div>
+        <h1 className="aurora-text text-3xl font-bold">Your fleet</h1>
+      </div>
+      <TerminalHero nodes={list} clusters={clusters.data?.total ?? 0} />
       <Card>
         <dl className="grid grid-cols-2 gap-6 md:grid-cols-4">
           <Stat label="Nodes" value={nodes.data?.total ?? 0} />
