@@ -11,7 +11,7 @@ import {
 } from "./plan";
 import Topology, { type Slot } from "./Topology";
 
-const STEPS = ["Layout", "Pick Pis", "Review", "Build", "Done"] as const;
+const STEPS = ["Layout", "Pick nodes", "Review", "Build", "Done"] as const;
 const GB = 1024 ** 3;
 const SAVED = "pi-controller.k8s-project";
 
@@ -28,7 +28,7 @@ function loadSaved(): Saved | null {
 }
 const describe = (n: PiNode) => `${n.name} · ${n.memory ? `${Math.round(n.memory / GB)} GB` : "? GB"} · ${n.ip_address}`;
 
-/** Build a Kubernetes cluster: choose a layout, choose Pis, review, watch it build, then try it. */
+/** Build a Kubernetes cluster: choose a layout, choose nodes, review, watch it build, then try it. */
 export default function KubernetesProject() {
   const nodesQ = useNodes();
   const clustersQ = useClusters();
@@ -58,7 +58,7 @@ export default function KubernetesProject() {
         <Link className="text-sm text-slate-500 hover:underline" to="/projects">← All projects</Link>
         <h1 className="mt-1 text-2xl font-bold">Build a Kubernetes cluster</h1>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          Kubernetes runs your apps across several computers and keeps them going when one fails. Pick a layout, and we'll install it on your Pis.
+          Kubernetes runs your apps across several computers and keeps them going when one fails. Pick a layout, and we'll install it on your nodes.
         </p>
       </div>
       <Stepper step={step} onJump={(i) => i < step && step !== 3 && setStep(i)} />
@@ -101,7 +101,7 @@ function LayoutStep({ onChoose, nodes }: { onChoose: (p: Preset) => void; nodes:
   const have = freeNodes(nodes).length;
   return (
     <div className="space-y-3">
-      <p className="text-sm">You have <strong>{have}</strong> free {have === 1 ? "Pi" : "Pis"}. Choose a layout:</p>
+      <p className="text-sm">You have <strong>{have}</strong> free {have === 1 ? "node" : "nodes"}. Choose a layout:</p>
       <div className="grid gap-4 md:grid-cols-2">
         {PRESETS.map((p) => {
           const need = nodesNeeded(p);
@@ -121,7 +121,7 @@ function LayoutStep({ onChoose, nodes }: { onChoose: (p: Preset) => void; nodes:
               </div>
               <p className="text-sm text-slate-600 dark:text-slate-400">{p.blurb}</p>
               <p className={clsx("mt-2 text-xs", enough ? "text-green-700 dark:text-green-400" : "text-amber-700 dark:text-amber-400")}>
-                {p.workers === null ? "Any number of Pis" : enough ? `Needs ${need} ${need === 1 ? "Pi" : "Pis"}: you have enough` : `Needs ${need} Pis: add ${need - have} more`}
+                {p.workers === null ? "Any number of nodes" : enough ? `Needs ${need} ${need === 1 ? "node" : "nodes"}: you have enough` : `Needs ${need} ${need === 1 ? "node" : "nodes"}: add ${need - have} more`}
               </p>
             </button>
           );
@@ -152,20 +152,20 @@ function PickStep({ preset, plan, setPlan, nodes, onBack, onNext }: {
   const serverSlots = Array.from({ length: serversOf(preset) - 1 }, (_, i) => nodeSlot(plan.extraServers[i]));
 
   return (
-    <Card title={`Pick Pis for "${preset.title}"`}>
+    <Card title={`Pick nodes for "${preset.title}"`}>
       <div className="space-y-4">
         <Topology controlPlane={nodeSlot(plan.controlPlane)} extraServers={serverSlots} workers={fixed && preset.workers === 0 ? [] : slots} alsoRunsApps={preset.workers === 0} />
-        {pool.length === 0 && <p className="text-sm text-slate-500">No free Pis yet.</p>}
-        <Field label="Control plane" hint="The Pi that runs Kubernetes itself. The one with the most RAM is a good choice.">
+        {pool.length === 0 && <p className="text-sm text-slate-500">No free nodes yet.</p>}
+        <Field label="Control plane" hint="The node that runs Kubernetes itself. The one with the most RAM is a good choice.">
           <select className={inputClass} value={plan.controlPlane ?? ""} onChange={(e) => setCp(Number(e.target.value))}>
-            <option value="" disabled>Choose a Pi…</option>
+            <option value="" disabled>Choose a node…</option>
             {pool.map((n) => <option key={n.id} value={n.id}>{describe(n)}</option>)}
           </select>
         </Field>
         {serverSlots.map((_, i) => (
           <Field key={`s${i}`} label={`Control plane server ${i + 2}`}>
             <select className={inputClass} value={plan.extraServers[i] ?? ""} onChange={(e) => setServer(i, Number(e.target.value))}>
-              <option value="" disabled>Choose a Pi…</option>
+              <option value="" disabled>Choose a node…</option>
               {pool.filter((n) => n.id === plan.extraServers[i] || !taken().has(n.id)).map((n) => <option key={n.id} value={n.id}>{describe(n)}</option>)}
             </select>
           </Field>
@@ -174,7 +174,7 @@ function PickStep({ preset, plan, setPlan, nodes, onBack, onNext }: {
           ? Array.from({ length: preset.workers ?? 0 }, (_, i) => (
               <Field key={i} label={`Worker ${i + 1}`}>
                 <select className={inputClass} value={plan.workers[i] ?? ""} onChange={(e) => setWorker(i, Number(e.target.value))}>
-                  <option value="" disabled>Choose a Pi…</option>
+                  <option value="" disabled>Choose a node…</option>
                   {pool.filter((n) => n.id === plan.workers[i] || !taken().has(n.id)).map((n) => <option key={n.id} value={n.id}>{describe(n)}</option>)}
                 </select>
               </Field>
@@ -197,7 +197,7 @@ function PickStep({ preset, plan, setPlan, nodes, onBack, onNext }: {
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" onClick={onBack}>Back</Button>
           <Button disabled={problems.length > 0} onClick={onNext}>Next</Button>
-          <LinkButton variant="outline" to="/nodes/add">Add another Pi</LinkButton>
+          <LinkButton variant="outline" to="/nodes/add">Add another node</LinkButton>
         </div>
       </div>
     </Card>
@@ -221,7 +221,7 @@ function ReviewStep({ preset, plan, setPlan, nodes, onBack, onBuild }: {
           <input className={inputClass} value={plan.name} maxLength={63} onChange={(e) => setPlan({ ...plan, name: e.target.value.trim() })} />
         </Field>
         <p>
-          This installs K3s, a small Kubernetes, on {1 + plan.extraServers.length + plan.workers.length} {1 + plan.extraServers.length + plan.workers.length === 1 ? "Pi" : "Pis"}{plan.extraServers.length > 0 ? ", with a control plane that keeps working if one server fails" : ""}. It downloads from the internet and takes a few minutes. You can leave the page while it works.
+          This installs K3s, a small Kubernetes, on {1 + plan.extraServers.length + plan.workers.length} {1 + plan.extraServers.length + plan.workers.length === 1 ? "node" : "nodes"}{plan.extraServers.length > 0 ? ", with a control plane that keeps working if one server fails" : ""}. It downloads from the internet and takes a few minutes. You can leave the page while it works.
         </p>
         {problems.length > 0 && <ul className="space-y-1 text-amber-800 dark:text-amber-300" role="status">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
         {!can("operator") && <p className="text-slate-500">Building needs the operator role. Ask an admin, or sign in as one.</p>}
@@ -296,7 +296,7 @@ function DoneStep({ plan, nodes }: { plan: Plan; nodes: PiNode[] }) {
         <Topology controlPlane={{ label: name(plan.controlPlane), status: "ready" }}
           extraServers={plan.extraServers.map((id) => ({ label: name(id), status: "ready" }))}
           workers={plan.workers.map((id) => ({ label: name(id), status: "ready" }))} alsoRunsApps={plan.workers.length === 0 && plan.extraServers.length === 0} />
-        <p>Kubernetes is up on {1 + plan.extraServers.length + plan.workers.length} {1 + plan.extraServers.length + plan.workers.length === 1 ? "Pi" : "Pis"}. You can see it under Clusters, or pick another project to build on the same Pis.</p>
+        <p>Kubernetes is up on {1 + plan.extraServers.length + plan.workers.length} {1 + plan.extraServers.length + plan.workers.length === 1 ? "node" : "nodes"}. You can see it under Clusters, or pick another project to build on the same nodes.</p>
         <div className="flex gap-2">
           <LinkButton to="/clusters">View cluster</LinkButton>
           <LinkButton variant="outline" to="/projects">Pick your next project</LinkButton>

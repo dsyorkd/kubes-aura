@@ -131,11 +131,11 @@ function Copyable({ title, text }: { title: string; text: string }) {
 
 function Recipes({ nodesIps, lokiUrl }: { nodesIps: Parameters<typeof prometheusConfig>[0]; lokiUrl?: string }) {
   return (
-    <Card title="Setup recipes made from your Pis">
+    <Card title="Setup recipes made from your nodes">
       <div className="space-y-5">
-        <Copyable title="1. Install node_exporter on each Pi" text={NODE_EXPORTER_INSTALL} />
-        <Copyable title="2. Prometheus: scrape every registered Pi" text={prometheusConfig(nodesIps)} />
-        <Copyable title="3. Promtail: ship logs to Loki (edit the host name per Pi)"
+        <Copyable title="1. Install node_exporter on each node" text={NODE_EXPORTER_INSTALL} />
+        <Copyable title="2. Prometheus: scrape every registered node" text={prometheusConfig(nodesIps)} />
+        <Copyable title="3. Promtail: ship logs to Loki (edit the host name per node)"
           text={promtailConfig(lokiUrl ?? "http://<loki-host>:3100", { name: nodesIps[0]?.name ?? "my-pi" })} />
       </div>
     </Card>

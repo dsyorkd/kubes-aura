@@ -10,7 +10,7 @@ export interface PiholeForm {
 /** The problems with a deploy form, in plain words; empty when it can go ahead. */
 export function formProblems(f: PiholeForm): string[] {
   const out: string[] = [];
-  if (!f.nodeId) out.push("Pick the Pi that will be your DNS server.");
+  if (!f.nodeId) out.push("Pick the node that will be your DNS server.");
   if (f.password !== "" && !/^[\x21-\x7e]{8,128}$/.test(f.password)) out.push("A password needs 8 or more characters and no spaces, or leave it blank to get one made for you.");
   if (!/^[A-Za-z0-9_+\-/]{1,64}$/.test(f.timezone)) out.push("The timezone should look like Europe/London or America/Chicago.");
   const port = Number(f.webPort);
@@ -49,8 +49,8 @@ export const isPresent = (p?: AppPhase) => p !== undefined && p !== "not_deploye
 export function failureHint(message?: string): string {
   const m = (message ?? "").toLowerCase();
   if (m.includes("port is already allocated") || m.includes("address already in use")) {
-    return "Something else on that Pi is already using port 53 or the web port. On many systems that is the built-in DNS stub; stop it, or pick another web port, then try again.";
+    return "Something else on that node is already using port 53 or the web port. On many systems that is the built-in DNS stub; stop it, or pick another web port, then try again.";
   }
-  if (m.includes("docker")) return "Installing or starting Docker failed on that Pi. Check it has internet access and enough free space, then try again.";
-  return "Try again, and check the Pi's internet access and free disk space.";
+  if (m.includes("docker")) return "Installing or starting Docker failed on that node. Check it has internet access and enough free space, then try again.";
+  return "Try again, and check the node's internet access and free disk space.";
 }

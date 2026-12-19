@@ -16,8 +16,8 @@ export interface Tool {
 
 export const TOOLS: Tool[] = [
   { id: "grafana", name: "Grafana", does: "Dashboards and graphs for everything below.", defaultPort: 3000, path: "/", embeddable: true },
-  { id: "prometheus", name: "Prometheus", does: "Collects and stores metrics from your Pis over time.", defaultPort: 9090, path: "/", embeddable: false },
-  { id: "loki", name: "Loki", does: "Keeps logs from every Pi so you can search them in one place.", defaultPort: 3100, path: "/ready", embeddable: false },
+  { id: "prometheus", name: "Prometheus", does: "Collects and stores metrics from your nodes over time.", defaultPort: 9090, path: "/", embeddable: false },
+  { id: "loki", name: "Loki", does: "Keeps logs from every node so you can search them in one place.", defaultPort: 3100, path: "/ready", embeddable: false },
   { id: "alertmanager", name: "Alertmanager", does: "Tells you when something breaks, instead of you having to look.", defaultPort: 9093, path: "/", embeddable: false },
   { id: "uptime-kuma", name: "Uptime Kuma", does: "A friendly status page that pings your services.", defaultPort: 3001, path: "/", embeddable: true },
   { id: "netdata", name: "Netdata", does: "Zero-config live charts for a single machine.", defaultPort: 19999, path: "/", embeddable: true },
@@ -75,17 +75,17 @@ export function prometheusConfig(nodes: PiNode[]): string {
     "  scrape_interval: 15s",
     "",
     "scrape_configs:",
-    "  - job_name: pi-nodes   # node_exporter on every Pi",
+    "  - job_name: pi-nodes   # node_exporter on every node",
     "    static_configs:",
     `      - targets: [${targets || "'<pi-ip>:9100'"}]`,
   ];
   return lines.join("\n") + "\n";
 }
 
-/** One-liner that installs node_exporter on a Pi (Debian / Raspberry Pi OS). */
+/** One-liner that installs node_exporter on a node (Debian / Raspberry Pi OS). */
 export const NODE_EXPORTER_INSTALL = "sudo apt-get update && sudo apt-get install -y prometheus-node-exporter";
 
-/** Promtail config that ships a Pi's logs to Loki. */
+/** Promtail config that ships a node's logs to Loki. */
 export function promtailConfig(lokiUrl: string, node: Pick<PiNode, "name">): string {
   return [
     "server:",

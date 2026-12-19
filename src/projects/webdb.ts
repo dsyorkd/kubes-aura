@@ -13,9 +13,9 @@ const IDENT = /^[a-z][a-z0-9_]{0,31}$/;
 /** The problems with the form, in plain words; empty when the build can start. */
 export function formProblems(f: WebDbForm): string[] {
   const out: string[] = [];
-  if (!f.dbNodeId) out.push("Pick the Pi that will hold the database.");
-  if (!f.webNodeId) out.push("Pick the Pi that will serve the site.");
-  if (f.dbNodeId && f.dbNodeId === f.webNodeId) out.push("Use two different Pis, so you can see them talk over the network.");
+  if (!f.dbNodeId) out.push("Pick the node that will hold the database.");
+  if (!f.webNodeId) out.push("Pick the node that will serve the site.");
+  if (f.dbNodeId && f.dbNodeId === f.webNodeId) out.push("Use two different nodes, so you can see them talk over the network.");
   if (!IDENT.test(f.database)) out.push("The database name should be lowercase letters, digits and underscores, starting with a letter.");
   if (!IDENT.test(f.user)) out.push("The database user should be lowercase letters, digits and underscores, starting with a letter.");
   const port = Number(f.webPort);

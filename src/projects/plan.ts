@@ -4,7 +4,7 @@ export interface Preset {
   id: string;
   title: string;
   blurb: string;
-  /** Number of worker Pis besides the control plane; null means the user chooses. */
+  /** Number of worker nodes besides the control plane; null means the user chooses. */
   workers: number | null;
   /** Control plane servers in total. More than one makes a multi-server (HA) cluster. Default 1. */
   servers?: number;
@@ -12,17 +12,17 @@ export interface Preset {
 }
 
 export const PRESETS: Preset[] = [
-  { id: "single", title: "One Pi", blurb: "The control plane also runs your apps. The quickest way to see Kubernetes work.", workers: 0, badge: "Quickest" },
+  { id: "single", title: "One node", blurb: "The control plane also runs your apps. The quickest way to see Kubernetes work.", workers: 0, badge: "Quickest" },
   { id: "pair", title: "Pair", blurb: "One control plane and one worker. The smallest cluster that really spreads work.", workers: 1 },
   { id: "trio", title: "Starter trio", blurb: "One control plane and two workers. Enough to watch Kubernetes spread and recover work.", workers: 2, badge: "Popular" },
   { id: "homelab", title: "Homelab four", blurb: "One control plane and three workers, for heavier projects and failover experiments.", workers: 3 },
   { id: "wide", title: "Homelab five", blurb: "One control plane and four workers: room for several real projects side by side.", workers: 4 },
   { id: "ha3", title: "High availability", blurb: "Three control plane servers that keep running when one fails. Also run your apps. Needs a fixed address in front to be fully highly available.", workers: 0, servers: 3, badge: "HA" },
   { id: "ha3w2", title: "HA with workers", blurb: "Three control plane servers plus two workers: the layout of a small production cluster.", workers: 2, servers: 3, badge: "HA" },
-  { id: "custom", title: "Custom", blurb: "Choose exactly which Pis do what.", workers: null },
+  { id: "custom", title: "Custom", blurb: "Choose exactly which nodes do what.", workers: null },
 ];
 
-/** Which Pi does what in the cluster being built. */
+/** Which node does what in the cluster being built. */
 export interface Plan {
   name: string;
   controlPlane?: number;
@@ -39,11 +39,11 @@ const usable = (n: PiNode) => n.status !== "failed" && n.status !== "unknown";
 
 export const serversOf = (p: Preset) => p.servers ?? 1;
 
-/** Registered Pis that are free to use: not already part of another cluster. */
+/** Registered nodes that are free to use: not already part of another cluster. */
 export const freeNodes = (nodes: PiNode[], clusterId?: number) =>
   nodes.filter((n) => usable(n) && (n.cluster_id === undefined || n.cluster_id === null || n.cluster_id === clusterId));
 
-/** The biggest Pis become the control plane servers and the next biggest become workers. */
+/** The biggest nodes become the control plane servers and the next biggest become workers. */
 export function suggestPlan(preset: Preset, nodes: PiNode[], name: string): Plan {
   const pool = [...freeNodes(nodes)].sort(byMemoryDesc);
   const servers = serversOf(preset);
@@ -56,7 +56,7 @@ export function suggestPlan(preset: Preset, nodes: PiNode[], name: string): Plan
   };
 }
 
-/** Pis a preset needs in total. */
+/** nodes a preset needs in total. */
 export const nodesNeeded = (preset: Preset) => serversOf(preset) + (preset.workers ?? 0);
 
 /** Plain-words problems that stop the plan from being built; empty means ready. */
@@ -65,20 +65,20 @@ export function planProblems(plan: Plan, nodes: PiNode[], preset: Preset): strin
   const pool = freeNodes(nodes);
   const known = (id: number) => pool.some((n) => n.id === id);
   const all = [...(plan.controlPlane === undefined ? [] : [plan.controlPlane]), ...plan.extraServers, ...plan.workers];
-  if (plan.controlPlane === undefined) problems.push("Pick a Pi for the control plane.");
-  if (new Set(all).size !== all.length) problems.push("Each Pi can do only one job.");
-  if (all.some((id) => !known(id))) problems.push("A chosen Pi is no longer available.");
+  if (plan.controlPlane === undefined) problems.push("Pick a node for the control plane.");
+  if (new Set(all).size !== all.length) problems.push("Each node can do only one job.");
+  if (all.some((id) => !known(id))) problems.push("A chosen node is no longer available.");
   const wantServers = serversOf(preset);
   const haveServers = (plan.controlPlane === undefined ? 0 : 1) + plan.extraServers.length;
   if (plan.controlPlane !== undefined && haveServers < wantServers) {
-    problems.push(`Needs ${wantServers - haveServers} more control plane ${wantServers - haveServers === 1 ? "Pi" : "Pis"}.`);
+    problems.push(`Needs ${wantServers - haveServers} more control plane ${wantServers - haveServers === 1 ? "node" : "nodes"}.`);
   }
   if (haveServers > 1 && haveServers % 2 === 0) {
     problems.push("Use an odd number of control plane servers (3 or 5) so they can still agree when one fails.");
   }
   if (preset.workers !== null && plan.workers.length < preset.workers) {
     const missing = preset.workers - plan.workers.length;
-    problems.push(`Needs ${missing} more ${missing === 1 ? "Pi" : "Pis"}. Add one, or pick a smaller layout.`);
+    problems.push(`Needs ${missing} more ${missing === 1 ? "node" : "nodes"}. Add one, or pick a smaller layout.`);
   }
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/.test(plan.name)) problems.push("Cluster name: letters, digits, dots, hyphens or underscores.");
   return problems;
@@ -129,7 +129,7 @@ export function nextAction(plan: Plan, clusters: Cluster[], nodes: PiNode[]): Ac
   return { kind: "done", clusterId: cluster.id };
 }
 
-/** 0 to 100 for a progress bar: one unit for the cluster, one for the first server, one per other Pi. */
+/** 0 to 100 for a progress bar: one unit for the cluster, one for the first server, one per other node. */
 export function progressPercent(plan: Plan, clusters: Cluster[], nodes: PiNode[]): number {
   const cluster = clusters.find((c) => c.name === plan.name);
   const others = [...plan.extraServers, ...plan.workers];

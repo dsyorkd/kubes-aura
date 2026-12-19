@@ -90,7 +90,7 @@ export const needsEgressGateway = (c: IstioConfig) => c.egress === "via-gateway"
 export function installCommand(c: IstioConfig): string {
   const flags = [
     "--set profile=default",
-    // Istiod asks for 2 GB by default, which a Pi cannot spare.
+    // Istiod asks for 2 GB by default, which a node cannot spare.
     "--set components.pilot.k8s.resources.requests.cpu=100m",
     "--set components.pilot.k8s.resources.requests.memory=256Mi",
   ];

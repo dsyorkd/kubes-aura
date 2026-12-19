@@ -23,7 +23,7 @@ let shownPassword: string | null = null;
 const describe = (n: PiNode) => `${n.name} · ${n.memory ? `${Math.round(n.memory / GB)} GB` : "? GB"} · ${n.ip_address}`;
 const badge = (s?: AppStatus) => (s?.phase === "running" ? "ready" : s?.phase === "failed" ? "failed" : s?.phase === "stopped" ? "maintenance" : "provisioning");
 
-/** Put a database on one Pi and a web app on another, and wire them together. */
+/** Put a database on one node and a web app on another, and wire them together. */
 export default function WebDbProject() {
   const nodesQ = useNodes();
   const nodes = usableNodes(nodesQ.data?.nodes ?? []);
@@ -64,14 +64,14 @@ export default function WebDbProject() {
         <Link className="text-sm text-slate-500 hover:underline" to="/projects">← All projects</Link>
         <h1 className="mt-1 text-2xl font-bold">Web server + database</h1>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          A MariaDB database on one Pi and a WordPress site on another. The site finds the database across your network, the way most real services are built.
+          A MariaDB database on one node and a WordPress site on another. The site finds the database across your network, the way most real services are built.
         </p>
       </div>
       {deploy.error && <ErrorState error={deploy.error} />}
       {nodes.length < 2 && !dbNode && !webNode ? (
         <Card>
-          <p className="text-sm">This project uses two Pis, and you have {nodes.length}. Add another to continue.</p>
-          <div className="mt-3"><LinkButton to="/nodes/add">Add a Pi</LinkButton></div>
+          <p className="text-sm">This project uses two nodes, and you have {nodes.length}. Add another to continue.</p>
+          <div className="mt-3"><LinkButton to="/nodes/add">Add a node</LinkButton></div>
         </Card>
       ) : checking ? (
         <Loading />
@@ -88,7 +88,7 @@ export default function WebDbProject() {
 
 function PortField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
-    <Field label="Site port" hint="8082 stays clear of port 80, which K3s keeps for its own web server. If the Pi refuses a port, it suggests a free one.">
+    <Field label="Site port" hint="8082 stays clear of port 80, which K3s keeps for its own web server. If the node refuses a port, it suggests a free one.">
       <input className={inputClass} inputMode="numeric" value={value} onChange={(e) => onChange(e.target.value)} />
     </Field>
   );
@@ -117,12 +117,12 @@ function Setup({ nodes, onStarted }: { nodes: PiNode[]; onStarted: () => void })
     <Card title="Set it up">
       <div className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Database Pi" hint="Needs 2 GB or more.">
+          <Field label="Database node" hint="Needs 2 GB or more.">
             <select className={inputClass} value={form.dbNodeId} onChange={(e) => set({ dbNodeId: Number(e.target.value) })}>
               {nodes.map((n) => <option key={n.id} value={n.id}>{describe(n)}</option>)}
             </select>
           </Field>
-          <Field label="Web server Pi">
+          <Field label="Web server node">
             <select className={inputClass} value={form.webNodeId} onChange={(e) => set({ webNodeId: Number(e.target.value) })}>
               {nodes.map((n) => <option key={n.id} value={n.id}>{describe(n)}</option>)}
             </select>
@@ -160,7 +160,7 @@ function AddWeb({ nodes, dbNode, onStarted }: { nodes: PiNode[]; dbNode: PiNode;
     <Card title={`Add the web server to the database on ${dbNode.name}`}>
       <div className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Web server Pi">
+          <Field label="Web server node">
             <select className={inputClass} value={form.webNodeId} onChange={(e) => set({ webNodeId: Number(e.target.value) })}>
               {others.map((n) => <option key={n.id} value={n.id}>{describe(n)}</option>)}
             </select>

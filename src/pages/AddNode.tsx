@@ -44,7 +44,7 @@ export default function AddNode() {
               {TTLS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </Field>
-          <Field label="Node name (optional)" hint="Names the node when joining from an SD card. Default is the Pi's hostname.">
+          <Field label="Node name (optional)" hint="Names the node when joining from an SD card. Default is the node's hostname.">
             <input className={inputClass} value={nodeName} onChange={(e) => setNodeName(e.target.value)} maxLength={63} />
           </Field>
           <label className="flex items-start gap-2 text-sm">
@@ -106,7 +106,7 @@ export default function AddNode() {
 
 const USER_DATA_SNIPPET = "runcmd:\n  - [sh, /boot/firmware/pi-join.sh]";
 
-/** Steps and downloads for joining a Pi on first boot from files on its boot partition. */
+/** Steps and downloads for joining a node on first boot from files on its boot partition. */
 function SdCard({ files, onCopy }: { files: Record<string, string>; onCopy: (v: string) => void }) {
   return (
     <div className="space-y-3 text-sm">
@@ -128,7 +128,7 @@ function SdCard({ files, onCopy }: { files: Record<string, string>; onCopy: (v: 
           Add this to <code>user-data</code> in <code>bootfs</code> (merge it into an existing <code>runcmd</code> if there is one):
           <div className="mt-2"><Snippet label="user-data" value={USER_DATA_SNIPPET} onCopy={onCopy} /></div>
         </li>
-        <li>Eject the card and boot the Pi. It installs <code>pi</code>, joins, and deletes <code>pi-join.conf</code>. Progress is in <code>/var/log/pi-join.log</code>.</li>
+        <li>Eject the card and boot the node. It installs <code>pi</code>, joins, and deletes <code>pi-join.conf</code>. Progress is in <code>/var/log/pi-join.log</code>.</li>
       </ol>
       <p className="text-xs text-slate-500">
         <code>pi boot-config --boot /Volumes/bootfs --controller &lt;url&gt; --token &lt;token&gt;</code> does steps 2 and 3 for you

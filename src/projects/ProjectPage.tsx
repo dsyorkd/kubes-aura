@@ -4,7 +4,7 @@ import { Card, ErrorState, LinkButton, Loading } from "@/components/ui";
 import Architecture from "./Architecture";
 import { PROJECTS, layoutSize, usableNodes } from "./catalog";
 
-/** A project's overview: what it is, how it could be laid out, and whether your Pis are enough. */
+/** A project's overview: what it is, how it could be laid out, and whether your nodes are enough. */
 export default function ProjectPage() {
   const { id } = useParams();
   const nodesQ = useNodes();
@@ -24,7 +24,7 @@ export default function ProjectPage() {
         <p className="mt-2 text-xs text-slate-500"><span className="font-medium">You'll learn:</span> {project.learn}</p>
       </div>
       <p role="note" className="rounded-md bg-slate-100 p-3 text-sm dark:bg-slate-800">
-        The guided build for this project isn't ready yet. Deploying services onto your Pis is the next piece we're building. Here is how it will be laid out, so you can plan your hardware.
+        The guided build for this project isn't ready yet. Deploying services onto your nodes is the next piece we're building. Here is how it will be laid out, so you can plan your hardware.
       </p>
       <div className="grid gap-4 md:grid-cols-2">
         {(project.layouts ?? []).map((l) => {
@@ -36,14 +36,14 @@ export default function ProjectPage() {
                 <Architecture tiers={l.tiers} />
                 <p className="text-sm text-slate-600 dark:text-slate-400">{l.blurb}</p>
                 <p className={ok ? "text-xs text-green-700 dark:text-green-400" : "text-xs text-amber-700 dark:text-amber-400"}>
-                  {ok ? `Needs ${need} ${need === 1 ? "Pi" : "Pis"}: you have enough` : `Needs ${need} ${need === 1 ? "Pi" : "Pis"}: add ${need - have} more`}
+                  {ok ? `Needs ${need} ${need === 1 ? "node" : "nodes"}: you have enough` : `Needs ${need} ${need === 1 ? "node" : "nodes"}: add ${need - have} more`}
                 </p>
               </div>
             </Card>
           );
         })}
       </div>
-      <LinkButton variant="outline" to="/nodes/add">Add a Pi</LinkButton>
+      <LinkButton variant="outline" to="/nodes/add">Add a node</LinkButton>
     </div>
   );
 }

@@ -17,13 +17,13 @@ export default function LedProject() {
         <Link className="text-sm text-slate-500 hover:underline" to="/projects">← All projects</Link>
         <h1 className="mt-1 text-2xl font-bold">Blink an LED</h1>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          Your Pi has pins you can switch on and off from software. Wire an LED to one and control it from this page.
+          Your node has pins you can switch on and off from software. Wire an LED to one and control it from this page.
         </p>
       </div>
       {nodes.length === 0 ? (
         <Card>
-          <p className="text-sm">You need a Pi first. It takes one command to add.</p>
-          <div className="mt-3"><LinkButton to="/nodes/add">Add a Pi</LinkButton></div>
+          <p className="text-sm">You need a node first. It takes one command to add.</p>
+          <div className="mt-3"><LinkButton to="/nodes/add">Add a node</LinkButton></div>
         </Card>
       ) : (
         <Card title="Wire it and switch it"><BlinkLed nodes={nodes} /></Card>
