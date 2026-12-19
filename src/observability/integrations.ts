@@ -25,7 +25,7 @@ export const TOOLS: Tool[] = [
 
 export type Saved = Partial<Record<ToolId, string>>;
 
-const KEY = "kubes-aura.observability";
+const KEY = "pi-controller.observability";
 
 /** Accepts only http(s) addresses and returns a clean origin+path, or undefined. */
 export function cleanUrl(raw: string): string | undefined {

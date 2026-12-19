@@ -60,7 +60,7 @@ export default function ClusterExplorer() {
           {tabs.filter((t) => t.show).map((t) => (
             <button key={t.key} role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)}
               className={clsx("-mb-px border-b-2 px-3 py-2 text-sm font-medium",
-                tab === t.key ? "border-indigo-600 text-indigo-600" : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200")}>
+                tab === t.key ? "border-cyan-400 text-cyan-300" : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200")}>
               {t.label}
             </button>
           ))}

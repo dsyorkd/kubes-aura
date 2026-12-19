@@ -57,7 +57,7 @@ export default function Topology({ controlPlane, extraServers = [], workers, als
   const serverX = rowX(servers.length);
   const busY = bh + 30;
   const line = "stroke-cyan-400/70 flow";
-  const role = (i: number) => (extraServers.length ? "control plane" : alsoRunsApps && workers.length === 0 ? "control plane + apps" : "control plane") + (extraServers.length && i === 0 ? " (first)" : "");
+  const role = (i: number) => (extraServers.length ? (i === 0 ? "first server" : "server") : alsoRunsApps && workers.length === 0 ? "all-in-one" : "control plane");
 
   const summary = `Cluster with ${servers.length} control plane ${servers.length === 1 ? "server" : "servers"} and ${workers.length} ${workers.length === 1 ? "worker" : "workers"}`;
   return (
