@@ -56,7 +56,7 @@ export function suggestPlan(preset: Preset, nodes: PiNode[], name: string): Plan
   };
 }
 
-/** nodes a preset needs in total. */
+/** Nodes a preset needs in total. */
 export const nodesNeeded = (preset: Preset) => serversOf(preset) + (preset.workers ?? 0);
 
 /** Plain-words problems that stop the plan from being built; empty means ready. */
