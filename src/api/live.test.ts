@@ -18,7 +18,7 @@ describe("live updates", () => {
     vi.resetModules();
     vi.stubGlobal("WebSocket", FakeSocket);
     vi.stubGlobal("window", { location: { href: "https://ui.example/nodes" } });
-    const store = new Map<string, string>([["kubes-aura.refresh", "r"]]);
+    const store = new Map<string, string>([["pi-controller.refresh", "r"]]);
     vi.stubGlobal("localStorage", {
       getItem: (k: string) => store.get(k) ?? null,
       setItem: (k: string, v: string) => void store.set(k, v),

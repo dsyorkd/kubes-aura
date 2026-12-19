@@ -1,7 +1,9 @@
 import type { ApiErrorBody, TokenPair, User } from "./types";
 
 const BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "/api/v1";
-const REFRESH_KEY = "kubes-aura.refresh";
+const REFRESH_KEY = "pi-controller.refresh";
+// Sessions saved under the old product name stay signed in.
+const LEGACY_REFRESH_KEY = "kubes-aura.refresh";
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -20,7 +22,7 @@ let generation = 0;
 
 export const session = {
   get token() { return accessToken; },
-  get refreshToken() { return localStorage.getItem(REFRESH_KEY); },
+  get refreshToken() { return localStorage.getItem(REFRESH_KEY) ?? localStorage.getItem(LEGACY_REFRESH_KEY); },
   set(pair: TokenPair) {
     accessToken = pair.access_token;
     localStorage.setItem(REFRESH_KEY, pair.refresh_token);
@@ -29,6 +31,7 @@ export const session = {
     generation++;
     accessToken = null;
     localStorage.removeItem(REFRESH_KEY);
+    localStorage.removeItem(LEGACY_REFRESH_KEY);
   },
   onLost(fn: () => void) { onSessionLost = fn; },
 };

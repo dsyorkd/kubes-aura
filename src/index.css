@@ -26,6 +26,8 @@ h1 { letter-spacing: -0.02em; }
 main h1 { background-image: linear-gradient(90deg, #67e8f9, #a78bfa 55%, #f0abfc); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .aurora-text { background-image: linear-gradient(90deg, #67e8f9, #a78bfa 55%, #f0abfc); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
+main h1 svg { color: #67e8f9; }
+
 /* Slim scrollbars that match the theme. */
 * { scrollbar-width: thin; scrollbar-color: #2a3050 transparent; }
 

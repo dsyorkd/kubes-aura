@@ -22,7 +22,7 @@ describe("api client", () => {
 
   it("retries once with a refreshed token after a 401", async () => {
     const { api, session } = await import("./client");
-    localStorage.setItem("kubes-aura.refresh", "r-0");
+    localStorage.setItem("pi-controller.refresh", "r-0");
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(json({ message: "expired" }, 401))
       .mockResolvedValueOnce(json(pair("1")))
@@ -32,12 +32,12 @@ describe("api client", () => {
     await expect(api.get("/nodes")).resolves.toEqual({ ok: true });
     expect(fetchMock.mock.calls[1][0]).toContain("/auth/refresh");
     expect(session.token).toBe("a-1");
-    expect(localStorage.getItem("kubes-aura.refresh")).toBe("r-1");
+    expect(localStorage.getItem("pi-controller.refresh")).toBe("r-1");
   });
 
   it("does not restore a session when a refresh finishes after logout", async () => {
     const { refreshSession, session } = await import("./client");
-    localStorage.setItem("kubes-aura.refresh", "r-0");
+    localStorage.setItem("pi-controller.refresh", "r-0");
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
     vi.stubGlobal("fetch", vi.fn(async () => { await gate; return json(pair("late")); }));
@@ -48,7 +48,7 @@ describe("api client", () => {
 
     await expect(pending).resolves.toBeNull();
     expect(session.token).toBeNull();
-    expect(localStorage.getItem("kubes-aura.refresh")).toBeNull();
+    expect(localStorage.getItem("pi-controller.refresh")).toBeNull();
   });
 
   it("surfaces the backend message on errors", async () => {

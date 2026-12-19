@@ -18,7 +18,7 @@ export default function Dashboard() {
 
   const list = nodes.data?.nodes ?? [];
   const ready = list.filter((n) => n.status === "ready").length;
-  const attention = list.filter((n) => ["failed", "not_ready"].includes(n.status));
+  const attention = list.filter((n) => n.status !== "ready");
   const uptime = metrics.data ? `${Math.floor(metrics.data.uptime_seconds / 3600)}h` : "–";
 
   if (list.length === 0 && (clusters.data?.clusters ?? []).length === 0) {

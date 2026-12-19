@@ -13,7 +13,7 @@ import Topology, { type Slot } from "./Topology";
 
 const STEPS = ["Layout", "Pick Pis", "Review", "Build", "Done"] as const;
 const GB = 1024 ** 3;
-const SAVED = "kubes-aura.k8s-project";
+const SAVED = "pi-controller.k8s-project";
 
 interface Saved { step: number; presetId: string; plan: Plan }
 
@@ -109,7 +109,7 @@ function LayoutStep({ onChoose, nodes }: { onChoose: (p: Preset) => void; nodes:
           const s = slotsFor(p);
           return (
             <button key={p.id} type="button" onClick={() => onChoose(p)}
-              className="rounded-lg border border-slate-200 bg-white p-4 text-left hover:border-indigo-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-800 dark:bg-slate-900">
+              className={clsx(((p.workers ?? 0) >= 3 || (p.servers ?? 1) >= 3) && "md:col-span-2", "rounded-lg border border-slate-200 bg-white p-4 text-left hover:border-indigo-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-800 dark:bg-slate-900")}>
               <div className="flex items-center justify-between">
                 <span className="font-semibold">{p.title}</span>
                 {p.badge && <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">{p.badge}</span>}

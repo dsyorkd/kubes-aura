@@ -26,9 +26,9 @@ describe("saved endpoints", () => {
     const s = store();
     save({ grafana: "http://10.0.0.2:3000" }, s);
     expect(loadSaved(s)).toEqual({ grafana: "http://10.0.0.2:3000" });
-    s.setItem("kubes-aura.observability", JSON.stringify({ grafana: "javascript:x", evil: "http://x", loki: "10.0.0.3:3100" }));
+    s.setItem("pi-controller.observability", JSON.stringify({ grafana: "javascript:x", evil: "http://x", loki: "10.0.0.3:3100" }));
     expect(loadSaved(s)).toEqual({ loki: "http://10.0.0.3:3100" });
-    s.setItem("kubes-aura.observability", "not json");
+    s.setItem("pi-controller.observability", "not json");
     expect(loadSaved(s)).toEqual({});
   });
 });
