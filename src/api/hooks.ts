@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import { pollInterval } from "./live";
-import type { AppStatus, Cluster, GPIODevice, JoinRequest, PiNode, SystemMetrics } from "./types";
+import type { AppStatus, Cluster, FleetMetrics, GPIODevice, JoinRequest, MetricSources, PiNode, SystemMetrics } from "./types";
 
 /** Route params can be NaN/0; don't fire requests for those. */
 export const valid = (id: number) => Number.isInteger(id) && id > 0;
@@ -215,3 +215,24 @@ export function useDecideJoinRequest() {
     },
   });
 }
+
+export const useMetricSources = () =>
+  useQuery({ queryKey: ["observe", "sources"], queryFn: () => api.get<MetricSources>("/observe/sources") });
+
+export function useSetMetricSources() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (src: MetricSources) => api.put<MetricSources>("/observe/sources", src),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["observe"] }),
+  });
+}
+
+/** Live CPU, memory and network for every machine the metrics source knows. Refreshes by itself. */
+export const useFleetMetrics = (seconds: number, enabled: boolean) =>
+  useQuery({
+    queryKey: ["observe", "metrics", seconds],
+    queryFn: () => api.get<FleetMetrics>(`/observe/metrics?seconds=${seconds}`),
+    enabled,
+    refetchInterval: 5000,
+    retry: 1,
+  });
