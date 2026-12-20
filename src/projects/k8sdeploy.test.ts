@@ -4,7 +4,9 @@ import { PROJECT_LABEL, deployProblems, makePassword, manifestFor, namespaceFor,
 
 const base: WebDbDeploy = { project: "web-db-lb", webReplicas: 2, database: "app", user: "app", password: "s3cretpass", webPort: 8082 };
 const kinds = (o: object[]) => o.map((x) => (x as { kind: string }).kind);
-const find = (o: object[], kind: string, name?: string) => o.find((x) => (x as any).kind === kind && (!name || (x as any).metadata.name === name)) as any;
+// Manifest objects are checked field by field, so they are read loosely here.
+type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+const find = (o: object[], kind: string, name?: string) => (o as Obj[]).find((x) => x.kind === kind && (!name || x.metadata.name === name)) as Obj;
 
 describe("webDbObjects", () => {
   it("builds the namespace, secret, volume, two apps and two services", () => {
@@ -13,7 +15,7 @@ describe("webDbObjects", () => {
   it("labels the namespace so the controller may remove it, and puts everything inside it", () => {
     const o = webDbObjects(base);
     expect(find(o, "Namespace").metadata).toEqual({ name: "pi-web-db-lb", labels: { [PROJECT_LABEL]: "web-db-lb" } });
-    for (const x of o.filter((y) => (y as any).kind !== "Namespace")) expect((x as any).metadata.namespace).toBe(namespaceFor("web-db-lb"));
+    for (const x of o.filter((y) => (y as Obj).kind !== "Namespace")) expect((x as Obj).metadata.namespace).toBe(namespaceFor("web-db-lb"));
   });
   it("runs as many web servers as asked behind a LoadBalancer on the chosen port", () => {
     const o = webDbObjects({ ...base, webReplicas: 3, webPort: 9090 });
