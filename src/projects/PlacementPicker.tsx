@@ -3,8 +3,9 @@ import clsx from "clsx";
 import { Check, X } from "lucide-react";
 import type { Cluster, PiNode } from "@/api/types";
 import { ramLabel, planOnCluster, planOnNodes, verdict, type Pins } from "./placement";
-import { layoutComponents, type Project } from "./catalog";
+import { layoutComponents, type Component, type Project } from "./catalog";
 import { Field, inputClass } from "@/components/ui";
+import ClusterDeploy from "./ClusterDeploy";
 
 const runnable = (c: Cluster) => c.status === "active" || c.status === "degraded";
 
@@ -76,10 +77,21 @@ export default function PlacementPicker({ project, nodes, clusters }: { project:
           <Result ok={plan.ok} good={`Everything fits on ${comps.length} of your ${nodes.length} nodes.`} bad={plan.summary} />
         </>
       ) : clusterPlan && (
-        <Result ok={clusterPlan.ok} good={clusterPlan.reason} bad={clusterPlan.reason} />
+        <>
+          <Result ok={clusterPlan.ok} good={clusterPlan.reason} bad={clusterPlan.reason} />
+          {clusterPlan.ok && <ClusterSection project={project} comps={comps} cluster={clusterPlan.cluster} members={clusterPlan.members} />}
+        </>
       )}
     </div>
   );
+}
+
+/** Deploy onto the cluster when the project can be built there, and say so plainly when it cannot. */
+function ClusterSection(p: { project: Project; comps: Component[]; cluster: Cluster; members: PiNode[] }) {
+  const replicatedDb = p.comps.filter((c) => c.role === "database").length > 1;
+  if (!p.project.k8sDeploy) return <p className="text-sm text-slate-500">Building this one onto a cluster isn't ready yet. You can still see that it fits.</p>;
+  if (replicatedDb) return <p className="text-sm text-slate-500">A replicated database can't be built onto a cluster yet. Pick the layout with one database to build it.</p>;
+  return <ClusterDeploy {...p} />;
 }
 
 function TargetButton(p: { active: boolean; onClick: () => void; children: string }) {

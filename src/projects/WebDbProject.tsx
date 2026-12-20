@@ -69,6 +69,7 @@ export default function WebDbProject() {
         <h1 className="mt-1 text-2xl font-bold">Web server + database</h1>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
           A MariaDB database on one node and a WordPress site on another. The site finds the database across your network, the way most real services are built.
+          Have a Kubernetes cluster? <Link className="underline" to="/projects/web-db/place">Build it there instead</Link>.
         </p>
       </div>
       {deploy.error && <ErrorState error={deploy.error} />}

@@ -42,6 +42,8 @@ export interface Project {
   components: Component[];
   /** Layouts shown as diagrams on the project's page. */
   layouts?: Layout[];
+  /** Can be built onto a Kubernetes cluster from the placement picker. */
+  k8sDeploy?: boolean;
   /** Route of the guided build, or undefined while the project is only planned. */
   path?: string;
 }
@@ -90,6 +92,7 @@ export const PROJECTS: Project[] = [
   },
   {
     id: "web-db",
+    k8sDeploy: true,
     layouts: [
       { id: "two", title: "Two nodes", blurb: "One web server in front, one database behind it.", tiers: [{ role: "web server", count: 1 }, { role: "database", count: 1 }] },
       { id: "three", title: "Two web servers", blurb: "Two copies of the site share one database. A first look at scaling out.", tiers: [{ role: "web server", count: 2 }, { role: "database", count: 1 }] },
@@ -108,6 +111,7 @@ export const PROJECTS: Project[] = [
   },
   {
     id: "web-db-lb",
+    k8sDeploy: true,
     layouts: [
       { id: "four", title: "Classic three-tier", blurb: "A load balancer spreads visitors over two web servers that share a database.", tiers: [{ role: "load balancer", count: 1 }, { role: "web server", count: 2 }, { role: "database", count: 1 }] },
       { id: "five", title: "With a database replica", blurb: "Adds a second database that copies the first, so losing one node loses no data.", tiers: [{ role: "load balancer", count: 1 }, { role: "web server", count: 2 }, { role: "database", count: 2 }] },
