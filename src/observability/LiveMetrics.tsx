@@ -1,0 +1,158 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { Activity } from "lucide-react";
+import clsx from "clsx";
+import { useFleetMetrics, useMetricSources, useSetMetricSources } from "@/api/hooks";
+import type { HostMetrics, MetricSeries } from "@/api/types";
+import { useAuth } from "@/auth/AuthContext";
+import { AreaChart } from "@/components/AreaChart";
+import { Button, Card, ErrorState, Loading, inputClass } from "@/components/ui";
+import { cleanUrl, loadSaved } from "./integrations";
+import { RANGES, fleetAverage, fleetTotal, fmtPercent, fmtRate, loadTone } from "./metrics";
+
+const TONES = { ok: "text-emerald-400", busy: "text-amber-300", hot: "text-rose-400" };
+
+/** Live CPU, memory and network for every machine, drawn here from the controller's own metrics feed. */
+export default function LiveMetrics() {
+  const { can } = useAuth();
+  const sources = useMetricSources();
+  const save = useSetMetricSources();
+  const [seconds, setSeconds] = useState<number>(RANGES[0].seconds);
+  const url = sources.data?.netdata_url ?? "";
+  const metrics = useFleetMetrics(seconds, !!url);
+
+  // Netdata addresses saved in this browser by an earlier version move to the controller once.
+  const { mutate } = save;
+  useEffect(() => {
+    if (!sources.isSuccess || url || !can("admin")) return;
+    const old = loadSaved().netdata;
+    if (old) mutate({ netdata_url: old });
+  }, [sources.isSuccess, url, can, mutate]);
+
+  if (sources.isLoading) return <Loading />;
+  if (sources.error) return <ErrorState error={sources.error} />;
+  if (!url) return <Connect canEdit={can("admin")} onSave={(u) => save.mutateAsync({ netdata_url: u })} />;
+
+  const hosts = metrics.data?.hosts ?? [];
+  const cpu = fleetAverage(hosts, (h) => h.cpu);
+  const mem = fleetAverage(hosts, (h) => h.memory);
+  const down = fleetTotal(hosts, (h) => h.net_in);
+  const up = fleetTotal(hosts, (h) => h.net_out);
+
+  return (
+    <Card
+      title="Live metrics"
+      action={
+        <div className="flex gap-1" role="group" aria-label="Time range">
+          {RANGES.map((r) => (
+            <Button key={r.seconds} variant={r.seconds === seconds ? "default" : "outline"} aria-pressed={r.seconds === seconds} onClick={() => setSeconds(r.seconds)}>{r.label}</Button>
+          ))}
+        </div>
+      }
+    >
+      {metrics.isLoading && <Loading />}
+      {metrics.error && (
+        <p role="alert" className="text-sm text-rose-300">
+          Can't read metrics from {url}. {metrics.error instanceof Error ? metrics.error.message : ""}
+        </p>
+      )}
+      {metrics.data && hosts.length === 0 && <p className="text-sm text-slate-400">{url} answered but reported no machines yet.</p>}
+      {hosts.length > 0 && (
+        <>
+          <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <Total label="Average CPU" value={cpu === undefined ? "–" : fmtPercent(cpu)} tone={cpu === undefined ? undefined : TONES[loadTone(cpu)]} />
+            <Total label="Average memory" value={mem === undefined ? "–" : fmtPercent(mem)} tone={mem === undefined ? undefined : TONES[loadTone(mem)]} />
+            <Total label="Network in" value={fmtRate(down)} />
+            <Total label="Network out" value={fmtRate(up)} />
+          </dl>
+          <ul className="mt-4 grid gap-3 lg:grid-cols-2">
+            {hosts.map((h) => <HostCard key={h.host} host={h} />)}
+          </ul>
+        </>
+      )}
+      <p className="mt-3 text-xs text-slate-500">
+        Updates every few seconds from <span className="font-mono">{url}</span>.{" "}
+        {can("admin") && <button className="underline hover:text-slate-300" onClick={() => save.mutate({ netdata_url: "" })}>Use a different source</button>}
+      </p>
+    </Card>
+  );
+}
+
+function Total({ label, value, tone }: { label: string; value: string; tone?: string }) {
+  return (
+    <div className="rounded-md border border-slate-700/60 px-3 py-2">
+      <dt className="text-xs text-slate-400">{label}</dt>
+      <dd className={clsx("text-xl font-semibold", tone)}>{value}</dd>
+    </div>
+  );
+}
+
+function HostCard({ host }: { host: HostMetrics }) {
+  const title = host.node_name ?? host.host;
+  return (
+    <li className="rounded-lg border border-slate-700/60 p-3">
+      <div className="flex items-baseline justify-between">
+        {host.node_id ? <Link className="font-medium text-indigo-300 hover:underline" to={`/nodes/${host.node_id}`}>{title}</Link> : <span className="font-medium">{title}</span>}
+        {!host.node_id && <span className="text-xs text-slate-500">not a registered node</span>}
+      </div>
+      {host.error && !host.cpu && <p className="mt-2 text-xs text-slate-500">No data: {host.error}</p>}
+      <div className="mt-2 grid grid-cols-2 gap-3">
+        <Gauge name="CPU" series={host.cpu} />
+        <Gauge name="Memory" series={host.memory} />
+      </div>
+      <div className="mt-2 grid grid-cols-2 gap-3 text-xs text-slate-400">
+        <Rate name="In" series={host.net_in} />
+        <Rate name="Out" series={host.net_out} />
+      </div>
+    </li>
+  );
+}
+
+function Gauge({ name, series }: { name: string; series?: MetricSeries }) {
+  if (!series) return <div className="text-xs text-slate-500">{name}: no data</div>;
+  return (
+    <div className={TONES[loadTone(series.latest)]}>
+      <div className="flex items-baseline justify-between text-xs text-slate-400"><span>{name}</span><span className="text-sm font-semibold text-current">{fmtPercent(series.latest)}</span></div>
+      <AreaChart points={series.points} label={`${name} usage`} max={100} unit="%" />
+    </div>
+  );
+}
+
+function Rate({ name, series }: { name: string; series?: MetricSeries }) {
+  return (
+    <div className="text-cyan-300">
+      <div className="flex justify-between"><span>{name}</span><span>{series ? fmtRate(series.latest) : "–"}</span></div>
+      {series && <AreaChart points={series.points} label={`Network ${name.toLowerCase()}`} className="h-8 w-full" />}
+    </div>
+  );
+}
+
+function Connect({ canEdit, onSave }: { canEdit: boolean; onSave: (url: string) => Promise<unknown> }) {
+  const [draft, setDraft] = useState("");
+  const [problem, setProblem] = useState("");
+  const submit = async () => {
+    const u = cleanUrl(draft);
+    if (!u) { setProblem("That doesn't look like an http or https address."); return; }
+    try { await onSave(u); setProblem(""); } catch (e) { setProblem(e instanceof Error ? e.message : "Could not save."); }
+  };
+  return (
+    <Card title="Live metrics">
+      <div className="flex items-start gap-3">
+        <Activity className="mt-0.5 shrink-0 text-indigo-300" aria-hidden />
+        <div className="flex-1">
+          <p className="text-sm text-slate-300">
+            Point Pi Controller at a Netdata server and every node's CPU, memory and network show up here, live. No embedding and nothing to click.
+            A Netdata parent that your nodes stream to shows all of them at once.
+          </p>
+          {canEdit ? (
+            <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+              <input className={inputClass + " mt-0"} aria-label="Netdata address" placeholder="192.168.4.171:19999" value={draft} onChange={(e) => setDraft(e.target.value)} />
+              <Button type="submit">Connect</Button>
+            </form>
+          ) : <p className="mt-2 text-xs text-slate-500">An admin can connect a Netdata server.</p>}
+          {problem && <p role="alert" className="mt-1 text-xs text-rose-300">{problem}</p>}
+        </div>
+      </div>
+    </Card>
+  );
+}

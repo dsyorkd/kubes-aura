@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Check, Copy, ExternalLink, Eye, Trash2 } from "lucide-react";
+import LiveMetrics from "./LiveMetrics";
 import { useNodes } from "@/api/hooks";
 import { Sparkline } from "@/components/Sparkline";
 import { Button, Card, ErrorState, Loading, StatusBadge, inputClass } from "@/components/ui";
@@ -49,6 +50,8 @@ export default function Observability() {
         )}
       </Card>
 
+      <LiveMetrics />
+
       <section aria-labelledby="signals">
         <h2 id="signals" className="text-lg font-semibold">The three signals</h2>
         <div className="mt-3 grid gap-3 md:grid-cols-3">
@@ -62,9 +65,9 @@ export default function Observability() {
       </section>
 
       <section aria-labelledby="tools" className="space-y-3">
-        <h2 id="tools" className="text-lg font-semibold">Connect your tools</h2>
-        <p className="text-sm text-slate-500">Paste the address of each tool you run. It is saved in this browser only.</p>
-        {TOOLS.map((t) => <ToolRow key={t.id} tool={t} url={saved[t.id]} onChange={(u) => update({ ...saved, [t.id]: u })} onClear={() => { const { [t.id]: _drop, ...rest } = saved; void _drop; update(rest); }} />)}
+        <h2 id="tools" className="text-lg font-semibold">Your other tools</h2>
+        <p className="text-sm text-slate-500">Paste the address of each tool you run to get a link to it here. It is saved in this browser only. Live charts come from Netdata above.</p>
+        {TOOLS.filter((t) => t.id !== "netdata").map((t) => <ToolRow key={t.id} tool={t} url={saved[t.id]} onChange={(u) => update({ ...saved, [t.id]: u })} onClear={() => { const { [t.id]: _drop, ...rest } = saved; void _drop; update(rest); }} />)}
       </section>
 
       <Recipes nodesIps={list} lokiUrl={saved.loki} />
@@ -75,7 +78,6 @@ export default function Observability() {
 function ToolRow({ tool, url, onChange, onClear }: { tool: Tool; url?: string; onChange: (u: string) => void; onClear: () => void }) {
   const [draft, setDraft] = useState("");
   const [bad, setBad] = useState(false);
-  const [embed, setEmbed] = useState(false);
   const commit = () => {
     const u = cleanUrl(draft);
     if (!u) { setBad(true); return; }
@@ -93,7 +95,6 @@ function ToolRow({ tool, url, onChange, onClear }: { tool: Tool; url?: string; o
             <a className="flex items-center gap-1 text-indigo-600 hover:underline dark:text-indigo-400" href={url + tool.path} target="_blank" rel="noopener noreferrer">
               {url}<ExternalLink size={12} aria-hidden />
             </a>
-            {tool.embeddable && <Button variant="outline" onClick={() => setEmbed(!embed)}>{embed ? "Hide" : "Show here"}</Button>}
             <Button variant="outline" aria-label={`Forget ${tool.name}`} onClick={onClear}><Trash2 size={14} aria-hidden /></Button>
           </div>
         )}
@@ -105,11 +106,6 @@ function ToolRow({ tool, url, onChange, onClear }: { tool: Tool; url?: string; o
         </form>
       )}
       {bad && <p role="alert" className="mt-1 text-xs text-red-600">That doesn't look like an http or https address.</p>}
-      {url && embed && (
-        <iframe title={`${tool.name} embedded`} src={url + tool.path} sandbox="allow-scripts allow-same-origin allow-forms" referrerPolicy="no-referrer"
-          className="mt-3 h-96 w-full rounded-md border border-slate-200 dark:border-slate-800" />
-      )}
-      {url && embed && <p className="mt-1 text-xs text-slate-500">Blank? The tool may forbid embedding. Grafana needs <code>allow_embedding = true</code>.</p>}
     </div>
   );
 }

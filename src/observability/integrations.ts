@@ -10,17 +10,15 @@ export interface Tool {
   defaultPort: number;
   /** Path appended to the saved address when opening or checking it. */
   path: string;
-  /** Grafana and friends can usefully be shown inside Pi Controller. */
-  embeddable: boolean;
 }
 
 export const TOOLS: Tool[] = [
-  { id: "grafana", name: "Grafana", does: "Dashboards and graphs for everything below.", defaultPort: 3000, path: "/", embeddable: true },
-  { id: "prometheus", name: "Prometheus", does: "Collects and stores metrics from your nodes over time.", defaultPort: 9090, path: "/", embeddable: false },
-  { id: "loki", name: "Loki", does: "Keeps logs from every node so you can search them in one place.", defaultPort: 3100, path: "/ready", embeddable: false },
-  { id: "alertmanager", name: "Alertmanager", does: "Tells you when something breaks, instead of you having to look.", defaultPort: 9093, path: "/", embeddable: false },
-  { id: "uptime-kuma", name: "Uptime Kuma", does: "A friendly status page that pings your services.", defaultPort: 3001, path: "/", embeddable: true },
-  { id: "netdata", name: "Netdata", does: "Zero-config live charts for a single machine.", defaultPort: 19999, path: "/", embeddable: true },
+  { id: "grafana", name: "Grafana", does: "Dashboards and graphs for everything below.", defaultPort: 3000, path: "/" },
+  { id: "prometheus", name: "Prometheus", does: "Collects and stores metrics from your nodes over time.", defaultPort: 9090, path: "/" },
+  { id: "loki", name: "Loki", does: "Keeps logs from every node so you can search them in one place.", defaultPort: 3100, path: "/ready" },
+  { id: "alertmanager", name: "Alertmanager", does: "Tells you when something breaks, instead of you having to look.", defaultPort: 9093, path: "/" },
+  { id: "uptime-kuma", name: "Uptime Kuma", does: "A friendly status page that pings your services.", defaultPort: 3001, path: "/" },
+  { id: "netdata", name: "Netdata", does: "Zero-config live charts for a single machine.", defaultPort: 19999, path: "/" },
 ];
 
 export type Saved = Partial<Record<ToolId, string>>;

@@ -186,3 +186,21 @@ export interface HelmInstall {
   create_namespace?: boolean;
   values?: string;
 }
+
+export interface MetricPoint { t: number; v: number; }
+export interface MetricSeries { latest: number; points: MetricPoint[]; }
+export interface HostMetrics {
+  host: string;
+  node_id?: number;
+  node_name?: string;
+  /** Percent busy. */
+  cpu?: MetricSeries;
+  /** Percent used. */
+  memory?: MetricSeries;
+  /** Kilobits per second. */
+  net_in?: MetricSeries;
+  net_out?: MetricSeries;
+  error?: string;
+}
+export interface FleetMetrics { source: string; range_seconds: number; hosts: HostMetrics[]; }
+export interface MetricSources { netdata_url: string; }
