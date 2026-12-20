@@ -8,11 +8,11 @@ export type IconName = "kubernetes" | "shield" | "led" | "database" | "balancer"
 export interface Component {
   role: string;
   blurb: string;
-  /** Minimum RAM in GB; 0 means any Pi. */
+  /** Minimum RAM in GB; 0 means any node. */
   minMemoryGB: number;
 }
 
-/** One tier of an architecture: a role and how many Pis run it. */
+/** One tier of an architecture: a role and how many nodes run it. */
 export interface Tier {
   role: string;
   count: number;
@@ -26,7 +26,7 @@ export interface Layout {
   tiers: Tier[];
 }
 
-/** Pis a layout needs in total. */
+/** Nodes a layout needs in total. */
 export const layoutSize = (l: Layout) => l.tiers.reduce((n, t) => n + t.count, 0);
 
 export interface Project {
@@ -57,7 +57,7 @@ export const PROJECTS: Project[] = [
     minutes: 15,
     learn: "How Kubernetes schedules work across several computers",
     title: "Your first Kubernetes cluster",
-    blurb: "Choose a layout, pick your Pis, and watch Kubernetes install across them.",
+    blurb: "Choose a layout, pick your nodes, and watch Kubernetes install across them.",
     level: "starter",
     components: [{ role: "control plane", blurb: "Runs Kubernetes", minMemoryGB: 1 }],
     path: "/projects/kubernetes",
@@ -65,14 +65,14 @@ export const PROJECTS: Project[] = [
   {
     id: "pihole",
     layouts: [
-      { id: "single", title: "One DNS server", blurb: "The simplest setup: one Pi answers every DNS question on your network.", tiers: [{ role: "DNS server", count: 1 }] },
-      { id: "pair", title: "Primary and backup", blurb: "A second Pi takes over when the first is down, so the internet never seems broken.", tiers: [{ role: "DNS server", count: 2 }] },
+      { id: "single", title: "One DNS server", blurb: "The simplest setup: one node answers every DNS question on your network.", tiers: [{ role: "DNS server", count: 1 }] },
+      { id: "pair", title: "Primary and backup", blurb: "A second node takes over when the first is down, so the internet never seems broken.", tiers: [{ role: "DNS server", count: 2 }] },
     ],
     icon: "shield",
     minutes: 20,
     learn: "How DNS works and how filtering at the network level protects every device",
     title: "Pi-hole network ad blocker",
-    blurb: "Block ads and trackers for every device on your network by making one Pi your DNS server.",
+    blurb: "Block ads and trackers for every device on your network by making one node your DNS server.",
     level: "starter",
     components: [{ role: "DNS server", blurb: "Answers DNS and filters it", minMemoryGB: 1 }],
     path: "/projects/pihole",
@@ -83,7 +83,7 @@ export const PROJECTS: Project[] = [
     minutes: 15,
     learn: "Reading and driving hardware pins from software",
     title: "Blink an LED",
-    blurb: "Wire an LED to a Pi and switch it on and off from your browser. Your first taste of hardware control.",
+    blurb: "Wire an LED to a node and switch it on and off from your browser. Your first taste of hardware control.",
     level: "starter",
     components: [{ role: "GPIO node", blurb: "Has the wiring attached", minMemoryGB: 1 }],
     path: "/projects/led",
@@ -91,14 +91,14 @@ export const PROJECTS: Project[] = [
   {
     id: "web-db",
     layouts: [
-      { id: "two", title: "Two Pis", blurb: "One web server in front, one database behind it.", tiers: [{ role: "web server", count: 1 }, { role: "database", count: 1 }] },
+      { id: "two", title: "Two nodes", blurb: "One web server in front, one database behind it.", tiers: [{ role: "web server", count: 1 }, { role: "database", count: 1 }] },
       { id: "three", title: "Two web servers", blurb: "Two copies of the site share one database. A first look at scaling out.", tiers: [{ role: "web server", count: 2 }, { role: "database", count: 1 }] },
     ],
     icon: "database",
     minutes: 30,
     learn: "How services find each other and share data across machines",
     title: "Web server + database",
-    blurb: "Put a database on one Pi and a web app on another, and watch them talk across your network.",
+    blurb: "Put a database on one node and a web app on another, and watch them talk across your network.",
     level: "intermediate",
     components: [
       { role: "database", blurb: "Stores the data", minMemoryGB: 2 },
@@ -110,7 +110,7 @@ export const PROJECTS: Project[] = [
     id: "web-db-lb",
     layouts: [
       { id: "four", title: "Classic three-tier", blurb: "A load balancer spreads visitors over two web servers that share a database.", tiers: [{ role: "load balancer", count: 1 }, { role: "web server", count: 2 }, { role: "database", count: 1 }] },
-      { id: "five", title: "With a database replica", blurb: "Adds a second database that copies the first, so losing one Pi loses no data.", tiers: [{ role: "load balancer", count: 1 }, { role: "web server", count: 2 }, { role: "database", count: 2 }] },
+      { id: "five", title: "With a database replica", blurb: "Adds a second database that copies the first, so losing one node loses no data.", tiers: [{ role: "load balancer", count: 1 }, { role: "web server", count: 2 }, { role: "database", count: 2 }] },
     ],
     icon: "balancer",
     minutes: 60,
@@ -128,14 +128,14 @@ export const PROJECTS: Project[] = [
   {
     id: "failover-lab",
     layouts: [
-      { id: "three", title: "Three-Pi lab", blurb: "One control plane and two workers: unplug one worker and watch the other take over.", tiers: [{ role: "control plane", count: 1 }, { role: "worker", count: 2 }] },
-      { id: "four", title: "Four-Pi lab", blurb: "Three workers give the scheduler more room, so you can see how it rebalances.", tiers: [{ role: "control plane", count: 1 }, { role: "worker", count: 3 }] },
+      { id: "three", title: "Three-node lab", blurb: "One control plane and two workers: unplug one worker and watch the other take over.", tiers: [{ role: "control plane", count: 1 }, { role: "worker", count: 2 }] },
+      { id: "four", title: "Four-node lab", blurb: "Three workers give the scheduler more room, so you can see how it rebalances.", tiers: [{ role: "control plane", count: 1 }, { role: "worker", count: 3 }] },
     ],
     icon: "failover",
     minutes: 45,
     learn: "How a cluster detects a failed node and moves work away from it",
     title: "Kubernetes failover lab",
-    blurb: "Run a three-Pi cluster, unplug a node, and watch workloads move and the cluster report degraded.",
+    blurb: "Run a three-node cluster, unplug a node, and watch workloads move and the cluster report degraded.",
     level: "advanced",
     components: [
       { role: "control plane", blurb: "Runs Kubernetes", minMemoryGB: 2 },
@@ -161,14 +161,14 @@ export const PROJECTS: Project[] = [
   {
     id: "monitoring",
     layouts: [
-      { id: "two", title: "Two Pis", blurb: "Prometheus collects, Grafana draws, each on its own Pi.", tiers: [{ role: "dashboards", count: 1 }, { role: "metrics store", count: 1 }] },
-      { id: "one", title: "All on one Pi", blurb: "Both on a single Pi with 4 GB or more: the easiest way to start.", tiers: [{ role: "dashboards and metrics", count: 1 }] },
+      { id: "two", title: "Two nodes", blurb: "Prometheus collects, Grafana draws, each on its own node.", tiers: [{ role: "dashboards", count: 1 }, { role: "metrics store", count: 1 }] },
+      { id: "one", title: "All on one node", blurb: "Both on a single node with 4 GB or more: the easiest way to start.", tiers: [{ role: "dashboards and metrics", count: 1 }] },
     ],
     icon: "monitoring",
     minutes: 40,
     learn: "Collecting metrics over time and reading them on a dashboard",
     title: "Home dashboard (Prometheus + Grafana)",
-    blurb: "Graph the temperature, load and memory of every Pi in your fleet.",
+    blurb: "Graph the temperature, load and memory of every node in your fleet.",
     level: "intermediate",
     components: [
       { role: "metrics store", blurb: "Prometheus keeps the history", minMemoryGB: 2 },
@@ -178,14 +178,14 @@ export const PROJECTS: Project[] = [
   {
     id: "git-ci",
     layouts: [
-      { id: "two", title: "Git plus one runner", blurb: "One Pi hosts repositories, another runs your builds.", tiers: [{ role: "git server", count: 1 }, { role: "build runner", count: 1 }] },
+      { id: "two", title: "Git plus one runner", blurb: "One node hosts repositories, another runs your builds.", tiers: [{ role: "git server", count: 1 }, { role: "build runner", count: 1 }] },
       { id: "three", title: "Two runners", blurb: "Two runners build in parallel, so a big push doesn't queue.", tiers: [{ role: "git server", count: 1 }, { role: "build runner", count: 2 }] },
     ],
     icon: "git",
     minutes: 45,
     learn: "Continuous integration: every push builds and tests itself",
     title: "Self-hosted Git and CI runner",
-    blurb: "Host your own repositories and run builds on a second Pi.",
+    blurb: "Host your own repositories and run builds on a second node.",
     level: "intermediate",
     components: [
       { role: "git server", blurb: "Holds your repositories", minMemoryGB: 2 },
@@ -195,14 +195,14 @@ export const PROJECTS: Project[] = [
   {
     id: "file-server",
     layouts: [
-      { id: "one", title: "One file server", blurb: "A Pi with a disk attached shares it with the whole house.", tiers: [{ role: "file server", count: 1 }] },
-      { id: "two", title: "With a backup Pi", blurb: "A second Pi keeps a copy of everything, in case the disk dies.", tiers: [{ role: "file server", count: 1 }, { role: "backup", count: 1 }] },
+      { id: "one", title: "One file server", blurb: "A node with a disk attached shares it with the whole house.", tiers: [{ role: "file server", count: 1 }] },
+      { id: "two", title: "With a backup node", blurb: "A second node keeps a copy of everything, in case the disk dies.", tiers: [{ role: "file server", count: 1 }, { role: "backup", count: 1 }] },
     ],
     icon: "files",
     minutes: 20,
     learn: "Network storage, shares and permissions",
     title: "Media and file server",
-    blurb: "Share files and stream media around the house from a Pi with a disk attached.",
+    blurb: "Share files and stream media around the house from a node with a disk attached.",
     level: "starter",
     components: [{ role: "file server", blurb: "Serves files over the network", minMemoryGB: 2 }],
   },
@@ -244,7 +244,7 @@ export function fit(project: Project, nodes: PiNode[]): Fit {
   const missing = result.filter((a) => !a.node);
   if (missing.length === 0) return { ok: true, assignments: result, missing: "" };
   const big = missing.filter((a) => a.component.minMemoryGB > 1).length;
-  const need = missing.length === 1 ? "1 more Pi" : `${missing.length} more Pis`;
+  const need = missing.length === 1 ? "1 more node" : `${missing.length} more nodes`;
   return {
     ok: false,
     assignments: result,

@@ -151,7 +151,7 @@ export default function IstioProject() {
         <Step title="Install Istio" back={() => setStep(0)} next={() => setStep(2)}>
           <Explain>
             Run these on a computer that can reach your cluster with <code>kubectl</code>. The first command fetches Istio's command-line tool;
-            the second installs it, trimmed to fit a Pi. It needs about 1 GB of free memory on the control plane.
+            the second installs it, trimmed to fit a node. It needs about 1 GB of free memory on the control plane.
           </Explain>
           <CopyBlock label="download command" text={DOWNLOAD_COMMAND} />
           <CopyBlock label="install command" text={installCommand(config)} />

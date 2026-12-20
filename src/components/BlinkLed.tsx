@@ -5,7 +5,7 @@ import { Button, ErrorState, Field, inputClass } from "@/components/ui";
 
 const DEFAULT_PIN = 17; // BCM 17, a common first-LED pin
 
-/** Set up a GPIO pin on a Pi and switch it from the browser: the "it's real" moment. */
+/** Set up a GPIO pin on a node and switch it from the browser: the "it's real" moment. */
 export default function BlinkLed({ nodes }: { nodes: PiNode[] }) {
   const [nodeId, setNodeId] = useState<number | "">("");
   const [pin, setPin] = useState(DEFAULT_PIN);
@@ -25,7 +25,7 @@ export default function BlinkLed({ nodes }: { nodes: PiNode[] }) {
       <p>
         Wire an LED and a resistor (around 330 Ω) between a GPIO pin and ground, then switch it from here. No LED? A multimeter on the pin works too.
       </p>
-      <Field label="Which Pi?">
+      <Field label="Which node?">
         <select className={inputClass} value={id} onChange={(e) => setNodeId(Number(e.target.value))}>
           {nodes.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
         </select>
@@ -49,7 +49,7 @@ export default function BlinkLed({ nodes }: { nodes: PiNode[] }) {
             <Button variant="outline" disabled={write.isPending} onClick={() => set(0)}>Turn off</Button>
             <span className="text-slate-500">Pin {led.pin_number} is {led.value ? "on" : "off"}.</span>
           </div>
-          {worked && <p className="text-green-700 dark:text-green-400">That worked. Your browser just moved a pin on a Pi.</p>}
+          {worked && <p className="text-green-700 dark:text-green-400">That worked. Your browser just moved a pin on a node.</p>}
         </>
       )}
     </div>

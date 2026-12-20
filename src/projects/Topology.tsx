@@ -31,7 +31,7 @@ export function Box({ x, y, w, h, role, slot }: { x: number; y: number; w: numbe
         strokeWidth={2} strokeDasharray={empty ? "5 4" : undefined} />
       <text x={x + w / 2} y={y + 20} textAnchor="middle" className="fill-cyan-300/70 text-[10px] uppercase tracking-wide">{role}</text>
       <text x={x + w / 2} y={y + 42} textAnchor="middle" className={clsx("text-[13px] font-semibold", empty ? "fill-slate-400" : "fill-slate-900 dark:fill-slate-100")}>
-        {empty ? "pick a Pi" : slot.label}
+        {empty ? "pick a node" : slot.label}
       </text>
       {slot.sub && <text x={x + w / 2} y={y + 58} textAnchor="middle" className="fill-slate-500 text-[10px]">{slot.sub}</text>}
     </g>
@@ -40,7 +40,7 @@ export function Box({ x, y, w, h, role, slot }: { x: number; y: number; w: numbe
 
 /**
  * A small diagram of a cluster: the control plane on top, workers below,
- * joined by a line. It labels what each Pi does so a layout can be understood
+ * joined by a line. It labels what each node does so a layout can be understood
  * at a glance.
  */
 export default function Topology({ controlPlane, extraServers = [], workers, alsoRunsApps }: {

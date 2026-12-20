@@ -6,7 +6,7 @@ const ok = { dbNodeId: 1, webNodeId: 2, database: "shop", user: "app", webPort: 
 
 describe("web + database form", () => {
   it("accepts a sensible plan", () => expect(formProblems(ok)).toEqual([]));
-  it("needs two different Pis", () => {
+  it("needs two different nodes", () => {
     expect(formProblems({ ...ok, webNodeId: 1 })).toHaveLength(1);
     expect(formProblems({ ...ok, dbNodeId: 0 })).toHaveLength(1);
     expect(formProblems({ ...ok, webNodeId: 0 })).toHaveLength(1);

@@ -7,15 +7,15 @@ const pi = (id: number, gb: number, status: PiNode["status"] = "ready") => ({ id
 const project = (id: string) => PROJECTS.find((p) => p.id === id)!;
 
 describe("fit", () => {
-  it("fits the starter project on a single Pi", () => {
+  it("fits the starter project on a single node", () => {
     const f = fit(project("kubernetes"), [pi(1, 1)]);
     expect(f.ok).toBe(true);
     expect(f.assignments[0].node?.id).toBe(1);
   });
-  it("needs more Pis than are registered", () => {
+  it("needs more nodes than are registered", () => {
     const f = fit(project("web-db"), [pi(1, 4)]);
     expect(f.ok).toBe(false);
-    expect(f.missing).toBe("Needs 1 more Pi.");
+    expect(f.missing).toBe("Needs 1 more node.");
   });
   it("puts the hungry component on a node that has the RAM and keeps the big node free", () => {
     const f = fit(project("web-db"), [pi(1, 8), pi(2, 2)]);
@@ -38,7 +38,7 @@ describe("layouts", () => {
   it("gives every project that cannot be started yet at least one layout", () => {
     for (const p of PROJECTS.filter((x) => !x.path)) expect(p.layouts?.length, p.id).toBeGreaterThan(0);
   });
-  it("sizes a layout by its Pis", async () => {
+  it("sizes a layout by its nodes", async () => {
     const { layoutSize } = await import("./catalog");
     const web = PROJECTS.find((p) => p.id === "web-db-lb")!.layouts!;
     expect(web.map(layoutSize)).toEqual([4, 5]);

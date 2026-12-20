@@ -28,7 +28,7 @@ export default function Dashboard() {
         <Card>
           <p className="font-medium">Nothing here yet, and that's fine.</p>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            A short guide takes you from a Pi in a drawer to a running Kubernetes cluster and a blinking LED, in about ten minutes.
+            A short guide takes you from a node in a drawer to a running Kubernetes cluster and a blinking LED, in about ten minutes.
           </p>
           <div className="mt-3"><LinkButton to="/projects/kubernetes">Start the guide</LinkButton></div>
         </Card>

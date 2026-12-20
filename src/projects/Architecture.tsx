@@ -3,7 +3,7 @@ import { Box, diagramStyle } from "./Topology";
 
 /**
  * A layered diagram: the first tier is what users reach, each tier below it
- * is what the one above depends on. Tiers with several Pis show each one.
+ * is what the one above depends on. Tiers with several nodes show each one.
  */
 export default function Architecture({ tiers }: { tiers: Tier[] }) {
   const bw = 120, bh = 66, gap = 16, rowGap = 26;
@@ -17,7 +17,7 @@ export default function Architecture({ tiers }: { tiers: Tier[] }) {
 
   return (
     <div className="overflow-x-auto"><svg viewBox={`0 0 ${width} ${height}`} style={diagramStyle(width)} role="img" className="mx-auto block"
-      aria-label={`${total} ${total === 1 ? "Pi" : "Pis"}: ${tiers.map((t) => `${t.count} ${t.role}`).join(", then ")}`}>
+      aria-label={`${total} ${total === 1 ? "node" : "nodes"}: ${tiers.map((t) => `${t.count} ${t.role}`).join(", then ")}`}>
       {tiers.map((t, ti) => {
         const y = 8 + ti * (bh + rowGap);
         const x0 = rowStart(t.count);
@@ -25,7 +25,7 @@ export default function Architecture({ tiers }: { tiers: Tier[] }) {
           <g key={ti}>
             {ti > 0 && <line x1={cx} y1={y - rowGap} x2={cx} y2={y} className={line} strokeWidth={2} />}
             {Array.from({ length: t.count }, (_, i) => (
-              <Box key={i} x={x0 + i * (bw + gap)} y={y} w={bw} h={bh} role={t.role} slot={{ label: t.count > 1 ? `#${i + 1}` : "1 Pi" }} />
+              <Box key={i} x={x0 + i * (bw + gap)} y={y} w={bw} h={bh} role={t.role} slot={{ label: t.count > 1 ? `#${i + 1}` : "1 node" }} />
             ))}
           </g>
         );

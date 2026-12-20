@@ -13,14 +13,14 @@ const GB = 1024 ** 3;
 
 /**
  * The generated password is only ever shown once by the controller, so keep it in memory for this tab until the
- * user has copied it. It is deliberately not written to storage: a reload loses it, and it can be reset on the Pi.
+ * user has copied it. It is deliberately not written to storage: a reload loses it, and it can be reset on the node.
  */
 let freshPassword: { nodeId: number; password: string } | null = null;
 const savedPassword = (nodeId: number): string | null => (freshPassword?.nodeId === nodeId ? freshPassword.password : null);
 
 const describe = (n: PiNode) => `${n.name} · ${n.memory ? `${Math.round(n.memory / GB)} GB` : "? GB"} · ${n.ip_address}`;
 
-/** Make a Pi your network's DNS server and ad blocker. */
+/** Make a node your network's DNS server and ad blocker. */
 export default function PiholeProject() {
   const nodesQ = useNodes();
   const nodes = usableNodes(nodesQ.data?.nodes ?? []);
@@ -47,8 +47,8 @@ export default function PiholeProject() {
       </div>
       {nodes.length === 0 ? (
         <Card>
-          <p className="text-sm">You need a Pi first. It takes one command to add.</p>
-          <div className="mt-3"><LinkButton to="/nodes/add">Add a Pi</LinkButton></div>
+          <p className="text-sm">You need a node first. It takes one command to add.</p>
+          <div className="mt-3"><LinkButton to="/nodes/add">Add a node</LinkButton></div>
         </Card>
       ) : checking ? (
         <Loading />
@@ -85,14 +85,14 @@ function Setup({ nodes, preferred, onStarted }: { nodes: PiNode[]; preferred?: n
   return (
     <Card title="Set it up">
       <div className="space-y-4">
-        <Field label="Which Pi should be the DNS server?" hint="Give it a fixed address on your router so it never changes.">
+        <Field label="Which node should be the DNS server?" hint="Give it a fixed address on your router so it never changes.">
           <select className={inputClass} value={nodeId} onChange={(e) => setNodeId(Number(e.target.value))}>
             {nodes.map((n) => <option key={n.id} value={n.id}>{describe(n)}</option>)}
           </select>
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Timezone"><input className={inputClass} value={timezone} onChange={(e) => setTimezone(e.target.value)} /></Field>
-          <Field label="Admin page port" hint="Port 80 stays free for other things (K3s keeps it on cluster nodes). If the Pi refuses a port, it suggests a free one.">
+          <Field label="Admin page port" hint="Port 80 stays free for other things (K3s keeps it on cluster nodes). If the node refuses a port, it suggests a free one.">
             <input className={inputClass} inputMode="numeric" value={webPort} onChange={(e) => setWebPort(e.target.value)} />
           </Field>
         </div>
@@ -100,7 +100,7 @@ function Setup({ nodes, preferred, onStarted }: { nodes: PiNode[]; preferred?: n
           <input className={inputClass} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
         <p className="text-xs text-slate-500">
-          This runs Pi-hole in Docker on that Pi, and installs Docker first if it is missing. The first time can take a few minutes. Nothing else on the Pi should already be using port 53.
+          This runs Pi-hole in Docker on that node, and installs Docker first if it is missing. The first time can take a few minutes. Nothing else on the node should already be using port 53.
         </p>
         {problems.length > 0 && <ul role="alert" className="list-disc pl-5 text-sm text-amber-700 dark:text-amber-400">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
         {deploy.error && <ErrorState error={deploy.error} />}
@@ -134,7 +134,7 @@ function Installed({ node, status, onRetry }: { node: PiNode; status: AppStatus;
               <Button variant="outline" onClick={onRetry}>Try again</Button>
             </div>
           )}
-          {status.phase === "stopped" && <p>The container is stopped. Start it on the Pi with <code>docker start pihole</code>.</p>}
+          {status.phase === "stopped" && <p>The container is stopped. Start it on the node with <code>docker start pihole</code>.</p>}
           {status.phase === "running" && url && (
             <a className="inline-flex items-center gap-1 text-indigo-600 hover:underline dark:text-indigo-400" href={url} target="_blank" rel="noreferrer">
               Open the Pi-hole admin page <ExternalLink size={14} aria-hidden />
@@ -158,7 +158,7 @@ function Installed({ node, status, onRetry }: { node: PiNode; status: AppStatus;
             <li>Or try it on one device first: set that device's DNS server to <code>{node.ip_address}</code>.</li>
             <li>Open the admin page and watch the queries and blocks roll in.</li>
           </ol>
-          <p className="mt-3 text-xs text-slate-500">Lost the password? On the Pi, run <code>docker exec pihole pihole setpassword</code>.</p>
+          <p className="mt-3 text-xs text-slate-500">Lost the password? On the node, run <code>docker exec pihole pihole setpassword</code>.</p>
         </Card>
       )}
 

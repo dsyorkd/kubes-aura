@@ -19,12 +19,12 @@ const TINTS: Record<Level, string> = {
 const LEVEL_DOTS: Record<Level, number> = { starter: 1, intermediate: 2, advanced: 3 };
 const LEVEL_NAMES: Record<Level, string> = { starter: "Starter", intermediate: "Intermediate", advanced: "Advanced" };
 const SECTIONS: { level: Level; title: string; blurb: string }[] = [
-  { level: "starter", title: "Start here", blurb: "One or two Pis and an afternoon." },
+  { level: "starter", title: "Start here", blurb: "One or two nodes and an afternoon." },
   { level: "intermediate", title: "Build something real", blurb: "Several services working together." },
   { level: "advanced", title: "Systems labs", blurb: "Break things on purpose and learn how systems survive." },
 ];
 
-/** Things to build with the Pis you have, grouped by difficulty. */
+/** Things to build with the nodes you have, grouped by difficulty. */
 export default function Projects() {
   const nodes = useNodes();
   if (nodes.isLoading) return <Loading />;
@@ -37,8 +37,8 @@ export default function Projects() {
       <header>
         <h1 className="text-3xl font-bold">What do you want to build?</h1>
         <p className="mt-2 text-slate-600 dark:text-slate-400">
-          Each project walks you through it and checks the plan against the Pis you have registered.
-          You have <strong>{usable}</strong> usable {usable === 1 ? "Pi" : "Pis"}.{" "}
+          Each project walks you through it and checks the plan against the nodes you have registered.
+          You have <strong>{usable}</strong> usable {usable === 1 ? "node" : "nodes"}.{" "}
           <Link className="underline" to="/nodes/add">Add another</Link>.
         </p>
       </header>
@@ -91,7 +91,7 @@ function ProjectCard({ project, nodes }: { project: Project; nodes: Parameters<t
       <p className="mt-2 text-xs text-slate-500"><span className="font-medium">You'll learn:</span> {project.learn}</p>
       <div className="mt-3 flex items-center justify-between gap-2 text-xs">
         <span className={clsx(f.ok ? "text-green-700 dark:text-green-400" : "text-amber-700 dark:text-amber-400")}>
-          {f.ok ? `Your Pis can do this (${project.components.length} ${project.components.length === 1 ? "Pi" : "Pis"})` : f.missing}
+          {f.ok ? `Your nodes can do this (${project.components.length} ${project.components.length === 1 ? "node" : "nodes"})` : f.missing}
         </span>
         {live ? <span className="flex items-center gap-1 font-medium text-indigo-600 dark:text-indigo-400">Start <ArrowRight size={14} aria-hidden /></span>
               : <span className="flex items-center gap-1 font-medium text-slate-600 dark:text-slate-400">See layouts <ArrowRight size={14} aria-hidden /></span>}

@@ -1,6 +1,6 @@
 import type { HelmInstall } from "@/api/types";
 
-/** Charts that run fine on a Pi cluster, to give first-time Helm users somewhere to start. */
+/** Charts that run fine on a node cluster, to give first-time Helm users somewhere to start. */
 export interface ChartPreset extends HelmInstall {
   title: string;
   blurb: string;
