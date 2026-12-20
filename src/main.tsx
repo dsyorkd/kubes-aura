@@ -47,6 +47,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="network" element={<NetworkMapPage />} />
               <Route path="observe" element={<Observability />} />
               <Route path="projects/istio" element={<IstioProject />} />
+              <Route path="projects/:id/place" element={<ProjectPage />} />
               <Route path="projects/:id" element={<ProjectPage />} />
               <Route path="setup" element={<Navigate to="/projects/kubernetes" replace />} />
               <Route path="nodes" element={<Nodes />} />

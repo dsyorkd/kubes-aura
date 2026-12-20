@@ -105,3 +105,12 @@ export async function downloadKubeconfig(id: number, clusterName: string) {
 
 export const kubeconfigFilename = (clusterName: string) =>
   `${clusterName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "cluster"}-kubeconfig.yaml`;
+
+/** Removes a namespace a project created, and everything in it. The controller refuses any other namespace. */
+export function useRemoveProjectNamespace(id: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (namespace: string) => api.del(`${base(id)}/k8s/namespaces/${namespace}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["clusters", id, "k8s"] }),
+  });
+}

@@ -1,0 +1,135 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { ExternalLink } from "lucide-react";
+import type { Cluster, PiNode } from "@/api/types";
+import { useAuth } from "@/auth/AuthContext";
+import { useApplyManifest, useKubeServices, usePods, useRemoveProjectNamespace, useWorkloads } from "@/explorer/hooks";
+import { Button, ErrorState, Field, StatusBadge, inputClass } from "@/components/ui";
+import type { Component, Project } from "./catalog";
+import {
+  deployProblems, makePassword, manifestFor, namespaceFor, partStatus, siteAddress, webDbObjects, type PartState, type WebDbDeploy,
+} from "./k8sdeploy";
+
+const BADGE: Record<PartState, string> = { waiting: "provisioning", starting: "provisioning", running: "ready", failed: "failed" };
+const PARTS = [
+  { app: "mariadb", label: "Database" },
+  { app: "wordpress", label: "Web servers" },
+];
+
+/** Deploys web + database onto a running cluster and follows it until it works or says why it does not. */
+export default function ClusterDeploy({ project, comps, cluster, members }: { project: Project; comps: Component[]; cluster: Cluster; members: PiNode[] }) {
+  const ns = namespaceFor(project.id);
+  const { can } = useAuth();
+  const workloads = useWorkloads(cluster.id, ns);
+  const pods = usePods(cluster.id, ns);
+  const services = useKubeServices(cluster.id, ns);
+  const apply = useApplyManifest(cluster.id);
+  const remove = useRemoveProjectNamespace(cluster.id);
+
+  const [form, setForm] = useState({ database: "app", user: "app", webPort: "8082", dbNode: "", webNode: "" });
+  const [password, setPassword] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const set = (p: Partial<typeof form>) => setForm((f) => ({ ...f, ...p }));
+
+  const webReplicas = Math.max(1, comps.filter((c) => c.role === "web server").length);
+  const wl = workloads.data ?? [];
+  const deployed = wl.length > 0;
+  const statuses = PARTS.map((p) => ({ ...p, ...partStatus(p.app, wl, pods.data ?? []) }));
+  const allRunning = statuses.every((s) => s.state === "running");
+  const site = allRunning ? siteAddress(services.data ?? [], members[0]?.ip_address) : undefined;
+
+  const settings = (pw: string): WebDbDeploy => ({
+    project: project.id, webReplicas, database: form.database, user: form.user, password: pw, webPort: Number(form.webPort),
+    dbNode: form.dbNode || undefined, webNode: form.webNode || undefined,
+  });
+  const problems = deployProblems(settings(password ?? makePassword(() => new Uint8Array(20))));
+
+  if (!can("admin")) return <p className="text-sm text-amber-700 dark:text-amber-400">Deploying onto a cluster needs an admin account.</p>;
+
+  function start() {
+    const pw = makePassword();
+    setPassword(pw);
+    apply.mutate({ manifest: manifestFor(webDbObjects(settings(pw))), namespace: ns });
+  }
+
+  if (!deployed && !apply.isPending && !apply.isSuccess) {
+    return (
+      <div className="space-y-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Database name"><input className={inputClass} value={form.database} onChange={(e) => set({ database: e.target.value })} /></Field>
+          <Field label="Database user"><input className={inputClass} value={form.user} onChange={(e) => set({ user: e.target.value })} /></Field>
+          <Field label="Site port" hint="The cluster's load balancer listens here on every node.">
+            <input className={inputClass} inputMode="numeric" value={form.webPort} onChange={(e) => set({ webPort: e.target.value })} />
+          </Field>
+          <span />
+          <Field label="Database runs on" hint="Leave it to Kubernetes, or pin the database to one node.">
+            <NodeSelect value={form.dbNode} nodes={members} onChange={(dbNode) => set({ dbNode })} />
+          </Field>
+          <Field label={`${webReplicas === 1 ? "Web server runs" : "Web servers run"} on`} hint="Pinning puts every copy on that node.">
+            <NodeSelect value={form.webNode} nodes={members} onChange={(webNode) => set({ webNode })} />
+          </Field>
+        </div>
+        <p className="text-xs text-slate-500">
+          This creates the namespace <code>{ns}</code> on {cluster.name} with a database ({webReplicas === 1 ? "one web server" : `${webReplicas} web servers`} behind a load balancer).
+          Images download on first start, so a Pi can take several minutes. A password is made for the database and kept in a Kubernetes secret.
+        </p>
+        {problems.length > 0 && <ul role="alert" className="list-disc pl-5 text-sm text-amber-700 dark:text-amber-400">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
+        {apply.error && <ErrorState error={apply.error} />}
+        <Button disabled={problems.length > 0} onClick={start}>Build it on {cluster.name}</Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {apply.error && <ErrorState error={apply.error} />}
+      <ul className="space-y-2">
+        {statuses.map((s) => (
+          <li key={s.app} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-800">
+            <span>{s.label}: {s.detail}</span><StatusBadge status={BADGE[s.state]} />
+          </li>
+        ))}
+      </ul>
+      {statuses.some((s) => s.state === "failed") && (
+        <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-800 dark:bg-red-950/40 dark:text-red-300">
+          Something is stuck. Open the <Link className="underline" to={`/clusters/${cluster.id}/explore`}>cluster explorer</Link> to read its logs.
+        </p>
+      )}
+      {!allRunning && !statuses.some((s) => s.state === "failed") && <p className="text-sm text-slate-500">Starting. The first time can take a few minutes while images download.</p>}
+      {site && (
+        <a className="inline-flex items-center gap-1 text-sm text-indigo-600 hover:underline dark:text-indigo-400" href={site} target="_blank" rel="noreferrer">
+          Open the site and finish WordPress setup <ExternalLink size={14} aria-hidden />
+        </a>
+      )}
+      {password && (
+        <div className="space-y-2 rounded-md bg-slate-100 p-3 text-sm dark:bg-slate-800">
+          <p>Database password. Write it down: it is shown only here, and stays in the <code>db-credentials</code> secret on the cluster.</p>
+          <p className="select-all font-mono">{password}</p>
+          <Button variant="outline" onClick={() => setPassword(null)}>I have saved it</Button>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Link className="text-sm text-indigo-600 underline dark:text-indigo-400" to={`/clusters/${cluster.id}/explore`}>Open in the cluster explorer</Link>
+        {!confirming ? (
+          <Button variant="outline" onClick={() => setConfirming(true)}>Remove</Button>
+        ) : (
+          <>
+            <span className="text-sm">Delete the site and its database data?</span>
+            <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate(ns, { onSuccess: () => { setConfirming(false); setPassword(null); apply.reset(); } })}>Delete everything</Button>
+            <Button variant="outline" onClick={() => setConfirming(false)}>Cancel</Button>
+          </>
+        )}
+      </div>
+      {remove.error && <ErrorState error={remove.error} />}
+    </div>
+  );
+}
+
+function NodeSelect({ value, nodes, onChange }: { value: string; nodes: PiNode[]; onChange: (v: string) => void }) {
+  return (
+    <select className={inputClass} value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">Let Kubernetes choose</option>
+      {nodes.map((n) => <option key={n.id} value={n.node_name || n.name}>{n.name}</option>)}
+    </select>
+  );
+}
