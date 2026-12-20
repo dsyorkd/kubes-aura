@@ -5,6 +5,7 @@ import { Cpu, LayoutDashboard, Eye, LogOut, Network, Rocket, Waypoints } from "l
 import { NavLink, Outlet, Navigate, useLocation } from "react-router-dom";
 import clsx from "clsx";
 import { useAuth } from "@/auth/AuthContext";
+import ErrorBoundary from "./ErrorBoundary";
 import { Loading } from "./ui";
 
 const NAV = [
@@ -68,7 +69,7 @@ export default function Layout() {
           </button>
         </div>
       </aside>
-      <main className="min-w-0 flex-1 p-4 pb-24 md:p-8 md:pb-8"><Outlet /></main>
+      <main className="min-w-0 flex-1 p-4 pb-24 md:p-8 md:pb-8"><ErrorBoundary resetKey={loc.pathname}><Outlet /></ErrorBoundary></main>
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 flex border-t border-slate-700/60 bg-slate-950/90 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
         {NAV.map(({ to, label, icon: Icon, end }) => (
           <NavLink key={to} to={to} end={end}

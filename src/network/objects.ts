@@ -64,7 +64,7 @@ export const proposedCount = (objects: NetObject[]) => objects.filter((o) => o.p
 
 /** A short line under an object's name. */
 export function summary(o: NetObject): string {
-  const c = o.config;
+  const c = o.config ?? {};
   const s = (k: string) => (c[k] === undefined || c[k] === "" ? "" : String(c[k]));
   switch (o.kind) {
     case "vlan": return [s("vlan_id") && `VLAN ${s("vlan_id")}`, s("cidr")].filter(Boolean).join(" · ");
