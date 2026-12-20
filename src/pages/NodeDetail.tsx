@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useClusters, useDeleteNode, useDeprovisionNode, useProvisionNode, valid, useNode, useNodeGPIO, useWriteGPIO } from "@/api/hooks";
 import { useAuth } from "@/auth/AuthContext";
+import { NodeMetrics } from "@/observability/LiveMetrics";
 import { Button, Card, Empty, ErrorState, Loading, StatusBadge, fmtBytes, fmtTime } from "@/components/ui";
 
 export default function NodeDetail() {
@@ -42,6 +43,7 @@ export default function NodeDetail() {
           {rows.map(([k, v]) => <div key={k}><dt className="text-slate-500">{k}</dt><dd className="font-medium">{v}</dd></div>)}
         </dl>
       </Card>
+      <NodeMetrics nodeId={id} nodeName={n.name} />
       {can("operator") && <ClusterAssignment id={id} clusterId={n.cluster_id} />}
       <Card title="GPIO">
         {write.error && <ErrorState error={write.error} />}
