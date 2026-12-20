@@ -108,7 +108,7 @@ function HostCard({ host }: { host: HostMetrics }) {
   );
 }
 
-function Gauge({ name, series }: { name: string; series?: MetricSeries }) {
+export function Gauge({ name, series }: { name: string; series?: MetricSeries }) {
   if (!series) return <div className="text-xs text-slate-500">{name}: no data</div>;
   return (
     <div className={TONES[loadTone(series.latest)]}>
@@ -118,11 +118,11 @@ function Gauge({ name, series }: { name: string; series?: MetricSeries }) {
   );
 }
 
-function Rate({ name, series }: { name: string; series?: MetricSeries }) {
+export function Rate({ name, series }: { name: string; series?: MetricSeries }) {
   return (
     <div className="text-cyan-300">
       <div className="flex justify-between"><span>{name}</span><span>{series ? fmtRate(series.latest) : "–"}</span></div>
-      {series && <AreaChart points={series.points} label={`Network ${name.toLowerCase()}`} className="h-8 w-full" />}
+      {series && <AreaChart points={series.points} label={`Network ${name.toLowerCase()}`} className="h-10 w-full" />}
     </div>
   );
 }
@@ -153,6 +153,49 @@ function Connect({ canEdit, onSave }: { canEdit: boolean; onSave: (url: string) 
           {problem && <p role="alert" className="mt-1 text-xs text-rose-300">{problem}</p>}
         </div>
       </div>
+    </Card>
+  );
+}
+
+/** One node's live CPU, memory and network, for the node page. */
+export function NodeMetrics({ nodeId, nodeName }: { nodeId: number; nodeName: string }) {
+  const sources = useMetricSources();
+  const [seconds, setSeconds] = useState<number>(RANGES[0].seconds);
+  const url = sources.data?.netdata_url ?? "";
+  const metrics = useFleetMetrics(seconds, !!url);
+  const host = metrics.data?.hosts.find((h) => h.node_id === nodeId);
+
+  let body;
+  if (sources.isLoading || (url && metrics.isLoading)) body = <Loading />;
+  else if (sources.error) body = <ErrorState error={sources.error} />;
+  else if (!url) body = <p className="text-sm text-slate-400">No metrics source yet. <Link className="text-indigo-300 hover:underline" to="/observe">Connect Netdata on the Observe page</Link> and live charts for this node appear here.</p>;
+  else if (metrics.error) body = <p role="alert" className="text-sm text-rose-300">Can't read metrics from {url}.</p>;
+  else if (!host) body = <p className="text-sm text-slate-400">{url} has no machine named <span className="font-mono">{nodeName}</span>. Netdata's host name has to match the node's name.</p>;
+  else body = (
+    <>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Gauge name="CPU" series={host.cpu} />
+        <Gauge name="Memory" series={host.memory} />
+      </div>
+      <div className="mt-3 grid gap-4 text-sm text-slate-400 sm:grid-cols-2">
+        <Rate name="Network in" series={host.net_in} />
+        <Rate name="Network out" series={host.net_out} />
+      </div>
+    </>
+  );
+
+  return (
+    <Card
+      title="Live metrics"
+      action={url ? (
+        <div className="flex gap-1" role="group" aria-label="Time range">
+          {RANGES.map((r) => (
+            <Button key={r.seconds} variant={r.seconds === seconds ? "default" : "outline"} aria-pressed={r.seconds === seconds} onClick={() => setSeconds(r.seconds)}>{r.label}</Button>
+          ))}
+        </div>
+      ) : undefined}
+    >
+      {body}
     </Card>
   );
 }
