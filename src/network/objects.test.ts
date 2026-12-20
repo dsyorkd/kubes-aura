@@ -27,6 +27,9 @@ describe("helpers", () => {
     expect(summary(obj({ kind: "lb", config: { type: "metallb-l2", pool_start: "10.0.0.200", pool_end: "10.0.0.220" } }))).toBe("metallb-l2 · 10.0.0.200–220");
     expect(summary(obj({ kind: "firewall" }))).toBe("");
   });
+  it("describes an object whose config came back null", () => {
+    expect(summary({ ...obj({ kind: "vlan" }), config: null } as unknown as NetObject)).toBe("");
+  });
   it("has fields for the kinds with settings", () => {
     expect(fieldsFor("vlan").map((f) => f.key)).toEqual(["vlan_id", "cidr", "gateway"]);
     expect(fieldsFor("firewall")).toEqual([]);

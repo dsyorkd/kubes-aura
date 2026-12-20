@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState, type DragEvent, type PointerEvent } from "react";
-import { Link } from "react-router-dom";
 import { Pencil, Router as RouterIcon, Trash2 } from "lucide-react";
 import { useNetworkMap } from "@/api/hooks";
-import type { NetNode, NetObject, NetSegment } from "@/api/types";
+import type { NetObject } from "@/api/types";
 import { useAuth } from "@/auth/AuthContext";
-import { Button, Card, ErrorState, Loading, StatusBadge } from "@/components/ui";
+import { Button, Card, ErrorState, Loading } from "@/components/ui";
 import { layoutNetwork } from "@/network/layout";
+import { NodePanel, primaryAddress, SegmentPanel, segmentLabel } from "@/network/panels";
 import { useNetObjectMutations, useNetObjects } from "@/network/hooks";
 import ObjectModal, { type ModalResult, type ModalTarget } from "@/network/ObjectModal";
 import { hitGroup, isGroup, KINDS, proposedCount, summary, type ToolItem } from "@/network/objects";
@@ -14,15 +14,6 @@ import Toolbox, { DRAG_TYPE } from "@/network/Toolbox";
 type Selection = { type: "node"; id: number } | { type: "segment"; id: string } | { type: "device"; id: string } | { type: "object"; id: number } | null;
 type Drag = { id: number; mode: "move" | "resize"; sx: number; sy: number; dx: number; dy: number };
 type Pending = ModalTarget & { x: number; y: number };
-
-const LEARN: Record<string, string> = {
-  lan: "A subnet is a group of addresses that can talk to each other directly. Nodes on the same subnet don't need a router between them.",
-  vlan: "A VLAN splits one physical switch into separate virtual networks. Nodes on different VLANs can't see each other unless a router connects them.",
-};
-
-function segmentLabel(s: NetSegment) {
-  return s.kind === "vlan" ? `VLAN ${s.vlan_id} · ${s.cidr}` : `LAN · ${s.cidr}`;
-}
 
 export default function NetworkMapPage() {
   const { data, isLoading, error } = useNetworkMap();
@@ -251,7 +242,7 @@ export default function NetworkMapPage() {
 }
 
 function ObjectPanel({ o, canEdit, onEdit, onDelete }: { o: NetObject; canEdit: boolean; onEdit: () => void; onDelete: () => void }) {
-  const rows = Object.entries(o.config).filter(([k]) => k !== "type" && k !== "app");
+  const rows = Object.entries(o.config ?? {}).filter(([k]) => k !== "type" && k !== "app");
   return (
     <div className="space-y-3 text-sm">
       <div className="flex items-center justify-between">
@@ -269,34 +260,3 @@ function ObjectPanel({ o, canEdit, onEdit, onDelete }: { o: NetObject; canEdit: 
   );
 }
 
-function primaryAddress(n: NetNode) {
-  for (const i of n.interfaces) if (i.up && i.kind !== "virtual" && i.kind !== "tunnel") for (const a of i.addresses) if (a.includes(".")) return a.split("/")[0];
-  return n.ip_address;
-}
-
-function NodePanel({ node }: { node: NetNode }) {
-  return (
-    <div className="space-y-3 text-sm">
-      <div className="flex items-center justify-between"><StatusBadge status={node.status} /><Link className="text-cyan-300 hover:underline" to={`/nodes/${node.id}`}>Open node</Link></div>
-      {node.gateway && <p className="text-slate-400">Gateway <span className="text-slate-100">{node.gateway}</span></p>}
-      {node.dns_servers && node.dns_servers.length > 0 && <p className="text-slate-400">DNS <span className="text-slate-100">{node.dns_servers.join(", ")}</span></p>}
-      {node.interfaces.length === 0 && <p className="text-slate-400">This node's agent isn't answering, so its interfaces are unknown.</p>}
-      {node.interfaces.map((i) => (
-        <div key={i.name} className="rounded-lg border border-slate-700/60 p-2">
-          <div className="flex items-center justify-between"><span className="font-mono text-slate-100">{i.name}</span><span className="text-xs text-slate-400">{i.kind}{i.vlan_id ? ` ${i.vlan_id}` : ""} · {i.up ? "up" : "down"}</span></div>
-          {i.addresses.filter((a) => a.includes(".")).map((a) => <div key={a} className="font-mono text-xs text-slate-300">{a}</div>)}
-          <div className="text-xs text-slate-500">{[i.speed_mbps ? `${i.speed_mbps} Mbps` : "", `MTU ${i.mtu}`].filter(Boolean).join(" · ")}</div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function SegmentPanel({ seg, count }: { seg: NetSegment; count: number }) {
-  return (
-    <div className="space-y-2 text-sm">
-      <p className="text-slate-400">{count} node{count === 1 ? "" : "s"} attached{seg.gateway ? <> · gateway <span className="text-slate-100">{seg.gateway}</span></> : null}</p>
-      <div className="rounded-lg border border-slate-700/60 bg-slate-950/60 p-3 text-slate-300"><b className="text-cyan-300">Learn: {seg.kind === "vlan" ? "what is a VLAN?" : "what is a subnet?"}</b><br />{LEARN[seg.kind]}</div>
-    </div>
-  );
-}
