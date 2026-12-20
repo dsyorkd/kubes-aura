@@ -22,6 +22,7 @@ import PiholeProject from "@/projects/PiholeProject";
 import WebDbProject from "@/projects/WebDbProject";
 import IstioProject from "@/projects/IstioProject";
 import Observability from "@/observability/Observability";
+import NetworkMapPage from "@/pages/NetworkMapPage";
 import ProjectPage from "@/projects/ProjectPage";
 import "./index.css";
 
@@ -43,6 +44,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="projects/led" element={<LedProject />} />
               <Route path="projects/pihole" element={<PiholeProject />} />
               <Route path="projects/web-db" element={<WebDbProject />} />
+              <Route path="network" element={<NetworkMapPage />} />
               <Route path="observe" element={<Observability />} />
               <Route path="projects/istio" element={<IstioProject />} />
               <Route path="projects/:id" element={<ProjectPage />} />

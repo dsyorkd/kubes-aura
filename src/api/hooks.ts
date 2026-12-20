@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import { pollInterval } from "./live";
-import type { AppStatus, Cluster, FleetMetrics, GPIODevice, JoinRequest, MetricSources, PiNode, SystemMetrics } from "./types";
+import type { AppStatus, Cluster, FleetMetrics, GPIODevice, JoinRequest, MetricSources, NetworkMap, PiNode, SystemMetrics } from "./types";
 
 /** Route params can be NaN/0; don't fire requests for those. */
 export const valid = (id: number) => Number.isInteger(id) && id > 0;
@@ -236,3 +236,7 @@ export const useFleetMetrics = (seconds: number, enabled: boolean) =>
     refetchInterval: 5000,
     retry: 1,
   });
+
+/** Discovered network: subnets/VLANs, inferred routers and which nodes sit where. */
+export const useNetworkMap = () =>
+  useQuery({ queryKey: ["network", "map"], queryFn: () => api.get<NetworkMap>("/network/map"), refetchInterval: 30000 });
