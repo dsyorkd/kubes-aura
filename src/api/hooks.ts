@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import { pollInterval } from "./live";
-import type { AppStatus, Cluster, FleetMetrics, GPIODevice, JoinRequest, MetricSources, NetworkMap, PiNode, SystemMetrics } from "./types";
+import type { AppStatus, Cluster, ClusterNetwork, FleetMetrics, GPIODevice, JoinRequest, MetricSources, NetworkMap, PiNode, PlannedNode, SystemMetrics } from "./types";
 
 /** Route params can be NaN/0; don't fire requests for those. */
 export const valid = (id: number) => Number.isInteger(id) && id > 0;
@@ -64,10 +64,20 @@ export function useDeleteNode() {
 
 // ---- Mutations -------------------------------------------------------------
 
+/** Everything but the name is optional; see pi-controller docs/rest.md. */
+export interface NewClusterBody {
+  name: string;
+  description?: string;
+  nodes?: PlannedNode[];
+  network?: ClusterNetwork;
+  /** Install K3s on the first control plane node right away. */
+  start?: boolean;
+}
+
 export function useCreateCluster() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { name: string; description: string }) => api.post<Cluster>("/clusters", body),
+    mutationFn: (body: NewClusterBody) => api.post<Cluster>("/clusters", body),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["clusters"] }),
   });
 }

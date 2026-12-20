@@ -48,6 +48,22 @@ export interface PiNode {
 export type ClusterStatus =
   | "pending" | "provisioning" | "active" | "degraded" | "maintenance" | "failed";
 
+/** Optional pod/service networking of a cluster; empty fields mean the K3s defaults. */
+export interface ClusterNetwork {
+  pod_cidr?: string;
+  service_cidr?: string;
+  cluster_dns?: string;
+  /** "flannel" (default) or "none" to install your own CNI. */
+  cni?: "flannel" | "none";
+  flannel_backend?: "vxlan" | "host-gw" | "wireguard-native";
+  tls_sans?: string[];
+}
+
+export interface PlannedNode {
+  node_id: number;
+  role: "master" | "worker";
+}
+
 export interface Cluster {
   id: number;
   name: string;
@@ -59,6 +75,9 @@ export interface Cluster {
   ha?: boolean;
   /** Why the cluster is in its current status, e.g. why an install failed. */
   status_message?: string;
+  network?: ClusterNetwork;
+  /** Nodes chosen at creation that join once the first server runs. */
+  planned_nodes?: PlannedNode[] | null;
   created_at: string;
   updated_at: string;
   nodes?: PiNode[];
