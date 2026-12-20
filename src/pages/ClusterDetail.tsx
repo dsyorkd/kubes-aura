@@ -4,6 +4,27 @@ import { useAuth } from "@/auth/AuthContext";
 import NodeTable from "@/components/NodeTable";
 import { Button, Card, ErrorState, LinkButton, Loading, StatusBadge } from "@/components/ui";
 import { Compass } from "lucide-react";
+import type { Cluster } from "@/api/types";
+import { DEFAULT_POD_CIDR, DEFAULT_SERVICE_CIDR } from "@/network/clusterNetwork";
+
+function NetworkCard({ cluster }: { cluster: Cluster }) {
+  const n = cluster.network ?? {};
+  const cni = n.cni === "none" ? "None (bring your own)" : `Flannel${n.flannel_backend ? ` · ${n.flannel_backend}` : ""}`;
+  const items: [string, string][] = [
+    ["Pod range", n.pod_cidr || `${DEFAULT_POD_CIDR} (default)`],
+    ["Service range", n.service_cidr || `${DEFAULT_SERVICE_CIDR} (default)`],
+    ["Cluster DNS", n.cluster_dns || "default"],
+    ["Pod network", cni],
+    ["Extra API names", n.tls_sans?.join(", ") || "–"],
+  ];
+  return (
+    <Card title="Networking">
+      <dl className="grid grid-cols-2 gap-4 text-sm md:grid-cols-3">
+        {items.map(([k, v]) => <div key={k}><dt className="text-slate-500">{k}</dt><dd className="font-mono font-medium">{v}</dd></div>)}
+      </dl>
+    </Card>
+  );
+}
 
 export default function ClusterDetail() {
   const id = Number(useParams().id);
@@ -42,6 +63,12 @@ export default function ClusterDetail() {
           <div><dt className="text-slate-500">API endpoint</dt><dd className="font-mono font-medium">{c.master_endpoint || "–"}</dd></div>
         </dl>
       </Card>
+      {c.status_message && (
+        <p role="status" className={`rounded-lg border p-3 text-sm ${c.status === "failed" ? "border-red-500/40 text-red-300" : "border-slate-700 text-slate-300"}`}>
+          {c.status_message}
+        </p>
+      )}
+      <NetworkCard cluster={c} />
       <Card title="Nodes">
         {nodes.isLoading ? <Loading /> : nodes.error ? <ErrorState error={nodes.error} /> : <NodeTable nodes={nodes.data?.nodes ?? []} />}
       </Card>
