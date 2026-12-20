@@ -2,7 +2,7 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import type { NetNode } from "@/api/types";
-import { NodePanel, primaryAddress } from "./panels";
+import { DevicePanel, deviceTitle, NodePanel, primaryAddress, segmentLabel } from "./panels";
 
 // The controller sends `null` for a list that is empty in Go (an interface with
 // no address, a node with no DNS servers). Selecting such a node used to blank the page.
@@ -31,5 +31,22 @@ describe("NodePanel with lists the server sent as null", () => {
     const bare = { ...awkward, interfaces: null } as unknown as NetNode;
     expect(() => renderToString(<MemoryRouter><NodePanel node={bare} /></MemoryRouter>)).not.toThrow();
     expect(primaryAddress(bare)).toBe("192.168.4.14");
+  });
+});
+
+describe("UniFi details", () => {
+  const udm = { id: "unifi-d1", kind: "router", name: "Dream Machine", ip: "192.168.4.1", model: "UDM-Pro", state: "ONLINE", source: "unifi" };
+  it("titles a UniFi device by its name and an inferred gateway by its kind", () => {
+    expect(deviceTitle(udm)).toBe("Dream Machine");
+    expect(deviceTitle({ id: "gw", kind: "router", name: "Gateway", ip: "192.168.4.1" })).toBe("Router");
+  });
+  it("says where the device came from", () => {
+    expect(renderToString(<DevicePanel device={udm} />)).toContain("UDM-Pro");
+    expect(renderToString(<DevicePanel device={udm} />)).toContain("UniFi console");
+    expect(renderToString(<DevicePanel device={{ id: "gw", kind: "router", name: "Gateway", ip: "10.0.0.1" }} />)).toContain("default gateway");
+  });
+  it("puts the UniFi network name in the segment label", () => {
+    expect(segmentLabel({ id: "a", kind: "vlan", cidr: "10.0.20.0/24", vlan_id: 20, name: "IoT" })).toBe("IoT · VLAN 20 · 10.0.20.0/24");
+    expect(segmentLabel({ id: "a", kind: "lan", cidr: "10.0.0.0/24" })).toBe("LAN · 10.0.0.0/24");
   });
 });

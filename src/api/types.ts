@@ -245,10 +245,12 @@ export interface NetNode {
   dns_servers?: string[];
   interfaces: NetInterface[];
 }
-export interface NetSegment { id: string; kind: "lan" | "vlan"; cidr: string; vlan_id?: number; gateway?: string }
-export interface NetDevice { id: string; kind: string; name: string; ip: string; mac?: string }
+export interface NetSegment { id: string; kind: "lan" | "vlan"; cidr: string; vlan_id?: number; gateway?: string; name?: string }
+export interface NetDevice { id: string; kind: string; name: string; ip: string; mac?: string; model?: string; state?: string; source?: string }
 export interface NetLink { from: string; to: string; interface?: string; address?: string; speed_mbps?: number; tagged?: boolean }
-export interface NetworkMap { nodes: NetNode[]; segments: NetSegment[]; devices: NetDevice[]; links: NetLink[] }
+export interface NetworkMap { nodes: NetNode[]; segments: NetSegment[]; devices: NetDevice[]; links: NetLink[]; unifi?: { connected: boolean; site?: string; error?: string } }
+export interface UnifiStatus { url: string; has_key: boolean; insecure_tls: boolean; configured: boolean }
+export interface UnifiTest { ok: boolean; site: string; devices: number; networks: number }
 
 export interface NetObject {
   id: number;

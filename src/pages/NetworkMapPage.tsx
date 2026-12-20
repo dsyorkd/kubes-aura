@@ -1,15 +1,16 @@
 import { useMemo, useRef, useState, type DragEvent, type PointerEvent } from "react";
-import { Pencil, Router as RouterIcon, Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { useNetworkMap } from "@/api/hooks";
 import type { NetObject } from "@/api/types";
 import { useAuth } from "@/auth/AuthContext";
 import { Button, Card, ErrorState, Loading } from "@/components/ui";
 import { layoutNetwork } from "@/network/layout";
-import { NodePanel, primaryAddress, SegmentPanel, segmentLabel } from "@/network/panels";
+import { DevicePanel, deviceTitle, NodePanel, primaryAddress, SegmentPanel, segmentLabel } from "@/network/panels";
 import { useNetObjectMutations, useNetObjects } from "@/network/hooks";
 import ObjectModal, { type ModalResult, type ModalTarget } from "@/network/ObjectModal";
 import { hitGroup, isGroup, KINDS, proposedCount, summary, type ToolItem } from "@/network/objects";
 import Toolbox, { DRAG_TYPE } from "@/network/Toolbox";
+import UnifiCard from "@/network/UnifiCard";
 
 type Selection = { type: "node"; id: number } | { type: "segment"; id: string } | { type: "device"; id: string } | { type: "object"; id: number } | null;
 type Drag = { id: number; mode: "move" | "resize"; sx: number; sy: number; dx: number; dy: number };
@@ -186,8 +187,8 @@ export default function NetworkMapPage() {
                 return (
                   <g key={d.id} onClick={(e) => { e.stopPropagation(); setSel({ type: "device", id: d.id }); }} className="cursor-pointer">
                     <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={10} fill="#0f1226" stroke={sel?.type === "device" && sel.id === d.id ? "#22d3ee" : "#2a3050"} />
-                    <text x={b.x + b.w / 2} y={b.y + 22} textAnchor="middle" fill="#e4e8fb" fontSize={13}>Router</text>
-                    <text x={b.x + b.w / 2} y={b.y + 38} textAnchor="middle" fill="#8089b0" fontSize={11}>{d.ip}</text>
+                    <text x={b.x + b.w / 2} y={b.y + 22} textAnchor="middle" fill="#e4e8fb" fontSize={13}>{deviceTitle(d).length > 22 ? `${deviceTitle(d).slice(0, 21)}…` : deviceTitle(d)}</text>
+                    <text x={b.x + b.w / 2} y={b.y + 38} textAnchor="middle" fill={d.state && d.state.toUpperCase() !== "ONLINE" ? "#fbbf24" : "#8089b0"} fontSize={11}>{d.ip}{d.source === "unifi" ? " · UniFi" : ""}</text>
                   </g>
                 );
               })}
@@ -221,20 +222,15 @@ export default function NetworkMapPage() {
             </svg>
           </div>
         </Card>
-        <Card title={node ? node.name : segment ? segmentLabel(segment) : device ? "Router" : object ? object.name : "Details"}>
-          {node ? <NodePanel node={node} /> : segment ? <SegmentPanel seg={segment} count={data.links.filter((l) => l.to === segment.id && l.from.startsWith("node:")).length} /> : device ? (
-            <div className="space-y-2 text-sm">
-              <p className="flex items-center gap-2"><RouterIcon className="h-4 w-4 text-cyan-300" /> {device.ip}</p>
-              {device.mac && <p className="font-mono text-xs text-slate-400">{device.mac}</p>}
-              <p className="text-slate-400">Found because your nodes use this address as their default gateway. We can see it but not configure it.</p>
-            </div>
-          ) : object ? (
+        <Card title={node ? node.name : segment ? segmentLabel(segment) : device ? deviceTitle(device) : object ? object.name : "Details"}>
+          {node ? <NodePanel node={node} /> : segment ? <SegmentPanel seg={segment} count={data.links.filter((l) => l.to === segment.id && l.from.startsWith("node:")).length} /> : device ? <DevicePanel device={device} /> : object ? (
             <ObjectPanel o={object} canEdit={editing}
               onEdit={() => setPending({ item: { kind: object.kind, label: KINDS[object.kind].label, type: String(object.config.type ?? object.config.app ?? "") }, existing: object, x: object.x, y: object.y })}
               onDelete={() => { m.remove.mutate(object.id); setSel(null); }} />
           ) : <p className="text-sm text-slate-400">Pick a node, subnet or router. Solid lines are physical links, dashed purple lines are extra VLAN connections.</p>}
         </Card>
       </div>
+      {can("admin") && <UnifiCard error={data.unifi?.error} />}
       {pending && <ObjectModal target={pending} onCancel={() => setPending(null)} onSave={save} />}
       {(m.create.isError || m.update.isError) && <p className="text-sm text-rose-300">Couldn't save that change: {String((m.create.error ?? m.update.error)?.message ?? "")}</p>}
     </div>

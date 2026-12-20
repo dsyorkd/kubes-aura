@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
-import type { NetObject, Suggestion } from "@/api/types";
+import type { NetObject, Suggestion, UnifiStatus, UnifiTest } from "@/api/types";
 
 const KEY = ["network", "objects"];
 
@@ -25,3 +25,24 @@ export function useNetObjectMutations() {
 
 export const useSuggest = () =>
   useMutation({ mutationFn: (req: { kind: string; type?: string; parent_id?: number }) => api.post<Suggestion>("/network/suggest", req) });
+
+const UNIFI = "/network/integrations/unifi";
+
+export const useUnifi = (enabled: boolean) =>
+  useQuery({ queryKey: ["network", "unifi"], queryFn: () => api.get<UnifiStatus>(UNIFI), enabled });
+
+export function useUnifiMutations() {
+  const qc = useQueryClient();
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["network", "unifi"] });
+    qc.invalidateQueries({ queryKey: ["network", "map"] });
+  };
+  return {
+    save: useMutation({
+      mutationFn: (b: { url: string; api_key?: string; insecure_tls: boolean }) => api.put<UnifiStatus>(UNIFI, b),
+      onSuccess: refresh,
+    }),
+    forget: useMutation({ mutationFn: () => api.del<void>(UNIFI), onSuccess: refresh }),
+    test: useMutation({ mutationFn: () => api.post<UnifiTest>(`${UNIFI}/test`), onSuccess: refresh }),
+  };
+}

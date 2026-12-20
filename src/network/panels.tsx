@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import type { NetNode, NetSegment } from "@/api/types";
+import type { NetDevice, NetNode, NetSegment } from "@/api/types";
 import { StatusBadge } from "@/components/ui";
 
 const LEARN: Record<string, string> = {
@@ -8,7 +8,8 @@ const LEARN: Record<string, string> = {
 };
 
 export function segmentLabel(s: NetSegment) {
-  return s.kind === "vlan" ? `VLAN ${s.vlan_id} · ${s.cidr}` : `LAN · ${s.cidr}`;
+  const base = s.kind === "vlan" ? `VLAN ${s.vlan_id} · ${s.cidr}` : `LAN · ${s.cidr}`;
+  return s.name ? `${s.name} · ${base}` : base;
 }
 
 export function primaryAddress(n: NetNode) {
@@ -39,6 +40,27 @@ export function SegmentPanel({ seg, count }: { seg: NetSegment; count: number })
     <div className="space-y-2 text-sm">
       <p className="text-slate-400">{count} node{count === 1 ? "" : "s"} attached{seg.gateway ? <> · gateway <span className="text-slate-100">{seg.gateway}</span></> : null}</p>
       <div className="rounded-lg border border-slate-700/60 bg-slate-950/60 p-3 text-slate-300"><b className="text-cyan-300">Learn: {seg.kind === "vlan" ? "what is a VLAN?" : "what is a subnet?"}</b><br />{LEARN[seg.kind]}</div>
+    </div>
+  );
+}
+
+const DEVICE_LABEL: Record<string, string> = { router: "Router", switch: "Switch", ap: "Access point" };
+
+export function deviceTitle(d: NetDevice) {
+  return d.source && d.name ? d.name : DEVICE_LABEL[d.kind] ?? "Device";
+}
+
+export function DevicePanel({ device }: { device: NetDevice }) {
+  return (
+    <div className="space-y-2 text-sm">
+      <p className="text-slate-400">{DEVICE_LABEL[device.kind] ?? "Device"}{device.model ? ` · ${device.model}` : ""}{device.state ? ` · ${device.state.toLowerCase()}` : ""}</p>
+      {device.ip && <p>{device.ip}</p>}
+      {device.mac && <p className="font-mono text-xs text-slate-400">{device.mac}</p>}
+      <p className="text-slate-400">
+        {device.source === "unifi"
+          ? "Read from your UniFi console. Pi Controller only reads it for now and changes nothing there."
+          : "Found because your nodes use this address as their default gateway. We can see it but not configure it."}
+      </p>
     </div>
   );
 }

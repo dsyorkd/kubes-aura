@@ -34,14 +34,17 @@ export interface NetworkLayout {
 export function layoutNetwork(map: NetworkMap): NetworkLayout {
   const layout: NetworkLayout = { width: WIDTH, height: 0, devices: {}, segments: {}, nodes: {}, guests: [], lines: [] };
 
-  // Routers across the top.
+  // Routers, switches and access points across the top, wrapping into rows when there are many.
   let y = PAD;
-  const devCount = map.devices.length;
+  const perRow = Math.max(1, Math.floor((WIDTH - PAD * 2) / (DEV_W + PAD)));
+  const rows = Math.ceil(map.devices.length / perRow);
   map.devices.forEach((d, i) => {
-    const x = (WIDTH / (devCount + 1)) * (i + 1) - DEV_W / 2;
-    layout.devices[d.id] = { x, y, w: DEV_W, h: DEV_H };
+    const row = Math.floor(i / perRow);
+    const inRow = Math.min(perRow, map.devices.length - row * perRow);
+    const x = (WIDTH / (inRow + 1)) * ((i % perRow) + 1) - DEV_W / 2;
+    layout.devices[d.id] = { x, y: y + row * (DEV_H + ROW_GAP), w: DEV_W, h: DEV_H };
   });
-  if (devCount) y += DEV_H + SEG_GAP;
+  if (rows) y += rows * DEV_H + (rows - 1) * ROW_GAP + SEG_GAP;
 
   // Which segment each node lives in: the first link, so the order is stable.
   const home = new Map<number, string>();

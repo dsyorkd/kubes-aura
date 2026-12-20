@@ -53,4 +53,14 @@ describe("layoutNetwork", () => {
     for (let i = 1; i < bands.length; i++) expect(bands[i].y).toBeGreaterThanOrEqual(bands[i - 1].y + bands[i - 1].h);
     expect(l.height).toBeGreaterThan(bands[bands.length - 1].y);
   });
+
+  it("wraps many devices into rows without overlapping", () => {
+    const devices = Array.from({ length: 9 }, (_, i) => ({ id: `d${i}`, kind: "switch", name: `sw${i}`, ip: `10.0.0.${i + 2}` }));
+    const l = layoutNetwork({ ...map, devices, links: map.links.filter((x) => !x.from.startsWith("device:")) });
+    const boxes = devices.map((d) => l.devices[d.id]);
+    expect(new Set(boxes.map((b) => b.y)).size).toBeGreaterThan(1);
+    for (const a of boxes) for (const b of boxes) if (a !== b && a.y === b.y) expect(Math.abs(a.x - b.x)).toBeGreaterThanOrEqual(a.w);
+    const lowest = Math.max(...boxes.map((b) => b.y + b.h));
+    expect(l.segments["192.168.4.0/24"].y).toBeGreaterThan(lowest);
+  });
 });
