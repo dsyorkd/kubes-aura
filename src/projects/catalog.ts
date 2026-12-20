@@ -208,46 +208,13 @@ export const PROJECTS: Project[] = [
   },
 ];
 
-const GB = 1024 ** 3;
-
 /** Nodes that could take on a component: registered and not broken. */
 export const usableNodes = (nodes: PiNode[]) => nodes.filter((n) => n.status !== "failed" && n.status !== "unknown");
 
-export interface Assignment {
-  component: Component;
-  node?: PiNode;
-}
-
-export interface Fit {
-  /** Every component got a node. */
-  ok: boolean;
-  assignments: Assignment[];
-  /** Plain-words summary of what is missing, empty when ok. */
-  missing: string;
-}
-
-/**
- * Matches components to distinct nodes, giving the hungriest components the
- * smallest node that still fits so the big nodes stay free for later ones.
- * A node with unknown memory (0) is treated as fitting only 1 GB needs.
- */
-export function fit(project: Project, nodes: PiNode[]): Fit {
-  const pool = [...usableNodes(nodes)].sort((a, b) => a.memory - b.memory);
-  const order = project.components.map((c, i) => ({ c, i })).sort((a, b) => b.c.minMemoryGB - a.c.minMemoryGB);
-  const result: Assignment[] = project.components.map((component) => ({ component }));
-
-  for (const { c, i } of order) {
-    const idx = pool.findIndex((n) => (n.memory || (c.minMemoryGB <= 1 ? c.minMemoryGB * GB : 0)) >= c.minMemoryGB * GB);
-    if (idx >= 0) result[i].node = pool.splice(idx, 1)[0];
-  }
-
-  const missing = result.filter((a) => !a.node);
-  if (missing.length === 0) return { ok: true, assignments: result, missing: "" };
-  const big = missing.filter((a) => a.component.minMemoryGB > 1).length;
-  const need = missing.length === 1 ? "1 more node" : `${missing.length} more nodes`;
-  return {
-    ok: false,
-    assignments: result,
-    missing: `Needs ${need}${big ? ` (${big} with 2 GB or more of RAM)` : ""}.`,
-  };
+/** The parts of a layout as components, taking RAM needs from the project's own parts of the same role (1 GB if none). */
+export function layoutComponents(project: Project, layout: Layout): Component[] {
+  return layout.tiers.flatMap((t) => {
+    const base = project.components.find((c) => c.role === t.role);
+    return Array.from({ length: t.count }, () => ({ role: t.role, blurb: base?.blurb ?? "", minMemoryGB: base?.minMemoryGB ?? 1 }));
+  });
 }

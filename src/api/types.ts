@@ -223,3 +223,52 @@ export interface HostMetrics {
 }
 export interface FleetMetrics { source: string; range_seconds: number; hosts: HostMetrics[]; }
 export interface MetricSources { netdata_url: string; }
+
+export interface NetInterface {
+  name: string;
+  mac: string;
+  mtu: number;
+  up: boolean;
+  addresses: string[];
+  kind: "physical" | "wifi" | "vlan" | "bridge" | "bond" | "tunnel" | "virtual" | string;
+  vlan_id?: number;
+  parent?: string;
+  speed_mbps?: number;
+}
+export interface NetNode {
+  id: number;
+  name: string;
+  ip_address: string;
+  status: string;
+  reachable: boolean;
+  gateway?: string;
+  dns_servers?: string[];
+  interfaces: NetInterface[];
+}
+export interface NetSegment { id: string; kind: "lan" | "vlan"; cidr: string; vlan_id?: number; gateway?: string }
+export interface NetDevice { id: string; kind: string; name: string; ip: string; mac?: string }
+export interface NetLink { from: string; to: string; interface?: string; address?: string; speed_mbps?: number; tagged?: boolean }
+export interface NetworkMap { nodes: NetNode[]; segments: NetSegment[]; devices: NetDevice[]; links: NetLink[] }
+
+export interface NetObject {
+  id: number;
+  kind: string;
+  name: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  parent_id?: number;
+  links: string[];
+  config: Record<string, unknown>;
+  proposed: boolean;
+}
+export interface SuggestOption { value: string; label: string; recommended?: boolean; reason?: string }
+export interface Suggestion {
+  name: string;
+  config: Record<string, unknown>;
+  notes?: string[];
+  checks?: { ok: boolean; text: string }[];
+  options?: SuggestOption[];
+  fits?: { node_id: number; name: string; fits: boolean; reason: string }[];
+}

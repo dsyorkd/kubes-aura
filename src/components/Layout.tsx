@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { live, startLiveUpdates } from "@/api/live";
-import { Cpu, LayoutDashboard, Eye, LogOut, Network, Rocket } from "lucide-react";
+import { Cpu, LayoutDashboard, Eye, LogOut, Network, Rocket, Waypoints } from "lucide-react";
 import { NavLink, Outlet, Navigate, useLocation } from "react-router-dom";
 import clsx from "clsx";
 import { useAuth } from "@/auth/AuthContext";
@@ -12,6 +12,7 @@ const NAV = [
   { to: "/projects", label: "Projects", icon: Rocket },
   { to: "/nodes", label: "Nodes", icon: Cpu },
   { to: "/clusters", label: "Clusters", icon: Network },
+  { to: "/network", label: "Network", icon: Waypoints },
   { to: "/observe", label: "Observe", icon: Eye },
 ];
 
