@@ -3,9 +3,11 @@ import clsx from "clsx";
 import {
   Activity, ArrowRight, Boxes, Clock, Database, FolderOpen, GitBranch, Lightbulb, Network, ShieldCheck, Waypoints, Shuffle, type LucideIcon,
 } from "lucide-react";
-import { useNodes } from "@/api/hooks";
+import { useClusters, useNodes } from "@/api/hooks";
 import { ErrorState, Loading } from "@/components/ui";
-import { PROJECTS, fit, usableNodes, type IconName, type Level, type Project } from "./catalog";
+import type { Cluster, PiNode } from "@/api/types";
+import { PROJECTS, usableNodes, type IconName, type Level, type Project } from "./catalog";
+import { whereItFits } from "./placement";
 
 const ICONS: Record<IconName, LucideIcon> = {
   kubernetes: Boxes, shield: ShieldCheck, led: Lightbulb, database: Database, balancer: Network,
@@ -27,9 +29,11 @@ const SECTIONS: { level: Level; title: string; blurb: string }[] = [
 /** Things to build with the nodes you have, grouped by difficulty. */
 export default function Projects() {
   const nodes = useNodes();
+  const clustersQ = useClusters();
   if (nodes.isLoading) return <Loading />;
   if (nodes.error) return <ErrorState error={nodes.error} />;
   const list = nodes.data?.nodes ?? [];
+  const clusters = clustersQ.data?.clusters ?? [];
   const usable = usableNodes(list).length;
 
   return (
@@ -50,7 +54,7 @@ export default function Projects() {
             <h2 id={`sec-${s.level}`} className="text-lg font-semibold">{s.title}</h2>
             <p className="mb-3 text-sm text-slate-500">{s.blurb}</p>
             <div className="grid gap-4 md:grid-cols-2">
-              {projects.map((p) => <ProjectCard key={p.id} project={p} nodes={list} />)}
+              {projects.map((p) => <ProjectCard key={p.id} project={p} nodes={list} clusters={clusters} />)}
             </div>
           </section>
         );
@@ -70,9 +74,9 @@ function Difficulty({ level }: { level: Level }) {
   );
 }
 
-function ProjectCard({ project, nodes }: { project: Project; nodes: Parameters<typeof fit>[1] }) {
+function ProjectCard({ project, nodes, clusters }: { project: Project; nodes: PiNode[]; clusters: Cluster[] }) {
   const Icon = ICONS[project.icon];
-  const f = fit(project, nodes);
+  const f = whereItFits(project, nodes, clusters);
   const live = !!project.path;
   const target = project.path ?? `/projects/${project.id}`;
   const body = (
@@ -91,7 +95,7 @@ function ProjectCard({ project, nodes }: { project: Project; nodes: Parameters<t
       <p className="mt-2 text-xs text-slate-500"><span className="font-medium">You'll learn:</span> {project.learn}</p>
       <div className="mt-3 flex items-center justify-between gap-2 text-xs">
         <span className={clsx(f.ok ? "text-green-700 dark:text-green-400" : "text-amber-700 dark:text-amber-400")}>
-          {f.ok ? `Your nodes can do this (${project.components.length} ${project.components.length === 1 ? "node" : "nodes"})` : f.missing}
+          {f.text}
         </span>
         {live ? <span className="flex items-center gap-1 font-medium text-indigo-600 dark:text-indigo-400">Start <ArrowRight size={14} aria-hidden /></span>
               : <span className="flex items-center gap-1 font-medium text-slate-600 dark:text-slate-400">See layouts <ArrowRight size={14} aria-hidden /></span>}

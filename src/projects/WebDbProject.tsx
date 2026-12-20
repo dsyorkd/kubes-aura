@@ -5,7 +5,8 @@ import { ExternalLink } from "lucide-react";
 import { appStatusQuery, useDeployApp, useNodes, useRemoveApp } from "@/api/hooks";
 import type { AppStatus, PiNode } from "@/api/types";
 import { Button, Card, ErrorState, Field, LinkButton, Loading, StatusBadge, inputClass } from "@/components/ui";
-import { usableNodes } from "./catalog";
+import { PROJECTS, usableNodes } from "./catalog";
+import { verdict } from "./placement";
 import { failureHint, isPresent, phaseLabel } from "./pihole";
 import { dbSettings, formProblems, nextStep, siteUrl, summary, webSettings, type WebDbForm } from "./webdb";
 
@@ -20,7 +21,10 @@ const GB = 1024 ** 3;
 let plan: { form: WebDbForm; password: string } | null = null;
 let shownPassword: string | null = null;
 
-const describe = (n: PiNode) => `${n.name} · ${n.memory ? `${Math.round(n.memory / GB)} GB` : "? GB"} · ${n.ip_address}`;
+const PARTS = PROJECTS.find((p) => p.id === "web-db")!.components;
+const partFor = (role: string) => PARTS.find((c) => c.role === role)!;
+/** A node in a picker, marked with a tick or cross for the part it would run. */
+const describe = (n: PiNode, role: string) => `${verdict(partFor(role), n).ok ? "✓" : "✗"} ${n.name} · ${n.memory ? `${Math.round(n.memory / GB * 10) / 10} GB` : "? GB"} · ${n.ip_address}`;
 const badge = (s?: AppStatus) => (s?.phase === "running" ? "ready" : s?.phase === "failed" ? "failed" : s?.phase === "stopped" ? "maintenance" : "provisioning");
 
 /** Put a database on one node and a web app on another, and wire them together. */
@@ -99,6 +103,11 @@ function Setup({ nodes, onStarted }: { nodes: PiNode[]; onStarted: () => void })
   const [form, setForm] = useState<WebDbForm>({ dbNodeId: nodes[0]?.id ?? 0, webNodeId: nodes[1]?.id ?? 0, database: "app", user: "app", webPort: "8082" });
   const set = (p: Partial<WebDbForm>) => setForm((f) => ({ ...f, ...p }));
   const problems = formProblems(form);
+  for (const [id, role] of [[form.dbNodeId, "database"], [form.webNodeId, "web server"]] as const) {
+    const node = nodes.find((n) => n.id === id);
+    const v = node && verdict(partFor(role), node);
+    if (v && !v.ok) problems.push(v.reason);
+  }
 
   function start() {
     deploy.mutate(
@@ -119,12 +128,12 @@ function Setup({ nodes, onStarted }: { nodes: PiNode[]; onStarted: () => void })
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Database node" hint="Needs 2 GB or more.">
             <select className={inputClass} value={form.dbNodeId} onChange={(e) => set({ dbNodeId: Number(e.target.value) })}>
-              {nodes.map((n) => <option key={n.id} value={n.id}>{describe(n)}</option>)}
+              {nodes.map((n) => <option key={n.id} value={n.id}>{describe(n, "database")}</option>)}
             </select>
           </Field>
           <Field label="Web server node">
             <select className={inputClass} value={form.webNodeId} onChange={(e) => set({ webNodeId: Number(e.target.value) })}>
-              {nodes.map((n) => <option key={n.id} value={n.id}>{describe(n)}</option>)}
+              {nodes.map((n) => <option key={n.id} value={n.id}>{describe(n, "web server")}</option>)}
             </select>
           </Field>
           <Field label="Database name"><input className={inputClass} value={form.database} onChange={(e) => set({ database: e.target.value })} /></Field>
@@ -162,7 +171,7 @@ function AddWeb({ nodes, dbNode, onStarted }: { nodes: PiNode[]; dbNode: PiNode;
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Web server node">
             <select className={inputClass} value={form.webNodeId} onChange={(e) => set({ webNodeId: Number(e.target.value) })}>
-              {others.map((n) => <option key={n.id} value={n.id}>{describe(n)}</option>)}
+              {others.map((n) => <option key={n.id} value={n.id}>{describe(n, "web server")}</option>)}
             </select>
           </Field>
           <PortField value={form.webPort} onChange={(webPort) => set({ webPort })} />
