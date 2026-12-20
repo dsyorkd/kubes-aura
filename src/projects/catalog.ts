@@ -44,6 +44,8 @@ export interface Project {
   layouts?: Layout[];
   /** Can be built onto a Kubernetes cluster from the placement picker. */
   k8sDeploy?: boolean;
+  /** Can be built onto separate nodes from the placement picker. */
+  nodeDeploy?: boolean;
   /** Route of the guided build, or undefined while the project is only planned. */
   path?: string;
 }
@@ -112,6 +114,7 @@ export const PROJECTS: Project[] = [
   {
     id: "web-db-lb",
     k8sDeploy: true,
+    nodeDeploy: true,
     layouts: [
       { id: "four", title: "Classic three-tier", blurb: "A load balancer spreads visitors over two web servers that share a database.", tiers: [{ role: "load balancer", count: 1 }, { role: "web server", count: 2 }, { role: "database", count: 1 }] },
       { id: "five", title: "With a database replica", blurb: "Adds a second database that copies the first, so losing one node loses no data.", tiers: [{ role: "load balancer", count: 1 }, { role: "web server", count: 2 }, { role: "database", count: 2 }] },

@@ -1,11 +1,13 @@
 import { useMemo, useState } from "react";
 import clsx from "clsx";
 import { Check, X } from "lucide-react";
+import { Link } from "react-router-dom";
 import type { Cluster, PiNode } from "@/api/types";
 import { ramLabel, planOnCluster, planOnNodes, verdict, type Pins } from "./placement";
 import { layoutComponents, type Component, type Project } from "./catalog";
 import { Field, inputClass } from "@/components/ui";
 import ClusterDeploy from "./ClusterDeploy";
+import NodeDeploy from "./NodeDeploy";
 
 const runnable = (c: Cluster) => c.status === "active" || c.status === "degraded";
 
@@ -75,6 +77,8 @@ export default function PlacementPicker({ project, nodes, clusters }: { project:
             ))}
           </ul>
           <Result ok={plan.ok} good={`Everything fits on ${comps.length} of your ${nodes.length} nodes.`} bad={plan.summary} />
+          {plan.ok && project.path && <Link className="text-sm text-indigo-600 underline dark:text-indigo-400" to={project.path}>Open the guided build</Link>}
+          {plan.ok && !project.path && project.nodeDeploy && <NodeDeploy plan={plan} nodes={nodes} />}
         </>
       ) : clusterPlan && (
         <>
