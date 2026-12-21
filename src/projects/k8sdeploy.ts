@@ -150,8 +150,8 @@ export function partStatus(name: string, workloads: KubeWorkload[], pods: KubePo
 }
 
 /** The address of the site once the load balancer has an address and a port, else undefined. */
-export function siteAddress(services: KubeService[], fallbackIp?: string): string | undefined {
-  const svc = services.find((s) => s.name === "wordpress");
+export function siteAddress(services: KubeService[], fallbackIp?: string, service = "wordpress"): string | undefined {
+  const svc = services.find((s) => s.name === service);
   if (!svc) return undefined;
   const port = /^(\d+)/.exec(svc.ports[0] ?? "")?.[1];
   const ip = svc.external_ips[0] ?? fallbackIp;

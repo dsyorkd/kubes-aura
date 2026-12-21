@@ -79,6 +79,9 @@ export default function PlacementPicker({ project, nodes, clusters }: { project:
           <Result ok={plan.ok} good={`Everything fits on ${comps.length} of your ${nodes.length} nodes.`} bad={plan.summary} />
           {plan.ok && project.path && <Link className="text-sm text-indigo-600 underline dark:text-indigo-400" to={project.path}>Open the guided build</Link>}
           {plan.ok && !project.path && project.nodeDeploy && <NodeDeploy plan={plan} nodes={nodes} />}
+          {plan.ok && !project.path && !project.nodeDeploy && project.k8sDeploy && (
+            <p className="text-sm text-slate-500">Building this onto separate nodes isn't ready yet. Pick a cluster above to build it now.</p>
+          )}
         </>
       ) : clusterPlan && (
         <>
@@ -94,7 +97,7 @@ export default function PlacementPicker({ project, nodes, clusters }: { project:
 function ClusterSection(p: { project: Project; comps: Component[]; cluster: Cluster; members: PiNode[] }) {
   const replicatedDb = p.comps.filter((c) => c.role === "database").length > 1;
   if (!p.project.k8sDeploy) return <p className="text-sm text-slate-500">Building this one onto a cluster isn't ready yet. You can still see that it fits.</p>;
-  if (replicatedDb) return <p className="text-sm text-slate-500">A replicated database can't be built onto a cluster yet. Pick the layout with one database to build it.</p>;
+  if (replicatedDb && p.project.id !== "monitoring") return <p className="text-sm text-slate-500">A replicated database can't be built onto a cluster yet. Pick the layout with one database to build it.</p>;
   return <ClusterDeploy {...p} />;
 }
 
