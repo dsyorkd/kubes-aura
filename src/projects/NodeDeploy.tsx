@@ -61,14 +61,15 @@ export default function NodeDeploy({ plan, nodes }: { plan: NodePlan; nodes: PiN
   if (!can("operator")) return <p className="text-sm text-amber-700 dark:text-amber-400">Building onto nodes needs an operator account.</p>;
   if (wanted.problem && found.length === 0 && !pending) return <p className="text-sm text-slate-500">{wanted.problem}</p>;
 
-  const settings: BuildSettings = { ...form, password: shownPassword ?? "placeholder1" };
+  const settings: BuildSettings = { ...form, password: shownPassword ?? "placeholder1", replPassword: "placeholder1" };
   const problems = buildProblems(settings);
 
   function start() {
     const password = makePassword();
+    const replPassword = makePassword();
     shownPassword = password;
     requested.current = new Set();
-    pending = { parts: wanted.parts, settings: { ...form, password } };
+    pending = { parts: wanted.parts, settings: { ...form, password, replPassword } };
     redraw((n) => n + 1);
   }
   function removeAll(purge: boolean) {

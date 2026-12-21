@@ -16,6 +16,11 @@ export interface WebDbDeploy {
   /** Kubernetes node names to pin a part to; leave out to let Kubernetes choose. */
   dbNode?: string;
   webNode?: string;
+  /** Add a second database that keeps a live copy of the first. */
+  dbReplica?: boolean;
+  /** Used between the primary and the replica. */
+  replPassword?: string;
+  replicaNode?: string;
 }
 
 export const namespaceFor = (project: string) => `pi-${project}`;
@@ -32,7 +37,8 @@ export function deployProblems(d: WebDbDeploy): string[] {
   if (!Number.isInteger(d.webPort) || d.webPort < 1 || d.webPort > 65535) out.push("The web port should be a number from 1 to 65535.");
   if (!/^[\x21-\x7e]{8,128}$/.test(d.password)) out.push("The database password should be 8 to 128 printable characters without spaces.");
   if (!Number.isInteger(d.webReplicas) || d.webReplicas < 1 || d.webReplicas > 5) out.push("Run between 1 and 5 web servers.");
-  for (const n of [d.dbNode, d.webNode]) if (n && !DNS_LABEL.test(n.toLowerCase())) out.push(`"${n}" is not a node name Kubernetes can use.`);
+  if (d.dbReplica && !/^[\x21-\x7e]{8,128}$/.test(d.replPassword ?? "")) out.push("The replication password should be 8 to 128 printable characters without spaces.");
+  for (const n of [d.dbNode, d.webNode, d.replicaNode]) if (n && !DNS_LABEL.test(n.toLowerCase())) out.push(`"${n}" is not a node name Kubernetes can use.`);
   return out;
 }
 
@@ -53,6 +59,76 @@ const pin = (node?: string) => (node ? { nodeSelector: { "kubernetes.io/hostname
 export function webDbObjects(d: WebDbDeploy): object[] {
   const ns = namespaceFor(d.project);
   const meta = (name: string, app = name) => ({ name, namespace: ns, labels: labels(app, d.project) });
+  const objects = baseObjects(d, ns, meta);
+  return d.dbReplica ? [...replicate(objects, d, meta)] : objects;
+}
+
+type Meta = (name: string, app?: string) => object;
+
+/** Init scripts MariaDB runs on first start. The replica replays the primary's log from its first entry, so it gets the database and users without a dump. */
+const PRIMARY_INIT = `docker_process_sql <<EOSQL
+CREATE USER 'repl'@'%' IDENTIFIED BY '\${REPL_PASSWORD}';
+GRANT REPLICATION SLAVE ON *.* TO 'repl'@'%';
+EOSQL
+`;
+const REPLICA_INIT = `docker_process_sql <<EOSQL
+CHANGE MASTER TO MASTER_HOST='mariadb', MASTER_PORT=3306, MASTER_USER='repl', MASTER_PASSWORD='\${REPL_PASSWORD}', MASTER_LOG_FILE='mysql-bin.000001', MASTER_LOG_POS=4;
+EOSQL
+`;
+
+const replSecret = { name: "REPL_PASSWORD", valueFrom: { secretKeyRef: { name: "db-credentials", key: "repl-password" } } };
+
+/**
+ * Turns the single-database objects into a primary and a replica: the primary keeps a log and a replication user,
+ * and a second Deployment (named so its pods never share a prefix with the primary's) copies it and refuses writes.
+ */
+function replicate(objects: object[], d: WebDbDeploy, meta: Meta): object[] {
+  const out = (objects as Obj[]).map((o) => {
+    if (o.kind === "Secret") return { ...o, stringData: { ...o.stringData, "repl-password": d.replPassword } };
+    if (o.kind === "Deployment" && o.metadata.name === "mariadb") {
+      const pod = o.spec.template.spec;
+      const c = pod.containers[0];
+      return {
+        ...o,
+        spec: { ...o.spec, template: { ...o.spec.template, spec: { ...pod,
+          containers: [{ ...c, args: ["--server-id=1", "--log-bin=mysql-bin", "--binlog-format=ROW"], env: [...c.env, replSecret],
+            volumeMounts: [...c.volumeMounts, { name: "init", mountPath: "/docker-entrypoint-initdb.d" }] }],
+          volumes: [...pod.volumes, { name: "init", configMap: { name: "mariadb-init" } }],
+        } } },
+      };
+    }
+    return o;
+  });
+  const mariadb = out.find((o) => o.kind === "Deployment" && o.metadata.name === "mariadb") as Obj;
+  const c = mariadb.spec.template.spec.containers[0];
+  const replica = {
+    apiVersion: "apps/v1", kind: "Deployment", metadata: meta("dbreplica"),
+    spec: {
+      replicas: 1, strategy: { type: "Recreate" }, selector: { matchLabels: { app: "dbreplica" } },
+      template: {
+        metadata: { labels: labels("dbreplica", d.project) },
+        spec: {
+          ...pin(d.replicaNode),
+          containers: [{
+            name: "mariadb", image: "mariadb:11", ports: [{ containerPort: 3306 }],
+            args: ["--server-id=2", "--relay-log=relay-bin", "--read-only=1"],
+            env: [{ name: "MARIADB_RANDOM_ROOT_PASSWORD", value: "1" }, replSecret],
+            volumeMounts: [{ name: "data", mountPath: "/var/lib/mysql" }, { name: "init", mountPath: "/docker-entrypoint-initdb.d" }],
+            readinessProbe: c.readinessProbe, resources: c.resources,
+          }],
+          volumes: [{ name: "data", persistentVolumeClaim: { claimName: "dbreplica-data" } }, { name: "init", configMap: { name: "dbreplica-init" } }],
+        },
+      },
+    },
+  };
+  const claim = { apiVersion: "v1", kind: "PersistentVolumeClaim", metadata: meta("dbreplica-data", "dbreplica"), spec: { accessModes: ["ReadWriteOnce"], resources: { requests: { storage: "2Gi" } } } };
+  const cm = (name: string, file: string) => ({ apiVersion: "v1", kind: "ConfigMap", metadata: meta(name, name.replace("-init", "")), data: { "10-replication.sh": file } });
+  return [...out, cm("mariadb-init", PRIMARY_INIT), cm("dbreplica-init", REPLICA_INIT), claim, replica];
+}
+
+type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+function baseObjects(d: WebDbDeploy, ns: string, meta: Meta): object[] {
   return [
     { apiVersion: "v1", kind: "Namespace", metadata: { name: ns, labels: { [PROJECT_LABEL]: d.project } } },
     { apiVersion: "v1", kind: "Secret", metadata: meta("db-credentials"), type: "Opaque", stringData: { password: d.password } },

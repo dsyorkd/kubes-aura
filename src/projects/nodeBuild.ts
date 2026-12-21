@@ -28,7 +28,11 @@ export function partsFrom(placed: { component: { role: string }; node?: PiNode }
     counts[app] = (counts[app] ?? 0) + 1;
     parts.push({ key: `${app}-${counts[app]}`, app, label: counts[app] > 1 || app === "wordpress" ? `${p.component.role} ${counts[app]}` : p.component.role, node: p.node });
   }
-  if ((counts.mariadb ?? 0) !== 1) return { parts: [], problem: "A replicated database can't be built onto nodes yet. Pick the layout with one database." };
+  if ((counts.mariadb ?? 0) < 1 || (counts.mariadb ?? 0) > 2) return { parts: [], problem: "Use one database, or two for a primary and a replica." };
+  if (counts.mariadb === 2) {
+    // The first database is the primary the web servers use; the second keeps a live copy of it.
+    parts.filter((x) => x.app === "mariadb").forEach((x, i) => { x.label = i === 0 ? "database (primary)" : "database (replica)"; });
+  }
   if ((counts.wordpress ?? 0) < 1) return { parts: [], problem: "This layout has no web server." };
   if ((counts.loadbalancer ?? 0) > 1) return { parts: [], problem: "Use one load balancer." };
   return { parts };
@@ -51,13 +55,17 @@ const running = (ph: Phases, p: NodePart) => ph[p.key] === "running";
 export function nextStep(parts: NodePart[], ph: Phases): Step {
   const failed = parts.find((p) => ph[p.key] === "failed");
   if (failed) return { kind: "failed", part: failed };
-  const db = parts.find((p) => p.app === "mariadb");
+  const dbs = parts.filter((p) => p.app === "mariadb");
+  const db = dbs[0];
+  const replica = dbs[1];
   const webs = parts.filter((p) => p.app === "wordpress");
   const lb = parts.find((p) => p.app === "loadbalancer");
 
   const todo: NodePart[] = [];
   if (db && !isPresent(ph[db.key])) todo.push(db);
   if (db && running(ph, db)) todo.push(...webs.filter((w) => !isPresent(ph[w.key])));
+  // The replica copies from the primary, so it starts once the primary runs.
+  if (db && replica && running(ph, db) && !isPresent(ph[replica.key])) todo.push(replica);
   if (lb && webs.every((w) => running(ph, w)) && !isPresent(ph[lb.key])) todo.push(lb);
   if (todo.length > 0) return { kind: "deploy", parts: todo };
 
@@ -70,15 +78,22 @@ export interface BuildSettings {
   database: string;
   user: string;
   password: string;
+  /** Used between a primary and its replica. */
+  replPassword: string;
   webPort: string;
   lbPort: string;
 }
 
 /** The settings the agent needs to deploy one part. */
 export function settingsFor(part: NodePart, all: NodePart[], s: BuildSettings): Record<string, string> {
-  if (part.app === "mariadb") return { database: s.database, user: s.user, password: s.password };
+  if (part.app === "mariadb") {
+    const dbs = all.filter((p) => p.app === "mariadb");
+    if (dbs.length < 2) return { database: s.database, user: s.user, password: s.password };
+    if (part.key === dbs[0].key) return { database: s.database, user: s.user, password: s.password, replication: "primary", repl_password: s.replPassword };
+    return { password: s.password, replication: "replica", primary_host: dbs[0].node.ip_address, repl_password: s.replPassword };
+  }
   if (part.app === "wordpress") {
-    const db = all.find((p) => p.app === "mariadb");
+    const db = all.find((p) => p.app === "mariadb"); // the primary, when there are two
     return { db_host: db?.node.ip_address ?? "", db_name: s.database, db_user: s.user, db_password: s.password, web_port: s.webPort };
   }
   const backends = all.filter((p) => p.app === "wordpress").map((w) => `${w.node.ip_address}:${s.webPort}`).join(",");
