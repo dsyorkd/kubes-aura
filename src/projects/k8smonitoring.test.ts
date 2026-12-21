@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { manifestFor, namespaceFor, PROJECT_LABEL } from "./k8sdeploy";
-import { NODE_DASHBOARD, monitoringObjects, monitoringProblems, type MonitoringDeploy } from "./k8smonitoring";
+import { NODE_DASHBOARD, NODE_EXPORTER_PORT, monitoringObjects, monitoringProblems, type MonitoringDeploy } from "./k8smonitoring";
 
 const base: MonitoringDeploy = { project: "monitoring", password: "longenough", grafanaPort: 3000 };
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -20,6 +20,13 @@ describe("monitoringObjects", () => {
     expect(ds.spec.template.spec.hostNetwork).toBe(true);
     expect(find("Service", "node-exporter").spec.clusterIP).toBe("None");
     expect(find("ConfigMap", "prometheus-config").data["prometheus.yml"]).toContain('names: ["node-exporter"]');
+  });
+  it("keeps off port 9100, which a node exporter installed on the node itself usually holds", () => {
+    expect(NODE_EXPORTER_PORT).not.toBe(9100);
+    const c = find("DaemonSet", "node-exporter").spec.template.spec.containers[0];
+    expect(c.args).toContain(`--web.listen-address=:${NODE_EXPORTER_PORT}`);
+    expect(c.ports).toEqual([{ containerPort: NODE_EXPORTER_PORT }]);
+    expect(find("ConfigMap", "prometheus-config").data["prometheus.yml"]).toContain(`port: ${NODE_EXPORTER_PORT}`);
   });
   it("points Grafana at Prometheus and ships a dashboard", () => {
     const cm = find("ConfigMap", "grafana-config").data;

@@ -21,6 +21,13 @@ export function monitoringProblems(d: MonitoringDeploy): string[] {
   return out;
 }
 
+/**
+ * The node exporter shares each node's network, so its port must be free on the host. 9100 is the usual
+ * node exporter port and is often already taken by one installed on the node itself (the pod then crashes
+ * with "address already in use"), so use a different one.
+ */
+export const NODE_EXPORTER_PORT = 19100;
+
 const PROMETHEUS_CONFIG = `global:
   scrape_interval: 30s
 scrape_configs:
@@ -31,7 +38,7 @@ scrape_configs:
     dns_sd_configs:
       - names: ["node-exporter"]
         type: A
-        port: 9100
+        port: ${NODE_EXPORTER_PORT}
 `;
 
 const DATASOURCE = `apiVersion: 1
@@ -95,8 +102,8 @@ export function monitoringObjects(d: MonitoringDeploy): object[] {
             hostNetwork: true, hostPID: true, tolerations: [{ operator: "Exists" }],
             containers: [{
               name: "node-exporter", image: "prom/node-exporter:v1.8.2",
-              args: ["--path.rootfs=/host", "--web.listen-address=:9100"],
-              ports: [{ containerPort: 9100 }],
+              args: ["--path.rootfs=/host", `--web.listen-address=:${NODE_EXPORTER_PORT}`],
+              ports: [{ containerPort: NODE_EXPORTER_PORT }],
               volumeMounts: [{ name: "root", mountPath: "/host", readOnly: true }],
               resources: { requests: { memory: "32Mi", cpu: "20m" } },
             }],
@@ -106,7 +113,7 @@ export function monitoringObjects(d: MonitoringDeploy): object[] {
       },
     },
     // Headless: its DNS name lists every node exporter's address, which is how Prometheus finds them.
-    { apiVersion: "v1", kind: "Service", metadata: meta("node-exporter"), spec: { clusterIP: "None", selector: { app: "node-exporter" }, ports: [{ port: 9100 }] } },
+    { apiVersion: "v1", kind: "Service", metadata: meta("node-exporter"), spec: { clusterIP: "None", selector: { app: "node-exporter" }, ports: [{ port: NODE_EXPORTER_PORT }] } },
     { apiVersion: "v1", kind: "ConfigMap", metadata: meta("prometheus-config", "prometheus"), data: { "prometheus.yml": PROMETHEUS_CONFIG } },
     claim("prometheus-data", "prometheus", "5Gi"),
     {
