@@ -7,6 +7,7 @@ import { useApplyManifest, useKubeServices, usePods, useRemoveProjectNamespace, 
 import { Button, ErrorState, Field, StatusBadge, inputClass } from "@/components/ui";
 import type { Component, Project } from "./catalog";
 import { monitoringObjects, monitoringProblems, type MonitoringDeploy } from "./k8smonitoring";
+import { piholeObjects, piholeProblems, type PiholeDeploy } from "./k8spihole";
 import {
   deployProblems, makePassword, manifestFor, namespaceFor, partStatus, siteAddress, webDbObjects, type PartState, type WebDbDeploy,
 } from "./k8sdeploy";
@@ -16,6 +17,12 @@ const WEB_PARTS = [
   { app: "mariadb", label: "Database" },
   { app: "wordpress", label: "Web servers" },
 ];
+const PIHOLE_PARTS = [{ app: "pihole", label: "Pi-hole" }];
+const COPY = {
+  web: { open: "Open the site and finish WordPress setup", password: "Database password.", remove: "Delete the site and its database data?", service: "wordpress" },
+  monitoring: { open: "Open Grafana", password: "Grafana admin password.", remove: "Delete Grafana, Prometheus and their history?", service: "grafana" },
+  pihole: { open: "Open the Pi-hole admin page", password: "Pi-hole admin password.", remove: "Delete Pi-hole and its settings?", service: "pihole" },
+} as const;
 const MONITORING_PARTS = [
   { app: "node-exporter", label: "Node exporters (one per node)" },
   { app: "prometheus", label: "Prometheus" },
@@ -26,16 +33,18 @@ const MONITORING_PARTS = [
 export default function ClusterDeploy({ project, comps, cluster, members }: { project: Project; comps: Component[]; cluster: Cluster; members: PiNode[] }) {
   const ns = namespaceFor(project.id);
   const { can } = useAuth();
+  const pihole = project.id === "pihole";
   const monitoring = project.id === "monitoring";
-  const dbReplica = !monitoring && comps.filter((c) => c.role === "database").length > 1;
-  const PARTS = monitoring ? MONITORING_PARTS : dbReplica ? [WEB_PARTS[0], { app: "dbreplica", label: "Database replica" }, WEB_PARTS[1]] : WEB_PARTS;
+  const copy = COPY[pihole ? "pihole" : monitoring ? "monitoring" : "web"];
+  const dbReplica = !monitoring && !pihole && comps.filter((c) => c.role === "database").length > 1;
+  const PARTS = pihole ? PIHOLE_PARTS : monitoring ? MONITORING_PARTS : dbReplica ? [WEB_PARTS[0], { app: "dbreplica", label: "Database replica" }, WEB_PARTS[1]] : WEB_PARTS;
   const workloads = useWorkloads(cluster.id, ns);
   const pods = usePods(cluster.id, ns);
   const services = useKubeServices(cluster.id, ns);
   const apply = useApplyManifest(cluster.id);
   const remove = useRemoveProjectNamespace(cluster.id);
 
-  const [form, setForm] = useState({ database: "app", user: "app", webPort: "8082", dbNode: "", webNode: "", replicaNode: "", grafanaPort: "3000" });
+  const [form, setForm] = useState({ database: "app", user: "app", webPort: "8082", dbNode: "", webNode: "", replicaNode: "", grafanaPort: "3000", timezone: "UTC" });
   const [password, setPassword] = useState<string | null>(null);
   const [replPassword] = useState(() => makePassword());
   const [confirming, setConfirming] = useState(false);
@@ -46,7 +55,7 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
   const deployed = wl.length > 0;
   const statuses = PARTS.map((p) => ({ ...p, ...partStatus(p.app, wl, pods.data ?? []) }));
   const allRunning = statuses.every((s) => s.state === "running");
-  const site = allRunning ? siteAddress(services.data ?? [], members[0]?.ip_address, monitoring ? "grafana" : "wordpress") : undefined;
+  const site = allRunning ? siteAddress(services.data ?? [], members[0]?.ip_address, copy.service) : undefined;
 
   const settings = (pw: string): WebDbDeploy => ({
     project: project.id, webReplicas, database: form.database, user: form.user, password: pw, webPort: Number(form.webPort),
@@ -58,20 +67,29 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
     grafanaNode: form.webNode || undefined, prometheusNode: form.dbNode || undefined,
   });
   const preview = password ?? makePassword(() => new Uint8Array(20));
-  const problems = monitoring ? monitoringProblems(monSettings(preview)) : deployProblems(settings(preview));
+  const piSettings = (pw: string): PiholeDeploy => ({ project: project.id, password: pw, timezone: form.timezone, webPort: Number(form.webPort), node: form.dbNode || undefined });
+  const problems = pihole ? piholeProblems(piSettings(preview)) : monitoring ? monitoringProblems(monSettings(preview)) : deployProblems(settings(preview));
 
   if (!can("admin")) return <p className="text-sm text-amber-700 dark:text-amber-400">Deploying onto a cluster needs an admin account.</p>;
 
   function start() {
     const pw = makePassword();
     setPassword(pw);
-    apply.mutate({ manifest: manifestFor(monitoring ? monitoringObjects(monSettings(pw)) : webDbObjects(settings(pw))), namespace: ns });
+    apply.mutate({ manifest: manifestFor(pihole ? piholeObjects(piSettings(pw)) : monitoring ? monitoringObjects(monSettings(pw)) : webDbObjects(settings(pw))), namespace: ns });
   }
 
   if (!deployed && !apply.isPending && !apply.isSuccess) {
     return (
       <div className="space-y-4">
-        {monitoring ? (
+        {pihole ? (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Timezone"><input className={inputClass} value={form.timezone} onChange={(e) => set({ timezone: e.target.value })} /></Field>
+            <Field label="Admin page port" hint="8081 stays clear of port 80, which K3s keeps."><input className={inputClass} inputMode="numeric" value={form.webPort} onChange={(e) => set({ webPort: e.target.value })} /></Field>
+            <Field label="Pi-hole runs on" hint="DNS answers on port 53 of every node in the cluster; pinning only chooses where it runs.">
+              <NodeSelect value={form.dbNode} nodes={members} onChange={(dbNode) => set({ dbNode })} />
+            </Field>
+          </div>
+        ) : monitoring ? (
           <>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Grafana port" hint="Grafana listens here on every node of the cluster.">
@@ -110,7 +128,9 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
           </>
         )}
         <p className="text-xs text-slate-500">
-          {monitoring ? (
+          {pihole ? (
+            <>This creates the namespace <code>{ns}</code> on {cluster.name} with Pi-hole answering DNS on port 53 of every node. Point your router or a device at any node's address to use it.</>
+          ) : monitoring ? (
             <>This creates the namespace <code>{ns}</code> on {cluster.name} with a node exporter on every node, Prometheus collecting from them, and Grafana with a ready-made "Your nodes" dashboard. Sign in to Grafana as <code>admin</code> with the password shown after you build it.</>
           ) : (
             <>This creates the namespace <code>{ns}</code> on {cluster.name} with a database{dbReplica ? " and a replica that keeps a live copy" : ""} ({webReplicas === 1 ? "one web server" : `${webReplicas} web servers`} behind a load balancer). A password is made for the database and kept in a Kubernetes secret.</>
@@ -142,12 +162,12 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
       {!allRunning && !statuses.some((s) => s.state === "failed") && <p className="text-sm text-slate-500">Starting. The first time can take a few minutes while images download.</p>}
       {site && (
         <a className="inline-flex items-center gap-1 text-sm text-indigo-600 hover:underline dark:text-indigo-400" href={site} target="_blank" rel="noreferrer">
-          {monitoring ? "Open Grafana" : "Open the site and finish WordPress setup"} <ExternalLink size={14} aria-hidden />
+          {copy.open} <ExternalLink size={14} aria-hidden />
         </a>
       )}
       {password && (
         <div className="space-y-2 rounded-md bg-slate-100 p-3 text-sm dark:bg-slate-800">
-          <p>{monitoring ? "Grafana admin password." : "Database password."} Write it down: it is shown only here, and stays in a secret on the cluster.</p>
+          <p>{copy.password} Write it down: it is shown only here, and stays in a secret on the cluster.</p>
           <p className="select-all font-mono">{password}</p>
           <Button variant="outline" onClick={() => setPassword(null)}>I have saved it</Button>
         </div>
@@ -158,7 +178,7 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
           <Button variant="outline" onClick={() => setConfirming(true)}>Remove</Button>
         ) : (
           <>
-            <span className="text-sm">{monitoring ? "Delete Grafana, Prometheus and their history?" : "Delete the site and its database data?"}</span>
+            <span className="text-sm">{copy.remove}</span>
             <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate(ns, { onSuccess: () => { setConfirming(false); setPassword(null); apply.reset(); } })}>Delete everything</Button>
             <Button variant="outline" onClick={() => setConfirming(false)}>Cancel</Button>
           </>

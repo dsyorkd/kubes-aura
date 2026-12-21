@@ -68,6 +68,7 @@ export const PROJECTS: Project[] = [
   },
   {
     id: "pihole",
+    k8sDeploy: true,
     layouts: [
       { id: "single", title: "One DNS server", blurb: "The simplest setup: one node answers every DNS question on your network.", tiers: [{ role: "DNS server", count: 1 }] },
       { id: "pair", title: "Primary and backup", blurb: "A second node takes over when the first is down, so the internet never seems broken.", tiers: [{ role: "DNS server", count: 2 }] },

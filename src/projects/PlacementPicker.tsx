@@ -95,6 +95,7 @@ export default function PlacementPicker({ project, nodes, clusters }: { project:
 
 /** Deploy onto the cluster when the project can be built there, and say so plainly when it cannot. */
 function ClusterSection(p: { project: Project; comps: Component[]; cluster: Cluster; members: PiNode[] }) {
+  if (p.project.id === "pihole" && p.comps.length > 1) return <p className="text-sm text-slate-500">Two Pi-holes can't share one cluster, because both want port 53 on every node. Pick the single DNS server layout to build it here.</p>;
   if (!p.project.k8sDeploy) return <p className="text-sm text-slate-500">Building this one onto a cluster isn't ready yet. You can still see that it fits.</p>;
   return <ClusterDeploy {...p} />;
 }
