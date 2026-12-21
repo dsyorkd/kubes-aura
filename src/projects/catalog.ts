@@ -168,6 +168,7 @@ export const PROJECTS: Project[] = [
   {
     id: "monitoring",
     k8sDeploy: true,
+    nodeDeploy: true,
     layouts: [
       { id: "two", title: "Two nodes", blurb: "Prometheus collects, Grafana draws, each on its own node.", tiers: [{ role: "dashboards", count: 1 }, { role: "metrics store", count: 1 }] },
       { id: "one", title: "All on one node", blurb: "Both on a single node with 4 GB or more: the easiest way to start.", tiers: [{ role: "dashboards and metrics", count: 1 }] },
