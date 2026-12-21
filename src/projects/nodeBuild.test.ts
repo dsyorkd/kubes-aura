@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AppStatus, PiNode } from "@/api/types";
 import { PROJECTS, layoutComponents } from "./catalog";
-import { buildProblems, nextStep, partsFrom, settingsFor, siteUrl, type BuildSettings, type Phases } from "./nodedeploy";
+import { buildProblems, nextStep, partsFrom, settingsFor, siteUrl, type BuildSettings, type Phases } from "./nodeBuild";
 import { planOnNodes } from "./placement";
 
 const GB = 1024 ** 3;
