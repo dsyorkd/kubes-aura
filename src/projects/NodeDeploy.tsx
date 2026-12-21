@@ -8,7 +8,7 @@ import { Button, ErrorState, Field, StatusBadge, inputClass } from "@/components
 import { makePassword } from "./k8sdeploy";
 import {
   buildProblems, nextStep, partsFrom, settingsFor, siteUrl, type BuildSettings, type NodePart, type PartApp, type Phases,
-} from "./nodedeploy";
+} from "./nodeBuild";
 import { failureHint, isPresent, phaseLabel } from "./pihole";
 import type { NodePlan } from "./placement";
 
