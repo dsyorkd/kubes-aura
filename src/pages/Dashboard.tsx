@@ -30,7 +30,10 @@ export default function Dashboard() {
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
             A short guide takes you from a node in a drawer to a running Kubernetes cluster and a blinking LED, in about ten minutes.
           </p>
-          <div className="mt-3"><LinkButton to="/projects/kubernetes">Start the guide</LinkButton></div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <LinkButton to="/projects/kubernetes">Start the guide</LinkButton>
+            <LinkButton to="/discovery" variant="outline">Nodes on another network?</LinkButton>
+          </div>
         </Card>
       </div>
     );
