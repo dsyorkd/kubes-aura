@@ -89,7 +89,7 @@ export default function AddNode() {
             {copied === "ok" && <p className="text-green-700 dark:text-green-400">Copied to clipboard.</p>}
             {copied === "failed" && <p className="text-red-700 dark:text-red-400">Couldn't copy automatically; select the text above and copy it manually.</p>}
             <p>
-              Once the node joins it appears under <Link className="underline" to="/nodes">Nodes</Link>.
+              Your nodes on another network than this one? <Link className="underline" to="/discovery">Find nodes across networks</Link>. Once the node joins it appears under <Link className="underline" to="/nodes">Nodes</Link>.
             </p>
           </div>
         </Card>

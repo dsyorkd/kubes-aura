@@ -15,6 +15,7 @@ import ClusterExplorer from "@/explorer/ClusterExplorer";
 import NewCluster from "@/pages/NewCluster";
 import NewNode from "@/pages/NewNode";
 import AddNode from "@/pages/AddNode";
+import FleetDns from "@/pages/FleetDns";
 import Projects from "@/projects/Projects";
 import KubernetesProject from "@/projects/KubernetesProject";
 import LedProject from "@/projects/LedProject";
@@ -51,6 +52,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="projects/:id" element={<ProjectPage />} />
               <Route path="setup" element={<Navigate to="/projects/kubernetes" replace />} />
               <Route path="nodes" element={<Nodes />} />
+              <Route path="discovery" element={<RequireRole min="admin"><FleetDns /></RequireRole>} />
               <Route path="nodes/add" element={<RequireRole min="admin"><AddNode /></RequireRole>} />
               <Route path="nodes/new" element={<RequireRole min="operator"><NewNode /></RequireRole>} />
               <Route path="nodes/:id" element={<NodeDetail />} />

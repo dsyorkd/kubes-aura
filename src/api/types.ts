@@ -249,7 +249,7 @@ export interface NetSegment { id: string; kind: "lan" | "vlan"; cidr: string; vl
 export interface NetDevice { id: string; kind: string; name: string; ip: string; mac?: string; model?: string; state?: string; source?: string }
 export interface NetLink { from: string; to: string; interface?: string; address?: string; speed_mbps?: number; tagged?: boolean }
 export interface NetworkMap { nodes: NetNode[]; segments: NetSegment[]; devices: NetDevice[]; links: NetLink[]; unifi?: { connected: boolean; site?: string; error?: string } }
-export interface UnifiStatus { url: string; has_key: boolean; insecure_tls: boolean; configured: boolean }
+export interface UnifiStatus { url: string; has_key: boolean; insecure_tls: boolean; configured: boolean; allow_changes: boolean }
 export interface UnifiTest { ok: boolean; site: string; devices: number; networks: number }
 
 export interface NetObject {
@@ -273,4 +273,14 @@ export interface Suggestion {
   checks?: { ok: boolean; text: string }[];
   options?: SuggestOption[];
   fits?: { node_id: number; name: string; fits: boolean; reason: string }[];
+}
+
+/** DNS-SD for the fleet domain: nodes listed in ordinary DNS so other networks can find them. */
+export interface DnsSdForward { id: string; domain: string; ip_address: string; enabled: boolean }
+export interface DnsSdStatus {
+  domain: string;
+  serve: boolean;
+  runtime: { running: boolean; listening: string[] | null; error?: string };
+  forwarders: string[];
+  unifi: { configured: boolean; allow_changes: boolean; forwards: DnsSdForward[]; missing: string[]; error?: string };
 }
