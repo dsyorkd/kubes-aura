@@ -29,7 +29,7 @@ export default function ProjectPage() {
       </div>
       <p role="note" className="rounded-md bg-slate-100 p-3 text-sm dark:bg-slate-800">
         {project.k8sDeploy
-          ? "Pick where it should run. Building onto a Kubernetes cluster works now. Building onto separate nodes for this layout isn't ready yet."
+          ? "Pick where it should run, on separate nodes or on a Kubernetes cluster, then build it."
           : "The guided build for this project isn't ready yet. Here is where it could run on your nodes, so you can plan your hardware."}
       </p>
       <Card title="Where could it run?">

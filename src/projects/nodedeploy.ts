@@ -1,0 +1,106 @@
+import type { AppPhase, AppStatus, PiNode } from "@/api/types";
+import { isPresent } from "./pihole";
+
+export type PartApp = "mariadb" | "wordpress" | "loadbalancer";
+
+/** One app of the project on one node. */
+export interface NodePart {
+  /** Unique within the build, e.g. "wordpress-2". */
+  key: string;
+  app: PartApp;
+  label: string;
+  node: PiNode;
+}
+
+export const APP_FOR_ROLE: Record<string, PartApp | undefined> = {
+  database: "mariadb",
+  "web server": "wordpress",
+  "load balancer": "loadbalancer",
+};
+
+/** Turns the chosen nodes into parts, or says why the layout cannot be built on nodes yet. */
+export function partsFrom(placed: { component: { role: string }; node?: PiNode }[]): { parts: NodePart[]; problem?: string } {
+  const counts: Record<string, number> = {};
+  const parts: NodePart[] = [];
+  for (const p of placed) {
+    const app = APP_FOR_ROLE[p.component.role];
+    if (!app || !p.node) return { parts: [], problem: `${p.component.role} can't be built onto a node yet.` };
+    counts[app] = (counts[app] ?? 0) + 1;
+    parts.push({ key: `${app}-${counts[app]}`, app, label: counts[app] > 1 || app === "wordpress" ? `${p.component.role} ${counts[app]}` : p.component.role, node: p.node });
+  }
+  if ((counts.mariadb ?? 0) !== 1) return { parts: [], problem: "A replicated database can't be built onto nodes yet. Pick the layout with one database." };
+  if ((counts.wordpress ?? 0) < 1) return { parts: [], problem: "This layout has no web server." };
+  if ((counts.loadbalancer ?? 0) > 1) return { parts: [], problem: "Use one load balancer." };
+  return { parts };
+}
+
+export type Phases = Record<string, AppPhase | undefined>;
+
+export type Step =
+  | { kind: "deploy"; parts: NodePart[] }
+  | { kind: "wait"; why: string }
+  | { kind: "failed"; part: NodePart }
+  | { kind: "done" };
+
+const running = (ph: Phases, p: NodePart) => ph[p.key] === "running";
+
+/**
+ * What to do next, decided only from what each node reports. The database goes first, the web servers once it
+ * runs, and the load balancer once every web server runs, because each needs the address of the one before.
+ */
+export function nextStep(parts: NodePart[], ph: Phases): Step {
+  const failed = parts.find((p) => ph[p.key] === "failed");
+  if (failed) return { kind: "failed", part: failed };
+  const db = parts.find((p) => p.app === "mariadb");
+  const webs = parts.filter((p) => p.app === "wordpress");
+  const lb = parts.find((p) => p.app === "loadbalancer");
+
+  const todo: NodePart[] = [];
+  if (db && !isPresent(ph[db.key])) todo.push(db);
+  if (db && running(ph, db)) todo.push(...webs.filter((w) => !isPresent(ph[w.key])));
+  if (lb && webs.every((w) => running(ph, w)) && !isPresent(ph[lb.key])) todo.push(lb);
+  if (todo.length > 0) return { kind: "deploy", parts: todo };
+
+  if (parts.every((p) => running(ph, p))) return { kind: "done" };
+  const next = parts.find((p) => !running(ph, p));
+  return { kind: "wait", why: `${next?.label ?? "A part"} on ${next?.node.name} is ${ph[next!.key] === "deploying" ? "installing" : "not running yet"}.` };
+}
+
+export interface BuildSettings {
+  database: string;
+  user: string;
+  password: string;
+  webPort: string;
+  lbPort: string;
+}
+
+/** The settings the agent needs to deploy one part. */
+export function settingsFor(part: NodePart, all: NodePart[], s: BuildSettings): Record<string, string> {
+  if (part.app === "mariadb") return { database: s.database, user: s.user, password: s.password };
+  if (part.app === "wordpress") {
+    const db = all.find((p) => p.app === "mariadb");
+    return { db_host: db?.node.ip_address ?? "", db_name: s.database, db_user: s.user, db_password: s.password, web_port: s.webPort };
+  }
+  const backends = all.filter((p) => p.app === "wordpress").map((w) => `${w.node.ip_address}:${s.webPort}`).join(",");
+  return { backends, web_port: s.lbPort };
+}
+
+/** The address visitors should use: the load balancer when there is one, otherwise the first web server. */
+export function siteUrl(parts: NodePart[], status: (p: NodePart) => AppStatus | undefined): string | undefined {
+  const front = parts.find((p) => p.app === "loadbalancer") ?? parts.find((p) => p.app === "wordpress");
+  const web = front && status(front)?.endpoints.find((e) => e.name === "web");
+  return front && web && web.port > 0 ? `http://${front.node.ip_address}${web.port === 80 ? "" : `:${web.port}`}/` : undefined;
+}
+
+/** Problems with the settings, in plain words. */
+export function buildProblems(s: BuildSettings): string[] {
+  const out: string[] = [];
+  if (!/^[a-z][a-z0-9_]{0,31}$/.test(s.database)) out.push("The database name should be lowercase letters, digits and underscores, starting with a letter.");
+  if (!/^[a-z][a-z0-9_]{0,31}$/.test(s.user)) out.push("The database user should be lowercase letters, digits and underscores, starting with a letter.");
+  for (const [what, v] of [["site", s.webPort], ["front door", s.lbPort]] as const) {
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 1 || n > 65535 || n === 53) out.push(`The ${what} port should be a number from 1 to 65535, and not 53.`);
+  }
+  if (s.webPort === s.lbPort) out.push("Use different ports for the web servers and the load balancer, in case you choose to put them on one node later.");
+  return out;
+}
