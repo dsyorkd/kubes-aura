@@ -284,3 +284,17 @@ export interface DnsSdStatus {
   forwarders: string[];
   unifi: { configured: boolean; allow_changes: boolean; forwards: DnsSdForward[]; missing: string[]; error?: string };
 }
+
+export interface CaInfo { exists: boolean; fingerprint?: string }
+export interface CertRequest {
+  id: string;
+  label: string;
+  names: string[] | null;
+  ips: string[] | null;
+  usage: "server" | "client" | "both" | "";
+  state: "pending" | "approved" | "denied";
+  reason?: string;
+  created_at: string;
+  decided_at?: string;
+  decided_by?: string;
+}

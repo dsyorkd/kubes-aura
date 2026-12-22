@@ -13,6 +13,7 @@ export default function Nodes() {
         <h1 className="text-2xl font-bold">Nodes</h1>
         <div className="flex flex-wrap justify-end gap-2">
           {can("admin") && <LinkButton to="/discovery" variant="outline">Other networks</LinkButton>}
+          {can("admin") && <LinkButton to="/certificates" variant="outline">Certificates</LinkButton>}
           {can("operator") && <LinkButton to="/nodes/new" variant="outline">Register manually</LinkButton>}
           {can("admin") && <LinkButton to="/nodes/add">Add node</LinkButton>}
         </div>
