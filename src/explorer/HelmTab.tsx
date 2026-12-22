@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import type { HelmInstall } from "@/api/types";
 import { useAuth } from "@/auth/AuthContext";
-import { Button, Card, Empty, ErrorState, Field, inputClass, Loading, StatusBadge } from "@/components/ui";
+import { Button, Card, DataTable, Empty, ErrorState, Field, inputClass, Loading, StatusBadge } from "@/components/ui";
 import { useHelmReleases, useInstallChart, useRemoveChart } from "./hooks";
 import { CHART_PRESETS, chartProblem } from "./presets";
 
@@ -21,33 +21,22 @@ export default function HelmTab({ clusterId }: { clusterId: number }) {
     <div className="space-y-6">
       <Card title="Installed charts">
         {releases.isLoading ? <Loading /> : releases.error ? <ErrorState error={releases.error} /> : (releases.data ?? []).length === 0 ? <Empty>No Helm charts installed through the controller yet.</Empty> : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="text-xs uppercase text-slate-500">
-                <tr><th className="py-2 pr-4">Release</th><th className="pr-4">Chart</th><th className="pr-4">Version</th><th className="pr-4">Namespace</th><th className="pr-4">Status</th><th /></tr>
-              </thead>
-              <tbody>
-                {(releases.data ?? []).map((r) => (
-                  <tr key={r.name} className="border-t border-slate-100 dark:border-slate-800">
-                    <td className="py-2 pr-4 font-mono">{r.name}</td>
-                    <td className="pr-4">{r.chart}</td>
-                    <td className="pr-4">{r.version || "latest"}</td>
-                    <td className="pr-4">{r.namespace}</td>
-                    <td className="pr-4">
-                      <StatusBadge status={r.status === "deployed" ? "ready" : r.status === "failed" ? "failed" : "pending"} label={r.status} />
-                      {r.message && <p className="mt-1 max-w-md break-words text-xs text-red-700 dark:text-red-300">{r.message}</p>}
-                    </td>
-                    <td className="text-right">
-                      {can("admin") && (
-                        <Button variant="outline" aria-label={`Remove ${r.name}`} disabled={remove.isPending}
-                          onClick={() => { if (confirm(`Uninstall ${r.name}?`)) remove.mutate(r.name); }}><Trash2 size={14} /></Button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable rows={releases.data ?? []} rowKey={(r) => r.name} columns={[
+            { header: "Release", mono: true, cell: (r) => r.name },
+            { header: "Chart", cell: (r) => r.chart },
+            { header: "Version", cell: (r) => r.version || "latest" },
+            { header: "Namespace", cell: (r) => r.namespace },
+            { header: "Status", cell: (r) => (
+              <>
+                <StatusBadge status={r.status === "deployed" ? "ready" : r.status === "failed" ? "failed" : "pending"} label={r.status} />
+                {r.message && <p className="mt-1 max-w-md break-words font-sans text-xs text-red-300">{r.message}</p>}
+              </>
+            ) },
+            { header: "", action: true, cell: (r) => can("admin") && (
+              <Button variant="outline" aria-label={`Remove ${r.name}`} disabled={remove.isPending}
+                onClick={() => { if (confirm(`Uninstall ${r.name}?`)) remove.mutate(r.name); }}><Trash2 size={14} /></Button>
+            ) },
+          ]} />
         )}
         {remove.error && <div className="mt-3"><ErrorState error={remove.error} /></div>}
       </Card>

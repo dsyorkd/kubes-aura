@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useCreateJoinToken } from "@/api/hooks";
-import { Button, Card, ErrorState, Field, fmtTime, inputClass } from "@/components/ui";
+import { Button, Card, CodeBlock, ErrorState, Field, fmtTime, inputClass } from "@/components/ui";
 
 const TTLS = [["15m", "15 minutes"], ["1h", "1 hour"], ["6h", "6 hours"], ["24h", "24 hours"]];
 
@@ -152,8 +152,8 @@ function Snippet({ label, value, onCopy }: { label: string; value: string; onCop
   return (
     <div>
       <div className="mb-1 text-xs uppercase tracking-wide text-slate-500">{label}</div>
-      <div className="flex items-start gap-2">
-        <code className="block flex-1 overflow-x-auto whitespace-pre rounded-md bg-slate-100 p-3 font-mono text-xs dark:bg-slate-800">{value}</code>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+        <div className="min-w-0 flex-1"><CodeBlock label={label} text={value} copy={false} /></div>
         <Button variant="outline" type="button" onClick={() => onCopy(value)}>Copy</Button>
       </div>
     </div>

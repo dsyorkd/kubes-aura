@@ -11,8 +11,8 @@ export default function NodeTable({ nodes }: { nodes: PiNode[] }) {
         <li key={n.id}>
           <Link to={`/nodes/${n.id}`} className="flex items-center justify-between gap-3 py-3">
             <div className="min-w-0">
-              <div className="font-medium">{n.name}</div>
-              <div className="truncate text-xs text-slate-500"><span className="font-mono">{n.ip_address}</span> · {n.role} · {fmtBytes(n.memory)}</div>
+              <div className="break-all font-medium">{n.name}</div>
+              <div className="break-words text-xs text-slate-500"><span className="font-mono">{n.ip_address}</span> · {n.role} · {fmtBytes(n.memory)}</div>
               <div className="text-xs text-slate-500">{n.model || "–"} · seen {fmtTime(n.last_seen)}</div>
             </div>
             <StatusBadge status={n.status} />

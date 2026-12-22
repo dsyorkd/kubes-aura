@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Check, Copy, ExternalLink, Eye, Trash2 } from "lucide-react";
+import { ExternalLink, Eye, Trash2 } from "lucide-react";
 import LiveMetrics from "./LiveMetrics";
 import { useNodes } from "@/api/hooks";
 import { Sparkline } from "@/components/Sparkline";
-import { Button, Card, ErrorState, Loading, StatusBadge, inputClass } from "@/components/ui";
+import { Button, Card, CodeBlock, ErrorState, Loading, StatusBadge, inputClass } from "@/components/ui";
 import { ago, useFleetHistory } from "./history";
 import {
   NODE_EXPORTER_INSTALL, SIGNALS, TOOLS, cleanUrl, loadSaved, promtailConfig, prometheusConfig, save, type Saved, type Tool,
@@ -111,16 +111,10 @@ function ToolRow({ tool, url, onChange, onClear }: { tool: Tool; url?: string; o
 }
 
 function Copyable({ title, text }: { title: string; text: string }) {
-  const [done, setDone] = useState(false);
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1500); } catch { /* clipboard blocked: text is still selectable */ }
-  };
   return (
     <div>
-      <div className="flex items-center justify-between text-sm font-medium">{title}
-        <Button variant="outline" onClick={copy}>{done ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}{done ? "Copied" : "Copy"}</Button>
-      </div>
-      <pre className="mt-2 overflow-x-auto rounded-md bg-slate-900 p-3 text-xs text-slate-100">{text}</pre>
+      <div className="mb-2 text-sm font-medium">{title}</div>
+      <CodeBlock label={title} text={text} />
     </div>
   );
 }

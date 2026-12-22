@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import clsx from "clsx";
-import { Check, Copy } from "lucide-react";
+import { Check } from "lucide-react";
 import { useClusters } from "@/api/hooks";
-import { Button, Card, ErrorState, Field, LinkButton, Loading, inputClass } from "@/components/ui";
+import { Button, Card, CodeBlock, ErrorState, Field, LinkButton, Loading, inputClass } from "@/components/ui";
 import MeshDiagram from "./MeshDiagram";
 import {
   APP_MANIFEST, CLEANUP_COMMAND, DEFAULT_CONFIG, DOWNLOAD_COMMAND, EXPOSE_GATEWAY_COMMAND, PRESETS, ROUTING_MANIFEST,
@@ -13,27 +13,7 @@ import {
 
 const STEPS = ["Design", "Install", "App", "Ingress", "Egress", "Verify"] as const;
 
-function CopyBlock({ text, label }: { text: string; label: string }) {
-  const [copied, setCopied] = useState(false);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
-    }
-  }
-  return (
-    <div className="relative">
-      <pre aria-label={label} tabIndex={0} className="overflow-x-auto rounded-md bg-slate-900 p-3 pr-20 text-xs leading-relaxed text-slate-100">{text}</pre>
-      <button type="button" onClick={copy} aria-label={`Copy ${label}`}
-        className="absolute right-2 top-2 flex items-center gap-1 rounded bg-slate-700 px-2 py-1 text-xs text-slate-100 hover:bg-slate-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400">
-        {copied ? <Check size={12} aria-hidden /> : <Copy size={12} aria-hidden />}{copied ? "Copied" : "Copy"}
-      </button>
-    </div>
-  );
-}
+const CopyBlock = CodeBlock;
 
 function Explain({ children }: { children: React.ReactNode }) {
   return <p className="text-sm text-slate-600 dark:text-slate-400">{children}</p>;

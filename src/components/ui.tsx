@@ -1,7 +1,7 @@
 import clsx from "clsx";
-import { Loader2 } from "lucide-react";
+import { Check, Copy, Loader2, WrapText } from "lucide-react";
 import { Link, type LinkProps } from "react-router-dom";
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 
 export function Card({ title, action, children, className }: {
   title?: string; action?: ReactNode; children: ReactNode; className?: string;
@@ -13,7 +13,7 @@ export function Card({ title, action, children, className }: {
           <h2 className="text-sm font-semibold tracking-wide text-slate-100">{title}</h2>{action}
         </header>
       )}
-      <div className="p-4">{children}</div>
+      <div className="min-w-0 break-words p-4">{children}</div>
     </section>
   );
 }
@@ -105,3 +105,93 @@ export function Field({ label, children, hint }: { label: string; children: Reac
 
 export const inputClass =
   "mt-1 w-full rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-2 placeholder:text-slate-500";
+
+export interface Column<T> {
+  header: string;
+  cell: (row: T) => ReactNode;
+  /** Monospace text, such as names and addresses. */
+  mono?: boolean;
+  /** The first column is the card title on a phone; an action column sits at the bottom of the card. */
+  action?: boolean;
+}
+
+/**
+ * A table on wide screens and a stack of cards on a phone, so long names, addresses and
+ * messages wrap instead of being cut off or scrolled sideways.
+ */
+export function DataTable<T>({ columns, rows, rowKey }: { columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string }) {
+  const [title, ...rest] = columns.filter((c) => !c.action);
+  const actions = columns.filter((c) => c.action);
+  return (
+    <>
+      <ul className="divide-y divide-slate-700/60 sm:hidden">
+        {rows.map((r) => (
+          <li key={rowKey(r)} className="space-y-1.5 py-3 text-sm">
+            <div className={clsx("break-all font-medium", title.mono && "font-mono")}>{title.cell(r)}</div>
+            <dl className="space-y-1">
+              {rest.map((c) => (
+                <div key={c.header} className="flex gap-3">
+                  <dt className="w-24 shrink-0 text-xs uppercase tracking-wide text-slate-500">{c.header}</dt>
+                  <dd className={clsx("min-w-0 flex-1 break-words", c.mono && "font-mono text-xs")}>{c.cell(r)}</dd>
+                </div>
+              ))}
+            </dl>
+            {actions.length > 0 && <div className="flex flex-wrap gap-2 pt-1">{actions.map((c) => <span key={c.header || "actions"}>{c.cell(r)}</span>)}</div>}
+          </li>
+        ))}
+      </ul>
+      <div className="hidden overflow-x-auto sm:block">
+        <table className="w-full text-left text-sm">
+          <thead className="text-xs uppercase text-slate-500">
+            <tr>{columns.map((c, i) => <th key={c.header || i} className="py-2 pr-4 font-medium">{c.header}</th>)}</tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={rowKey(r)} className="border-t border-slate-700/60 align-top">
+                {columns.map((c, i) => (
+                  <td key={c.header || i} className={clsx("py-2 pr-4", c.mono && "break-words font-mono", c.action && "whitespace-nowrap text-right")}>{c.cell(r)}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+/**
+ * Commands, YAML and logs. Wraps long lines by default so nothing is cut off on a phone;
+ * "Wrap" turns that off for wide output, which then scrolls inside the block.
+ */
+export function CodeBlock({ text, label, copy = true, maxHeight }: { text: string; label: string; copy?: boolean; maxHeight?: boolean }) {
+  const [wrap, setWrap] = useState(true);
+  const [copied, setCopied] = useState(false);
+  async function doCopy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  }
+  const btn = "flex items-center gap-1 rounded bg-slate-700 px-2 py-1 text-xs text-slate-100 hover:bg-slate-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400";
+  return (
+    <div className="min-w-0 overflow-hidden rounded-lg border border-slate-700 bg-slate-950/80">
+      <div className="flex justify-end gap-1.5 border-b border-slate-800 px-2 py-1.5">
+        <button type="button" onClick={() => setWrap((w) => !w)} aria-pressed={wrap} aria-label={`Wrap lines of ${label}`} className={clsx(btn, wrap && "ring-1 ring-cyan-400/60")}>
+          <WrapText size={12} aria-hidden />Wrap
+        </button>
+        {copy && (
+          <button type="button" onClick={doCopy} aria-label={`Copy ${label}`} className={btn}>
+            {copied ? <Check size={12} aria-hidden /> : <Copy size={12} aria-hidden />}{copied ? "Copied" : "Copy"}
+          </button>
+        )}
+      </div>
+      <pre aria-label={label} tabIndex={0}
+        className={clsx("overflow-auto p-3 font-mono text-xs leading-relaxed text-slate-100", maxHeight && "max-h-96",
+          wrap ? "whitespace-pre-wrap break-words" : "whitespace-pre")}>{text}</pre>
+    </div>
+  );
+}

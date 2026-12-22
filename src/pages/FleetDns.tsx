@@ -1,10 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { CheckCircle2, Copy } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import UnifiCard from "@/network/UnifiCard";
 import { useUnifi } from "@/network/hooks";
 import { useDnsSd, useDnsSdMutations } from "@/discovery/hooks";
 import { DEFAULT_DOMAIN, ROUTERS, checkCommand, routerGuide } from "@/discovery/routers";
-import { Button, Card, ErrorState, Field, Loading, inputClass } from "@/components/ui";
+import { Button, Card, CodeBlock, ErrorState, Field, Loading, inputClass } from "@/components/ui";
 import type { DnsSdStatus } from "@/api/types";
 
 /**
@@ -123,23 +123,7 @@ function Guide({ kind, domain, forwarders }: { kind: string; domain: string; for
 }
 
 function CopyBlock({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-    } catch {
-      setCopied(false); // no clipboard access; the text is selectable
-    }
-  }
-  return (
-    <div className="relative">
-      <pre className="overflow-x-auto rounded-lg border border-slate-700 bg-slate-950/80 p-3 pr-20 font-mono text-xs text-cyan-100">{text}</pre>
-      <button type="button" onClick={copy} className="absolute right-2 top-2 inline-flex items-center gap-1 rounded border border-slate-600 px-2 py-1 text-xs text-slate-300 hover:border-cyan-400/60">
-        <Copy className="h-3 w-3" /> {copied ? "Copied" : "Copy"}
-      </button>
-    </div>
-  );
+  return <CodeBlock text={text} label="command" />;
 }
 
 function CheckStep({ domain }: { domain: string }) {
