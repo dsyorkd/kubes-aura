@@ -44,7 +44,7 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
   const apply = useApplyManifest(cluster.id);
   const remove = useRemoveProjectNamespace(cluster.id);
 
-  const [form, setForm] = useState({ database: "app", user: "app", webPort: "8082", dbNode: "", webNode: "", replicaNode: "", grafanaPort: "3000", timezone: "UTC" });
+  const [form, setForm] = useState({ database: "app", user: "app", webPort: "8082", dbNode: "", webNode: "", replicaNode: "", grafanaPort: "3000", timezone: "UTC", dnsPort: "5300" });
   const [password, setPassword] = useState<string | null>(null);
   const [replPassword] = useState(() => makePassword());
   const [confirming, setConfirming] = useState(false);
@@ -67,7 +67,7 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
     grafanaNode: form.webNode || undefined, prometheusNode: form.dbNode || undefined,
   });
   const preview = password ?? makePassword(() => new Uint8Array(20));
-  const piSettings = (pw: string): PiholeDeploy => ({ project: project.id, password: pw, timezone: form.timezone, webPort: Number(form.webPort), node: form.dbNode || undefined });
+  const piSettings = (pw: string): PiholeDeploy => ({ project: project.id, password: pw, timezone: form.timezone, webPort: Number(form.webPort), dnsPort: Number(form.dnsPort), node: form.dbNode || undefined });
   const problems = pihole ? piholeProblems(piSettings(preview)) : monitoring ? monitoringProblems(monSettings(preview)) : deployProblems(settings(preview));
 
   if (!can("admin")) return <p className="text-sm text-amber-700 dark:text-amber-400">Deploying onto a cluster needs an admin account.</p>;
@@ -85,9 +85,17 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Timezone"><input className={inputClass} value={form.timezone} onChange={(e) => set({ timezone: e.target.value })} /></Field>
             <Field label="Admin page port" hint="8081 stays clear of port 80, which K3s keeps."><input className={inputClass} inputMode="numeric" value={form.webPort} onChange={(e) => set({ webPort: e.target.value })} /></Field>
-            <Field label="Pi-hole runs on" hint="DNS answers on port 53 of every node in the cluster; pinning only chooses where it runs.">
+            <Field label="DNS port" hint="K3s opens this port on every node in the cluster. 5300 is safe: it can't clash with a node that already answers DNS on 53 (such as your fleet's own DNS).">
+              <input className={inputClass} inputMode="numeric" value={form.dnsPort} onChange={(e) => set({ dnsPort: e.target.value })} />
+            </Field>
+            <Field label="Pi-hole runs on" hint="Pinning only chooses where Pi-hole itself runs; the DNS port is still opened on every node.">
               <NodeSelect value={form.dbNode} nodes={members} onChange={(dbNode) => set({ dbNode })} />
             </Field>
+            {Number(form.dnsPort) === 53 && (
+              <p role="alert" className="text-sm text-amber-700 dark:text-amber-400 sm:col-span-2">
+                Port 53 will be opened on every node in this cluster. A node that already answers DNS there (for example the one serving your fleet's DNS or the router's forward) can fail to start its own DNS or keep it from answering. Only use 53 if no node in the cluster does that.
+              </p>
+            )}
           </div>
         ) : monitoring ? (
           <>
@@ -129,7 +137,7 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
         )}
         <p className="text-xs text-slate-500">
           {pihole ? (
-            <>This creates the namespace <code>{ns}</code> on {cluster.name} with Pi-hole answering DNS on port 53 of every node. Point your router or a device at any node's address to use it.</>
+            <>This creates the namespace <code>{ns}</code> on {cluster.name} with Pi-hole answering DNS on port {form.dnsPort} of every node. Test it with <code>dig -p {form.dnsPort} example.com @&lt;node address&gt;</code>; most routers can only use port 53.</>
           ) : monitoring ? (
             <>This creates the namespace <code>{ns}</code> on {cluster.name} with a node exporter on every node, Prometheus collecting from them, and Grafana with a ready-made "Your nodes" dashboard. Sign in to Grafana as <code>admin</code> with the password shown after you build it.</>
           ) : (

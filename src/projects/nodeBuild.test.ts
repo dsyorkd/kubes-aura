@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AppStatus, PiNode } from "@/api/types";
 import { PROJECTS, layoutComponents } from "./catalog";
-import { buildProblems, monitoringBuildProblems, monitoringParts, nextStep, partsFrom, settingsFor, siteUrl, type BuildSettings, type Phases } from "./nodeBuild";
+import { buildProblems, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, settingsFor, siteUrl, type BuildSettings, type Phases } from "./nodeBuild";
 import { planOnNodes } from "./placement";
 
 const GB = 1024 ** 3;
@@ -108,6 +108,18 @@ describe("monitoring on nodes", () => {
   it("puts an exporter on every node, Prometheus on the metrics node and Grafana on the dashboards node", () => {
     expect(exporters).toHaveLength(nodes.length);
     expect(prom.node.id).not.toBe(graf.node.id);
+  });
+  it("leaves out nodes the user unticked, and Prometheus only scrapes the rest", () => {
+    const skipped = monitoringParts(placedTwo, nodes, new Set([nodes[0].id]));
+    const ex = skipped.parts.filter((p) => p.app === "nodeexporter");
+    expect(ex).toHaveLength(nodes.length - 1);
+    expect(ex.some((p) => p.node.id === nodes[0].id)).toBe(false);
+    const promPart = skipped.parts.find((p) => p.app === "prometheus")!;
+    expect(settingsFor(promPart, skipped.parts, ms).targets).not.toContain(nodes[0].ip_address + ":");
+  });
+  it("names each node a build touches once", () => {
+    const names = nodesTouched(built.parts).map((n) => n.id);
+    expect(new Set(names).size).toBe(names.length);
   });
   it("runs both on one node for the combined layout", () => {
     const b = monitoringParts(planOnNodes(layoutComponents(mon, one), nodes).placed, nodes);
