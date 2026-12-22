@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useMemo, useRef, useState, type DragEvent, type PointerEvent } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import { useNetworkMap } from "@/api/hooks";
@@ -128,6 +129,7 @@ export default function NetworkMapPage() {
         <div>
           <h1 className="text-2xl font-bold">Network</h1>
           <p className="text-sm text-slate-400">How your nodes are connected, as the nodes themselves report it. {editing ? "Drag things in from the toolbox to sketch a change." : "Click anything for details."}</p>
+          {can("admin") && <p className="mt-1 text-sm text-slate-400">Nodes on another network? <Link className="underline" to="/discovery">Find nodes across networks</Link></p>}
         </div>
         <div className="flex items-center gap-2">
           {proposed > 0 && <span className="text-sm text-violet-300">{proposed} proposed change{proposed === 1 ? "" : "s"}</span>}

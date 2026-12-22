@@ -11,7 +11,8 @@ export default function Nodes() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">Nodes</h1>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
+          {can("admin") && <LinkButton to="/discovery" variant="outline">Other networks</LinkButton>}
           {can("operator") && <LinkButton to="/nodes/new" variant="outline">Register manually</LinkButton>}
           {can("admin") && <LinkButton to="/nodes/add">Add node</LinkButton>}
         </div>
