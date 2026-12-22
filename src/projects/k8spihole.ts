@@ -7,6 +7,11 @@ export interface PiholeDeploy {
   timezone: string;
   /** Where the admin page is reachable on every node. */
   webPort: number;
+  /**
+   * Where DNS is answered on every node. Defaults to 5300 because K3s opens this port on EVERY node of the cluster:
+   * port 53 would clash with any node that already answers DNS (such as the fleet's own DNS) and could stop it starting.
+   */
+  dnsPort: number;
   /** Kubernetes node name to pin Pi-hole to; leave out to let Kubernetes choose. */
   node?: string;
 }
@@ -18,14 +23,16 @@ export function piholeProblems(d: PiholeDeploy): string[] {
   if (!/^[\x21-\x7e]{8,128}$/.test(d.password)) out.push("The Pi-hole password should be 8 to 128 printable characters without spaces.");
   if (!/^[A-Za-z0-9_+\-/]{1,64}$/.test(d.timezone)) out.push("The timezone should look like Europe/London or America/Chicago.");
   if (!Number.isInteger(d.webPort) || d.webPort < 1 || d.webPort > 65535 || d.webPort === 53) out.push("The web port should be a number from 1 to 65535, and not 53 (that is DNS).");
+  if (!Number.isInteger(d.dnsPort) || d.dnsPort < 1 || d.dnsPort > 65535) out.push("The DNS port should be a number from 1 to 65535.");
+  if (d.dnsPort === d.webPort) out.push("The DNS port and the admin page port should be different.");
   if (d.node && !DNS_LABEL.test(d.node.toLowerCase())) out.push(`"${d.node}" is not a node name Kubernetes can use.`);
   return out;
 }
 
 /**
- * Pi-hole as one Deployment with its settings on a volume, behind a LoadBalancer Service that answers DNS on port 53
+ * Pi-hole as one Deployment with its settings on a volume, behind a LoadBalancer Service that answers DNS on the chosen port
  * and shows the admin page on the chosen port. K3s's built-in load balancer opens those ports on every node, so any
- * node's address works as the DNS server. Only one Pi-hole fits: a second would want the same port 53.
+ * node's address works as the DNS server. Only one Pi-hole fits: a second would want the same DNS port.
  */
 export function piholeObjects(d: PiholeDeploy): object[] {
   const ns = namespaceFor(d.project);
@@ -66,8 +73,8 @@ export function piholeObjects(d: PiholeDeploy): object[] {
         type: "LoadBalancer", selector: { app: "pihole" },
         ports: [
           { name: "web", port: d.webPort, targetPort: 80, protocol: "TCP" },
-          { name: "dns-udp", port: 53, targetPort: 53, protocol: "UDP" },
-          { name: "dns-tcp", port: 53, targetPort: 53, protocol: "TCP" },
+          { name: "dns-udp", port: d.dnsPort, targetPort: 53, protocol: "UDP" },
+          { name: "dns-tcp", port: d.dnsPort, targetPort: 53, protocol: "TCP" },
         ],
       },
     },

@@ -156,11 +156,11 @@ export function buildProblems(s: BuildSettings): string[] {
  * The parts of the Home dashboard: a node exporter on every node that can run one, Prometheus on the metrics node and
  * Grafana on the dashboards node. With one combined node, both run there.
  */
-export function monitoringParts(placed: { component: { role: string }; node?: PiNode }[], allNodes: PiNode[]): { parts: NodePart[]; problem?: string } {
+export function monitoringParts(placed: { component: { role: string }; node?: PiNode }[], allNodes: PiNode[], skipIds: ReadonlySet<number> = new Set()): { parts: NodePart[]; problem?: string } {
   const metrics = placed.find((p) => p.component.role === "metrics store" || p.component.role === "dashboards and metrics")?.node;
   const dashboards = placed.find((p) => p.component.role === "dashboards" || p.component.role === "dashboards and metrics")?.node;
   if (!metrics || !dashboards) return { parts: [], problem: "Pick a node for the metrics and one for the dashboards." };
-  const exporters = allNodes.map((n) => ({ key: `nodeexporter-${n.id}`, app: "nodeexporter" as const, label: "node exporter", node: n }));
+  const exporters = allNodes.filter((n) => !skipIds.has(n.id)).map((n) => ({ key: `nodeexporter-${n.id}`, app: "nodeexporter" as const, label: "node exporter", node: n }));
   return { parts: [...exporters, { key: "prometheus-1", app: "prometheus", label: "Prometheus", node: metrics }, { key: "grafana-1", app: "grafana", label: "Grafana", node: dashboards }] };
 }
 
@@ -173,4 +173,10 @@ export function monitoringBuildProblems(s: BuildSettings): string[] {
   }
   if (!/^[\x21-\x7e]{8,128}$/.test(s.password) && s.password !== "placeholder1") out.push("The Grafana password should be 8 to 128 printable characters without spaces.");
   return out;
+}
+
+/** The distinct nodes a build touches, in order, so the review step can name every one of them. */
+export function nodesTouched(parts: NodePart[]): PiNode[] {
+  const seen = new Set<number>();
+  return parts.filter((p) => !seen.has(p.node.id) && seen.add(p.node.id)).map((p) => p.node);
 }
