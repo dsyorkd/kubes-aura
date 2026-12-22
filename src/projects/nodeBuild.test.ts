@@ -10,17 +10,21 @@ const project = PROJECTS.find((p) => p.id === "web-db-lb")!;
 const layout = (id: string) => project.layouts!.find((l) => l.id === id)!;
 const nodes = [1, 2, 3, 4, 5].map(node);
 const four = partsFrom(planOnNodes(layoutComponents(project, layout("four")), nodes).placed).parts;
-const s: BuildSettings = { database: "app", user: "app", password: "longenough", webPort: "8082", lbPort: "8085" };
+const s: BuildSettings = { database: "app", user: "app", password: "longenough", replPassword: "replpass12", webPort: "8082", lbPort: "8085" };
 
 describe("partsFrom", () => {
   it("names each part and keeps one node each", () => {
     expect(four.map((p) => [p.key, p.app])).toEqual([["loadbalancer-1", "loadbalancer"], ["wordpress-1", "wordpress"], ["wordpress-2", "wordpress"], ["mariadb-1", "mariadb"]]);
     expect(new Set(four.map((p) => p.node.id)).size).toBe(4);
   });
-  it("refuses a replicated database", () => {
+  it("builds a primary and a replica when the layout has two databases", () => {
     const five = partsFrom(planOnNodes(layoutComponents(project, layout("five")), nodes).placed);
-    expect(five.parts).toEqual([]);
-    expect(five.problem).toMatch(/replicated database/);
+    expect(five.problem).toBeUndefined();
+    expect(five.parts.filter((p) => p.app === "mariadb").map((p) => p.label)).toEqual(["database (primary)", "database (replica)"]);
+  });
+  it("refuses three databases", () => {
+    const placed = [1, 2, 3, 4].map((i) => ({ component: { role: i < 4 ? "database" : "web server" }, node: nodes[i - 1] }));
+    expect(partsFrom(placed).problem).toMatch(/one database, or two/);
   });
 });
 
@@ -67,5 +71,25 @@ describe("siteUrl and buildProblems", () => {
   it("accepts good settings and rejects bad ones", () => {
     expect(buildProblems(s)).toEqual([]);
     expect(buildProblems({ ...s, database: "Bad", lbPort: "0", webPort: "0" }).length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("primary and replica", () => {
+  const five = partsFrom(planOnNodes(layoutComponents(project, layout("five")), nodes).placed).parts;
+  const dbs = five.filter((p) => p.app === "mariadb");
+  it("starts the replica only after the primary runs, and the web servers use the primary", () => {
+    expect((nextStep(five, {}) as { parts: { key: string }[] }).parts.map((p) => p.key)).toEqual([dbs[0].key]);
+    const st = nextStep(five, { [dbs[0].key]: "running" }) as { parts: { key: string }[] };
+    expect(st.parts.map((p) => p.key)).toEqual(expect.arrayContaining([dbs[1].key, "wordpress-1", "wordpress-2"]));
+  });
+  it("waits for the replica too before it calls the build done", () => {
+    const ph: Phases = Object.fromEntries(five.filter((p) => p.key !== dbs[1].key).map((p) => [p.key, "running" as const]));
+    ph[dbs[1].key] = "deploying";
+    expect(nextStep(five, ph).kind).toBe("wait");
+  });
+  it("gives the replica the primary's address and the shared replication password", () => {
+    expect(settingsFor(dbs[0], five, s)).toMatchObject({ replication: "primary", repl_password: "replpass12", database: "app" });
+    expect(settingsFor(dbs[1], five, s)).toEqual({ password: "longenough", replication: "replica", primary_host: dbs[0].node.ip_address, repl_password: "replpass12" });
+    expect(settingsFor(five.find((p) => p.key === "wordpress-1")!, five, s).db_host).toBe(dbs[0].node.ip_address);
   });
 });

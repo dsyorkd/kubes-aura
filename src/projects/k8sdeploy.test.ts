@@ -81,3 +81,29 @@ describe("siteAddress", () => {
   it("falls back to a node address and drops port 80", () => expect(siteAddress(svc([], ["80:31000/TCP"]), "10.0.0.5")).toBe("http://10.0.0.5/"));
   it("has no address until there is one", () => expect(siteAddress(svc([], ["8082/TCP"]))).toBeUndefined());
 });
+
+describe("database replica", () => {
+  type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const rep = (webDbObjects({ ...base, dbReplica: true, replPassword: "replpass12" }) as Obj[]);
+  const dep = (name: string) => rep.find((o) => o.kind === "Deployment" && o.metadata.name === name)!;
+  it("adds a read-only replica that copies the primary, in its own workload name", () => {
+    expect(dep("dbreplica").spec.template.spec.containers[0].args).toEqual(["--server-id=2", "--relay-log=relay-bin", "--read-only=1"]);
+    expect(dep("mariadb").spec.template.spec.containers[0].args).toContain("--log-bin=mysql-bin");
+    const cm = rep.find((o) => o.kind === "ConfigMap" && o.metadata.name === "dbreplica-init")!;
+    expect(cm.data["10-replication.sh"]).toContain("MASTER_HOST='mariadb'");
+    expect(cm.data["10-replication.sh"]).toContain("${REPL_PASSWORD}");
+  });
+  it("keeps the replication password in the secret only", () => {
+    expect(rep.find((o) => o.kind === "Secret")!.stringData["repl-password"]).toBe("replpass12");
+    expect(manifestFor(rep).match(/replpass12/g)).toHaveLength(1);
+  });
+  it("sends the web servers to the primary and the replica gets no database of its own", () => {
+    expect(dep("wordpress").spec.template.spec.containers[0].env.find((e: Obj) => e.name === "WORDPRESS_DB_HOST").value).toBe("mariadb:3306");
+    expect(JSON.stringify(dep("dbreplica"))).not.toContain("MARIADB_DATABASE");
+  });
+  it("is only added when asked for, and needs a replication password", () => {
+    expect(webDbObjects(base)).toHaveLength(7);
+    expect(deployProblems({ ...base, dbReplica: true })).toHaveLength(1);
+    expect(deployProblems({ ...base, dbReplica: true, replPassword: "replpass12" })).toEqual([]);
+  });
+});

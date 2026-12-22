@@ -27,15 +27,17 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
   const ns = namespaceFor(project.id);
   const { can } = useAuth();
   const monitoring = project.id === "monitoring";
-  const PARTS = monitoring ? MONITORING_PARTS : WEB_PARTS;
+  const dbReplica = !monitoring && comps.filter((c) => c.role === "database").length > 1;
+  const PARTS = monitoring ? MONITORING_PARTS : dbReplica ? [WEB_PARTS[0], { app: "dbreplica", label: "Database replica" }, WEB_PARTS[1]] : WEB_PARTS;
   const workloads = useWorkloads(cluster.id, ns);
   const pods = usePods(cluster.id, ns);
   const services = useKubeServices(cluster.id, ns);
   const apply = useApplyManifest(cluster.id);
   const remove = useRemoveProjectNamespace(cluster.id);
 
-  const [form, setForm] = useState({ database: "app", user: "app", webPort: "8082", dbNode: "", webNode: "", grafanaPort: "3000" });
+  const [form, setForm] = useState({ database: "app", user: "app", webPort: "8082", dbNode: "", webNode: "", replicaNode: "", grafanaPort: "3000" });
   const [password, setPassword] = useState<string | null>(null);
+  const [replPassword] = useState(() => makePassword());
   const [confirming, setConfirming] = useState(false);
   const set = (p: Partial<typeof form>) => setForm((f) => ({ ...f, ...p }));
 
@@ -49,6 +51,7 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
   const settings = (pw: string): WebDbDeploy => ({
     project: project.id, webReplicas, database: form.database, user: form.user, password: pw, webPort: Number(form.webPort),
     dbNode: form.dbNode || undefined, webNode: form.webNode || undefined,
+    dbReplica, replPassword, replicaNode: form.replicaNode || undefined,
   });
   const monSettings = (pw: string): MonitoringDeploy => ({
     project: project.id, password: pw, grafanaPort: Number(form.grafanaPort),
@@ -95,6 +98,11 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
           <Field label="Database runs on" hint="Leave it to Kubernetes, or pin the database to one node.">
             <NodeSelect value={form.dbNode} nodes={members} onChange={(dbNode) => set({ dbNode })} />
           </Field>
+          {dbReplica && (
+            <Field label="Database replica runs on" hint="Pick a different node from the primary, so one failure cannot take both.">
+              <NodeSelect value={form.replicaNode} nodes={members} onChange={(replicaNode) => set({ replicaNode })} />
+            </Field>
+          )}
           <Field label={`${webReplicas === 1 ? "Web server runs" : "Web servers run"} on`} hint="Pinning puts every copy on that node.">
             <NodeSelect value={form.webNode} nodes={members} onChange={(webNode) => set({ webNode })} />
           </Field>
@@ -105,7 +113,7 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
           {monitoring ? (
             <>This creates the namespace <code>{ns}</code> on {cluster.name} with a node exporter on every node, Prometheus collecting from them, and Grafana with a ready-made "Your nodes" dashboard. Sign in to Grafana as <code>admin</code> with the password shown after you build it.</>
           ) : (
-            <>This creates the namespace <code>{ns}</code> on {cluster.name} with a database ({webReplicas === 1 ? "one web server" : `${webReplicas} web servers`} behind a load balancer). A password is made for the database and kept in a Kubernetes secret.</>
+            <>This creates the namespace <code>{ns}</code> on {cluster.name} with a database{dbReplica ? " and a replica that keeps a live copy" : ""} ({webReplicas === 1 ? "one web server" : `${webReplicas} web servers`} behind a load balancer). A password is made for the database and kept in a Kubernetes secret.</>
           )}{" "}
           Images download on first start, so a Pi can take several minutes.
         </p>

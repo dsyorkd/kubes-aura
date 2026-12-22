@@ -95,9 +95,7 @@ export default function PlacementPicker({ project, nodes, clusters }: { project:
 
 /** Deploy onto the cluster when the project can be built there, and say so plainly when it cannot. */
 function ClusterSection(p: { project: Project; comps: Component[]; cluster: Cluster; members: PiNode[] }) {
-  const replicatedDb = p.comps.filter((c) => c.role === "database").length > 1;
   if (!p.project.k8sDeploy) return <p className="text-sm text-slate-500">Building this one onto a cluster isn't ready yet. You can still see that it fits.</p>;
-  if (replicatedDb && p.project.id !== "monitoring") return <p className="text-sm text-slate-500">A replicated database can't be built onto a cluster yet. Pick the layout with one database to build it.</p>;
   return <ClusterDeploy {...p} />;
 }
 
