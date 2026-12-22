@@ -7,7 +7,7 @@ import { useAuth } from "@/auth/AuthContext";
 import { Button, ErrorState, Field, StatusBadge, inputClass } from "@/components/ui";
 import { makePassword } from "./k8sdeploy";
 import {
-  APPS_OF, buildProblems, kindOf, labelOfApp, monitoringBuildProblems, monitoringParts, nextStep, partsFrom, settingsFor, siteUrl,
+  APPS_OF, buildProblems, kindOf, labelOfApp, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, settingsFor, siteUrl,
   type BuildSettings, type NodePart, type PartApp, type Phases,
 } from "./nodeBuild";
 import { usableNodes } from "./catalog";
@@ -35,6 +35,8 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
   const [, redraw] = useState(0);
   const [form, setForm] = useState({ database: "app", user: "app", webPort: "8082", lbPort: "8085", exporterPort: "19100", promPort: "9090", grafanaPort: "3000" });
   const [confirming, setConfirming] = useState(false);
+  const [skip, setSkip] = useState<Set<number>>(new Set()); // nodes the user left out of monitoring
+  const toggleSkip = (id: number) => setSkip((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
   const requested = useRef(new Set<string>());
   const set = (p: Partial<typeof form>) => setForm((f) => ({ ...f, ...p }));
 
@@ -44,7 +46,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
   const statusOf = (n: PiNode, app: PartApp) => queries[pairs.findIndex((p) => p.n.id === n.id && p.app === app)]?.data;
 
   const found: NodePart[] = pairs.flatMap(({ n, app }, i) => (isPresent(queries[i]?.data?.phase) ? [{ key: `${app}-${n.id}`, app, label: labelOfApp(app).toLowerCase(), node: n }] : []));
-  const wanted = monitoring ? monitoringParts(plan.placed, usableNodes(nodes)) : partsFrom(plan.placed);
+  const wanted = monitoring ? monitoringParts(plan.placed, usableNodes(nodes), skip) : partsFrom(plan.placed);
   const parts = pending?.parts ?? (found.length > 0 ? found : wanted.parts);
   const phases: Phases = Object.fromEntries(parts.map((p) => [p.key, statusOf(p.node, p.app)?.phase]));
 
@@ -66,7 +68,9 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
   if (wanted.problem && found.length === 0 && !pending) return <p className="text-sm text-slate-500">{wanted.problem}</p>;
 
   const settings: BuildSettings = { ...form, password: shownPassword ?? "placeholder1", replPassword: "placeholder1" };
-  const problems = monitoring ? monitoringBuildProblems(settings) : buildProblems(settings);
+  const watched = wanted.parts.filter((p) => p.app === "nodeexporter").length;
+  const problems = monitoring ? [...monitoringBuildProblems(settings), ...(watched === 0 ? ["Pick at least one node to watch."] : [])] : buildProblems(settings);
+  const touched = nodesTouched(wanted.parts);
 
   function start() {
     const password = makePassword();
@@ -103,12 +107,27 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
         </div>
           </>
         )}
+        {monitoring && (
+          <Field label="Nodes to watch" hint="Each ticked node gets a node exporter. Untick any you don't want touched.">
+            <div className="flex flex-wrap gap-3">
+              {usableNodes(nodes).map((n) => (
+                <label key={n.id} className="flex items-center gap-1 text-sm">
+                  <input type="checkbox" checked={!skip.has(n.id)} onChange={() => toggleSkip(n.id)} /> {n.name}
+                </label>
+              ))}
+            </div>
+          </Field>
+        )}
         <ul className="space-y-1 text-sm">
           {wanted.parts.map((p) => <li key={p.key}>{p.label} on <strong>{p.node.name}</strong></li>)}
         </ul>
+        <p role="note" className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300">
+          This changes {touched.length} node{touched.length === 1 ? "" : "s"}: <strong>{touched.map((n) => n.name).join(", ") || "none"}</strong>.
+          Docker is installed on any of them that doesn't have it yet, which changes the node. Go back and pick other nodes if any of these should be left alone.
+        </p>
         <p className="text-xs text-slate-500">
           {monitoring
-            ? "We start a node exporter on every node, then Prometheus pointed at them, then Grafana pointed at Prometheus with a ready-made dashboard. Each runs in Docker, installed first if missing, so the first time can take several minutes. Sign in to Grafana as admin with the password shown after you build it."
+            ? "We start a node exporter on each node you left ticked, then Prometheus pointed at them, then Grafana pointed at Prometheus with a ready-made dashboard. Each runs in Docker, installed first if missing, so the first time can take several minutes. Sign in to Grafana as admin with the password shown after you build it."
             : "We start the database first, then the web servers once it runs, then the load balancer pointed at them. Each runs in Docker, installed first if missing, so the first time can take several minutes. A database password is made for you."}
         </p>
         {problems.length > 0 && <ul role="alert" className="list-disc pl-5 text-sm text-amber-700 dark:text-amber-400">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
