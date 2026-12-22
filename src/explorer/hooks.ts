@@ -103,6 +103,23 @@ export async function downloadKubeconfig(id: number, clusterName: string) {
   URL.revokeObjectURL(url);
 }
 
+/** The bridge the Pi Controller desktop app adds to pages it shows; absent in a browser. */
+interface DesktopBridge {
+  installKubeconfig(clusterName: string, kubeconfig: string): Promise<{ ok: boolean; cancelled?: boolean; context?: string; file?: string }>;
+}
+export const desktopBridge = (): DesktopBridge | undefined =>
+  (window as unknown as { piDesktop?: DesktopBridge }).piDesktop;
+
+/** Desktop app only: merges the cluster's kubeconfig into ~/.kube/config after the user confirms. Returns a message, or null if cancelled. */
+export async function installKubeconfig(id: number, clusterName: string): Promise<string | null> {
+  const bridge = desktopBridge();
+  if (!bridge) throw new Error("Adding to ~/.kube/config needs the desktop app.");
+  const text = await api.text(`${base(id)}/kubeconfig`);
+  const res = await bridge.installKubeconfig(clusterName, text);
+  if (!res.ok) return null;
+  return `Added context ${res.context} to ${res.file}. Try: kubectl --context ${res.context} get nodes`;
+}
+
 export const kubeconfigFilename = (clusterName: string) =>
   `${clusterName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "cluster"}-kubeconfig.yaml`;
 
