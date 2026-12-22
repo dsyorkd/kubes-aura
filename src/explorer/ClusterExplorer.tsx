@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import clsx from "clsx";
-import { ArrowLeft, Download } from "lucide-react";
+import { ArrowLeft, Download, Terminal } from "lucide-react";
 import { useCluster, valid } from "@/api/hooks";
 import { useAuth } from "@/auth/AuthContext";
 import { Button, ErrorState, Loading } from "@/components/ui";
-import { downloadKubeconfig, useNamespaces } from "./hooks";
+import { desktopBridge, downloadKubeconfig, installKubeconfig, useNamespaces } from "./hooks";
 import PodsTab from "./PodsTab";
 import WorkloadsTab from "./WorkloadsTab";
 import DeployTab from "./DeployTab";
@@ -22,6 +22,7 @@ export default function ClusterExplorer() {
   const [tab, setTab] = useState<Tab>("pods");
   const [namespace, setNamespace] = useState("");
   const [dlError, setDlError] = useState<unknown>(null);
+  const [kubeNote, setKubeNote] = useState<string | null>(null);
 
   if (!valid(id)) return <ErrorState error={new Error("Invalid cluster id")} />;
   if (cluster.isLoading) return <Loading />;
@@ -45,12 +46,23 @@ export default function ClusterExplorer() {
           <h1 className="text-2xl font-bold">Explore {c.name}</h1>
         </div>
         {can("admin") && (
-          <Button variant="outline" onClick={() => downloadKubeconfig(id, c.name).catch(setDlError)}>
-            <Download size={16} /> Kubeconfig
-          </Button>
+          <div className="flex gap-2">
+            {desktopBridge() && (
+              <Button variant="outline" onClick={() => {
+                setDlError(null);
+                installKubeconfig(id, c.name).then(setKubeNote).catch(setDlError);
+              }}>
+                <Terminal size={16} /> Add to ~/.kube/config
+              </Button>
+            )}
+            <Button variant="outline" onClick={() => downloadKubeconfig(id, c.name).catch(setDlError)}>
+              <Download size={16} /> Kubeconfig
+            </Button>
+          </div>
         )}
       </div>
       {dlError != null && <ErrorState error={dlError} />}
+      {kubeNote && <p role="status" className="text-sm text-emerald-400">{kubeNote}</p>}
       {c.status !== "active" && c.status !== "degraded" && (
         <ErrorState error={new Error("This cluster has no running Kubernetes yet. Start Kubernetes on one of its nodes first.")} />
       )}
