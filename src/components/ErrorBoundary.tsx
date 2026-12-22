@@ -24,7 +24,7 @@ export default class ErrorBoundary extends Component<Props, State> {
       <div role="alert" className="mx-auto max-w-lg space-y-3 rounded-xl border border-rose-400/40 bg-slate-900/70 p-6">
         <h2 className="text-lg font-semibold text-rose-200">This page hit a problem</h2>
         <p className="text-sm text-slate-300">Something on this screen couldn't be drawn. The rest of the app still works.</p>
-        <pre className="max-h-40 overflow-auto rounded-lg bg-slate-950/80 p-3 text-xs text-slate-400">{this.state.error.message}</pre>
+        <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-slate-950/80 p-3 text-xs text-slate-400">{this.state.error.message}</pre>
         <div className="flex gap-2">
           <Button onClick={() => this.setState({ error: null })}>Try again</Button>
           <Button variant="outline" onClick={() => window.location.reload()}>Reload</Button>
