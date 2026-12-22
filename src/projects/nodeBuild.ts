@@ -1,7 +1,18 @@
 import type { AppPhase, AppStatus, PiNode } from "@/api/types";
 import { isPresent } from "./pihole";
 
-export type PartApp = "mariadb" | "wordpress" | "loadbalancer";
+export type PartApp = "mariadb" | "wordpress" | "loadbalancer" | "nodeexporter" | "prometheus" | "grafana";
+
+/** The apps each kind of project is made of. */
+export type BuildKind = "web" | "monitoring";
+export const APPS_OF: Record<BuildKind, PartApp[]> = {
+  web: ["mariadb", "wordpress", "loadbalancer"],
+  monitoring: ["nodeexporter", "prometheus", "grafana"],
+};
+export const kindOf = (projectId: string): BuildKind => (projectId === "monitoring" ? "monitoring" : "web");
+
+const PART_LABEL: Record<PartApp, string> = { mariadb: "Database", wordpress: "Web server", loadbalancer: "Load balancer", nodeexporter: "Node exporter", prometheus: "Prometheus", grafana: "Grafana" };
+export const labelOfApp = (a: PartApp) => PART_LABEL[a];
 
 /** One app of the project on one node. */
 export interface NodePart {
@@ -48,25 +59,29 @@ export type Step =
 
 const running = (ph: Phases, p: NodePart) => ph[p.key] === "running";
 
+/** The parts that must be running before this one can start, because it needs their addresses. */
+function needs(p: NodePart, parts: NodePart[]): NodePart[] {
+  const of = (app: PartApp) => parts.filter((x) => x.app === app);
+  switch (p.app) {
+    case "mariadb": return p.key === of("mariadb")[0]?.key ? [] : of("mariadb").slice(0, 1); // a replica copies the primary
+    case "wordpress": return of("mariadb").slice(0, 1);
+    case "loadbalancer": return of("wordpress");
+    case "prometheus": return of("nodeexporter");
+    case "grafana": return of("prometheus");
+    default: return [];
+  }
+}
+
 /**
- * What to do next, decided only from what each node reports. The database goes first, the web servers once it
- * runs, and the load balancer once every web server runs, because each needs the address of the one before.
+ * What to do next, decided only from what each node reports. A part starts once the parts it needs run, because it
+ * needs their addresses: the database before the web servers and the replica, the web servers before the load
+ * balancer, the node exporters before Prometheus, and Prometheus before Grafana.
  */
 export function nextStep(parts: NodePart[], ph: Phases): Step {
   const failed = parts.find((p) => ph[p.key] === "failed");
   if (failed) return { kind: "failed", part: failed };
-  const dbs = parts.filter((p) => p.app === "mariadb");
-  const db = dbs[0];
-  const replica = dbs[1];
-  const webs = parts.filter((p) => p.app === "wordpress");
-  const lb = parts.find((p) => p.app === "loadbalancer");
 
-  const todo: NodePart[] = [];
-  if (db && !isPresent(ph[db.key])) todo.push(db);
-  if (db && running(ph, db)) todo.push(...webs.filter((w) => !isPresent(ph[w.key])));
-  // The replica copies from the primary, so it starts once the primary runs.
-  if (db && replica && running(ph, db) && !isPresent(ph[replica.key])) todo.push(replica);
-  if (lb && webs.every((w) => running(ph, w)) && !isPresent(ph[lb.key])) todo.push(lb);
+  const todo = parts.filter((p) => !isPresent(ph[p.key]) && needs(p, parts).every((n) => running(ph, n)));
   if (todo.length > 0) return { kind: "deploy", parts: todo };
 
   if (parts.every((p) => running(ph, p))) return { kind: "done" };
@@ -82,6 +97,12 @@ export interface BuildSettings {
   replPassword: string;
   webPort: string;
   lbPort: string;
+  /** Monitoring ports. */
+  exporterPort?: string;
+  promPort?: string;
+  grafanaPort?: string;
+  /** Grafana dashboard as JSON text. */
+  dashboard?: string;
 }
 
 /** The settings the agent needs to deploy one part. */
@@ -96,13 +117,24 @@ export function settingsFor(part: NodePart, all: NodePart[], s: BuildSettings): 
     const db = all.find((p) => p.app === "mariadb"); // the primary, when there are two
     return { db_host: db?.node.ip_address ?? "", db_name: s.database, db_user: s.user, db_password: s.password, web_port: s.webPort };
   }
+  if (part.app === "nodeexporter") return { web_port: s.exporterPort ?? "19100" };
+  if (part.app === "prometheus") {
+    const targets = all.filter((p) => p.app === "nodeexporter").map((p) => `${p.node.ip_address}:${s.exporterPort ?? "19100"}`).join(",");
+    return { targets, web_port: s.promPort ?? "9090" };
+  }
+  if (part.app === "grafana") {
+    const prom = all.find((p) => p.app === "prometheus");
+    const out: Record<string, string> = { prometheus_url: `http://${prom?.node.ip_address}:${s.promPort ?? "9090"}`, password: s.password, web_port: s.grafanaPort ?? "3000" };
+    if (s.dashboard) out.dashboard = s.dashboard;
+    return out;
+  }
   const backends = all.filter((p) => p.app === "wordpress").map((w) => `${w.node.ip_address}:${s.webPort}`).join(",");
   return { backends, web_port: s.lbPort };
 }
 
 /** The address visitors should use: the load balancer when there is one, otherwise the first web server. */
 export function siteUrl(parts: NodePart[], status: (p: NodePart) => AppStatus | undefined): string | undefined {
-  const front = parts.find((p) => p.app === "loadbalancer") ?? parts.find((p) => p.app === "wordpress");
+  const front = parts.find((p) => p.app === "loadbalancer") ?? parts.find((p) => p.app === "wordpress") ?? parts.find((p) => p.app === "grafana");
   const web = front && status(front)?.endpoints.find((e) => e.name === "web");
   return front && web && web.port > 0 ? `http://${front.node.ip_address}${web.port === 80 ? "" : `:${web.port}`}/` : undefined;
 }
@@ -117,5 +149,28 @@ export function buildProblems(s: BuildSettings): string[] {
     if (!Number.isInteger(n) || n < 1 || n > 65535 || n === 53) out.push(`The ${what} port should be a number from 1 to 65535, and not 53.`);
   }
   if (s.webPort === s.lbPort) out.push("Use different ports for the web servers and the load balancer, in case you choose to put them on one node later.");
+  return out;
+}
+
+/**
+ * The parts of the Home dashboard: a node exporter on every node that can run one, Prometheus on the metrics node and
+ * Grafana on the dashboards node. With one combined node, both run there.
+ */
+export function monitoringParts(placed: { component: { role: string }; node?: PiNode }[], allNodes: PiNode[]): { parts: NodePart[]; problem?: string } {
+  const metrics = placed.find((p) => p.component.role === "metrics store" || p.component.role === "dashboards and metrics")?.node;
+  const dashboards = placed.find((p) => p.component.role === "dashboards" || p.component.role === "dashboards and metrics")?.node;
+  if (!metrics || !dashboards) return { parts: [], problem: "Pick a node for the metrics and one for the dashboards." };
+  const exporters = allNodes.map((n) => ({ key: `nodeexporter-${n.id}`, app: "nodeexporter" as const, label: "node exporter", node: n }));
+  return { parts: [...exporters, { key: "prometheus-1", app: "prometheus", label: "Prometheus", node: metrics }, { key: "grafana-1", app: "grafana", label: "Grafana", node: dashboards }] };
+}
+
+/** Problems with the monitoring settings, in plain words. */
+export function monitoringBuildProblems(s: BuildSettings): string[] {
+  const out: string[] = [];
+  for (const [what, v] of [["node exporter", s.exporterPort], ["Prometheus", s.promPort], ["Grafana", s.grafanaPort]] as const) {
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 1 || n > 65535 || n === 53) out.push(`The ${what} port should be a number from 1 to 65535, and not 53.`);
+  }
+  if (!/^[\x21-\x7e]{8,128}$/.test(s.password) && s.password !== "placeholder1") out.push("The Grafana password should be 8 to 128 printable characters without spaces.");
   return out;
 }

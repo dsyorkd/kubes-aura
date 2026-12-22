@@ -7,13 +7,14 @@ import { useAuth } from "@/auth/AuthContext";
 import { Button, ErrorState, Field, StatusBadge, inputClass } from "@/components/ui";
 import { makePassword } from "./k8sdeploy";
 import {
-  buildProblems, nextStep, partsFrom, settingsFor, siteUrl, type BuildSettings, type NodePart, type PartApp, type Phases,
+  APPS_OF, buildProblems, kindOf, labelOfApp, monitoringBuildProblems, monitoringParts, nextStep, partsFrom, settingsFor, siteUrl,
+  type BuildSettings, type NodePart, type PartApp, type Phases,
 } from "./nodeBuild";
+import { usableNodes } from "./catalog";
+import { NODE_DASHBOARD } from "./k8smonitoring";
 import { failureHint, isPresent, phaseLabel } from "./pihole";
 import type { NodePlan } from "./placement";
 
-const APPS: PartApp[] = ["mariadb", "wordpress", "loadbalancer"];
-const LABEL: Record<PartApp, string> = { mariadb: "Database", wordpress: "Web server", loadbalancer: "Load balancer" };
 const badge = (s?: AppStatus) => (s?.phase === "running" ? "ready" : s?.phase === "failed" ? "failed" : s?.phase === "stopped" ? "maintenance" : "provisioning");
 
 /**
@@ -24,12 +25,15 @@ let pending: { parts: NodePart[]; settings: BuildSettings } | null = null;
 let shownPassword: string | null = null;
 
 /** Builds Web + Database (+ Load balancer) across the chosen nodes, one step at a time, and follows it to the end. */
-export default function NodeDeploy({ plan, nodes }: { plan: NodePlan; nodes: PiNode[] }) {
+export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan; nodes: PiNode[]; projectId: string }) {
+  const kind = kindOf(projectId);
+  const APPS: PartApp[] = APPS_OF[kind];
+  const monitoring = kind === "monitoring";
   const { can } = useAuth();
   const deploy = useDeployApp();
   const remove = useRemoveApp();
   const [, redraw] = useState(0);
-  const [form, setForm] = useState({ database: "app", user: "app", webPort: "8082", lbPort: "8085" });
+  const [form, setForm] = useState({ database: "app", user: "app", webPort: "8082", lbPort: "8085", exporterPort: "19100", promPort: "9090", grafanaPort: "3000" });
   const [confirming, setConfirming] = useState(false);
   const requested = useRef(new Set<string>());
   const set = (p: Partial<typeof form>) => setForm((f) => ({ ...f, ...p }));
@@ -39,8 +43,8 @@ export default function NodeDeploy({ plan, nodes }: { plan: NodePlan; nodes: PiN
   const queries = useQueries({ queries: pairs.map(({ n, app }) => appStatusQuery(n.id, app)) });
   const statusOf = (n: PiNode, app: PartApp) => queries[pairs.findIndex((p) => p.n.id === n.id && p.app === app)]?.data;
 
-  const found: NodePart[] = pairs.flatMap(({ n, app }, i) => (isPresent(queries[i]?.data?.phase) ? [{ key: `${app}-${n.id}`, app, label: LABEL[app], node: n }] : []));
-  const wanted = partsFrom(plan.placed);
+  const found: NodePart[] = pairs.flatMap(({ n, app }, i) => (isPresent(queries[i]?.data?.phase) ? [{ key: `${app}-${n.id}`, app, label: labelOfApp(app).toLowerCase(), node: n }] : []));
+  const wanted = monitoring ? monitoringParts(plan.placed, usableNodes(nodes)) : partsFrom(plan.placed);
   const parts = pending?.parts ?? (found.length > 0 ? found : wanted.parts);
   const phases: Phases = Object.fromEntries(parts.map((p) => [p.key, statusOf(p.node, p.app)?.phase]));
 
@@ -62,14 +66,14 @@ export default function NodeDeploy({ plan, nodes }: { plan: NodePlan; nodes: PiN
   if (wanted.problem && found.length === 0 && !pending) return <p className="text-sm text-slate-500">{wanted.problem}</p>;
 
   const settings: BuildSettings = { ...form, password: shownPassword ?? "placeholder1", replPassword: "placeholder1" };
-  const problems = buildProblems(settings);
+  const problems = monitoring ? monitoringBuildProblems(settings) : buildProblems(settings);
 
   function start() {
     const password = makePassword();
     const replPassword = makePassword();
     shownPassword = password;
     requested.current = new Set();
-    pending = { parts: wanted.parts, settings: { ...form, password, replPassword } };
+    pending = { parts: wanted.parts, settings: { ...form, password, replPassword, dashboard: monitoring ? JSON.stringify(NODE_DASHBOARD) : undefined } };
     redraw((n) => n + 1);
   }
   function removeAll(purge: boolean) {
@@ -81,17 +85,31 @@ export default function NodeDeploy({ plan, nodes }: { plan: NodePlan; nodes: PiN
   if (!pending && found.length === 0) {
     return (
       <div className="space-y-4">
+        {monitoring ? (
+          <>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Grafana port"><input className={inputClass} inputMode="numeric" value={form.grafanaPort} onChange={(e) => set({ grafanaPort: e.target.value })} /></Field>
+          <Field label="Prometheus port"><input className={inputClass} inputMode="numeric" value={form.promPort} onChange={(e) => set({ promPort: e.target.value })} /></Field>
+          <Field label="Node exporter port" hint="19100 stays clear of 9100, which other tools like to use."><input className={inputClass} inputMode="numeric" value={form.exporterPort} onChange={(e) => set({ exporterPort: e.target.value })} /></Field>
+        </div>
+          </>
+        ) : (
+          <>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Database name"><input className={inputClass} value={form.database} onChange={(e) => set({ database: e.target.value })} /></Field>
           <Field label="Database user"><input className={inputClass} value={form.user} onChange={(e) => set({ user: e.target.value })} /></Field>
           <Field label="Web server port" hint="8082 stays clear of port 80, which K3s keeps."><input className={inputClass} inputMode="numeric" value={form.webPort} onChange={(e) => set({ webPort: e.target.value })} /></Field>
           <Field label="Load balancer port" hint="The address visitors use."><input className={inputClass} inputMode="numeric" value={form.lbPort} onChange={(e) => set({ lbPort: e.target.value })} /></Field>
         </div>
+          </>
+        )}
         <ul className="space-y-1 text-sm">
           {wanted.parts.map((p) => <li key={p.key}>{p.label} on <strong>{p.node.name}</strong></li>)}
         </ul>
         <p className="text-xs text-slate-500">
-          We start the database first, then the web servers once it runs, then the load balancer pointed at them. Each runs in Docker, installed first if missing, so the first time can take several minutes. A database password is made for you.
+          {monitoring
+            ? "We start a node exporter on every node, then Prometheus pointed at them, then Grafana pointed at Prometheus with a ready-made dashboard. Each runs in Docker, installed first if missing, so the first time can take several minutes. Sign in to Grafana as admin with the password shown after you build it."
+            : "We start the database first, then the web servers once it runs, then the load balancer pointed at them. Each runs in Docker, installed first if missing, so the first time can take several minutes. A database password is made for you."}
         </p>
         {problems.length > 0 && <ul role="alert" className="list-disc pl-5 text-sm text-amber-700 dark:text-amber-400">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
         {deploy.error && <ErrorState error={deploy.error} />}
@@ -129,12 +147,12 @@ export default function NodeDeploy({ plan, nodes }: { plan: NodePlan; nodes: PiN
       ))}
       {allRunning && url && (
         <a className="inline-flex items-center gap-1 text-sm text-indigo-600 hover:underline dark:text-indigo-400" href={url} target="_blank" rel="noreferrer">
-          Open the site and finish WordPress setup <ExternalLink size={14} aria-hidden />
+          {monitoring ? "Open Grafana" : "Open the site and finish WordPress setup"} <ExternalLink size={14} aria-hidden />
         </a>
       )}
       {shownPassword && (
         <div className="space-y-2 rounded-md bg-slate-100 p-3 text-sm dark:bg-slate-800">
-          <p>Database password. Write it down: it is shown only here and is gone once you reload or leave this page.</p>
+          <p>{monitoring ? "Grafana admin password." : "Database password."} Write it down: it is shown only here and is gone once you reload or leave this page.</p>
           <p className="select-all font-mono">{shownPassword}</p>
           <Button variant="outline" onClick={() => { shownPassword = null; redraw((n) => n + 1); }}>I have saved it</Button>
         </div>

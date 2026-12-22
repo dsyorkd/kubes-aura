@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AppStatus, PiNode } from "@/api/types";
 import { PROJECTS, layoutComponents } from "./catalog";
-import { buildProblems, nextStep, partsFrom, settingsFor, siteUrl, type BuildSettings, type Phases } from "./nodeBuild";
+import { buildProblems, monitoringBuildProblems, monitoringParts, nextStep, partsFrom, settingsFor, siteUrl, type BuildSettings, type Phases } from "./nodeBuild";
 import { planOnNodes } from "./placement";
 
 const GB = 1024 ** 3;
@@ -91,5 +91,45 @@ describe("primary and replica", () => {
     expect(settingsFor(dbs[0], five, s)).toMatchObject({ replication: "primary", repl_password: "replpass12", database: "app" });
     expect(settingsFor(dbs[1], five, s)).toEqual({ password: "longenough", replication: "replica", primary_host: dbs[0].node.ip_address, repl_password: "replpass12" });
     expect(settingsFor(five.find((p) => p.key === "wordpress-1")!, five, s).db_host).toBe(dbs[0].node.ip_address);
+  });
+});
+
+describe("monitoring on nodes", () => {
+  const mon = PROJECTS.find((p) => p.id === "monitoring")!;
+  const two = mon.layouts!.find((l) => l.id === "two")!;
+  const one = mon.layouts!.find((l) => l.id === "one")!;
+  const placedTwo = planOnNodes(layoutComponents(mon, two), nodes).placed;
+  const built = monitoringParts(placedTwo, nodes);
+  const exporters = built.parts.filter((p) => p.app === "nodeexporter");
+  const prom = built.parts.find((p) => p.app === "prometheus")!;
+  const graf = built.parts.find((p) => p.app === "grafana")!;
+  const ms: BuildSettings = { ...s, exporterPort: "19100", promPort: "9090", grafanaPort: "3000", dashboard: '{"uid":"x"}' };
+
+  it("puts an exporter on every node, Prometheus on the metrics node and Grafana on the dashboards node", () => {
+    expect(exporters).toHaveLength(nodes.length);
+    expect(prom.node.id).not.toBe(graf.node.id);
+  });
+  it("runs both on one node for the combined layout", () => {
+    const b = monitoringParts(planOnNodes(layoutComponents(mon, one), nodes).placed, nodes);
+    expect(b.parts.find((p) => p.app === "prometheus")!.node.id).toBe(b.parts.find((p) => p.app === "grafana")!.node.id);
+  });
+  it("starts exporters first, then Prometheus once they all run, then Grafana", () => {
+    const keys = (st: unknown) => (st as { parts: { key: string }[] }).parts.map((p) => p.key);
+    expect(keys(nextStep(built.parts, {}))).toEqual(exporters.map((e) => e.key));
+    const ph: Phases = Object.fromEntries(exporters.map((e) => [e.key, "running" as const]));
+    expect(keys(nextStep(built.parts, ph))).toEqual([prom.key]);
+    expect(keys(nextStep(built.parts, { ...ph, [prom.key]: "running" }))).toEqual([graf.key]);
+    expect(nextStep(built.parts, Object.fromEntries(built.parts.map((p) => [p.key, "running" as const]))).kind).toBe("done");
+  });
+  it("points Prometheus at every exporter and Grafana at Prometheus", () => {
+    expect(settingsFor(prom, built.parts, ms).targets.split(",")).toHaveLength(nodes.length);
+    expect(settingsFor(prom, built.parts, ms).targets).toContain(`${exporters[0].node.ip_address}:19100`);
+    expect(settingsFor(graf, built.parts, ms)).toMatchObject({ prometheus_url: `http://${prom.node.ip_address}:9090`, password: "longenough", web_port: "3000", dashboard: '{"uid":"x"}' });
+  });
+  it("links to Grafana and checks its settings", () => {
+    const status = () => ({ endpoints: [{ name: "web", port: 3000, protocol: "tcp" }] } as AppStatus);
+    expect(siteUrl(built.parts, status)).toBe(`http://${graf.node.ip_address}:3000/`);
+    expect(monitoringBuildProblems(ms)).toEqual([]);
+    expect(monitoringBuildProblems({ ...ms, grafanaPort: "0", password: "short" })).toHaveLength(2);
   });
 });

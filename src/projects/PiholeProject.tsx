@@ -44,6 +44,12 @@ export default function PiholeProject() {
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
           Pi-hole answers your network's DNS questions and refuses to answer for known ad and tracker sites. Point your router at it and every device is protected.
         </p>
+        <p className="mt-1 text-sm text-slate-500">
+          Have a Kubernetes cluster?{" "}
+          <Link className="text-emerald-600 hover:underline dark:text-emerald-400" to="/projects/pihole/place">
+            Build it there instead
+          </Link>
+        </p>
       </div>
       {nodes.length === 0 ? (
         <Card>
