@@ -19,3 +19,7 @@ Run the controller with `PI_CONTROLLER_ENVIRONMENT=development`; the initial adm
 - API types in `src/api/types.ts` mirror pi-controller's snake_case JSON models.
 - The access token is kept in memory; the refresh token is in `localStorage` so reloads keep the session.
 - Controls are gated by role (`viewer` < `operator` < `admin`), matching the backend.
+
+## Contributing
+
+Pull requests must meet [docs/PR_REQUIREMENTS.md](docs/PR_REQUIREMENTS.md). A reviewer agent reviews each one, and the PR gate workflow registers the approval once the checks pass.
