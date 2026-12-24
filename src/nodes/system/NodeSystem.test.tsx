@@ -396,8 +396,8 @@ describe("the SSH view", () => {
     installed: true, service: "ssh.service", service_state: "active", ports: [22], sessions: 1, settings_known: true, config_valid: true, dropins_read: true,
     settings: [{ name: "passwordauthentication", value: "no", source: "/etc/ssh/sshd_config.d/10-pi.conf:1", note: "/etc/ssh/sshd_config:5 also sets it to \"yes\", but the first value wins" }],
     users: [
-      { name: "alice", can_login: true, sudo: true, allowed: true, password_auth: "no", pubkey_auth: "yes", keys: [{ type: "ssh-ed25519", fingerprint: "SHA256:abc", comment: "alice@laptop", restrictions: "from=10.0.0.0/8", file: "/home/alice/.ssh/authorized_keys", line: 1 }] },
-      { name: "bob", can_login: true, allowed: false, password_auth: "no", pubkey_auth: "yes" },
+      { name: "alice", can_login: true, sudo: true, allowed: true, answered: true, password_auth: "no", pubkey_auth: "yes", keys: [{ type: "ssh-ed25519", fingerprint: "SHA256:abc", comment: "alice@laptop", restrictions: "from=10.0.0.0/8", file: "/home/alice/.ssh/authorized_keys", line: 1 }] },
+      { name: "bob", can_login: true, allowed: false, answered: true, password_auth: "no", pubkey_auth: "yes" },
     ],
     host_keys: [{ type: "ssh-ed25519", fingerprint: "SHA256:hostkey" }],
     warnings: ["root may log in with a password"],
@@ -420,9 +420,28 @@ describe("the SSH view", () => {
     expect(out).toContain("SHA256:hostkey");
     expect(sshLoginHow(data.users[0])).toBe("1 key");
     expect(sshLoginHow(data.users[1])).toContain("allow and deny lists");
-    expect(sshLoginHow({ name: "x", can_login: true, allowed: true, password_auth: "no", pubkey_auth: "yes" })).toContain("cannot log in");
-    expect(sshLoginHow({ name: "x", can_login: true, allowed: true, password_auth: "yes", keys: [{ type: "a", fingerprint: "b" }, { type: "a", fingerprint: "c" }] })).toBe("2 keys and password");
-    expect(sshLoginHow({ name: "r", can_login: true, allowed: false, root_login: "no" })).toBe("root login is off");
+    expect(sshLoginHow({ name: "x", can_login: true, allowed: true, answered: true, password_auth: "no", pubkey_auth: "yes" })).toContain("cannot log in");
+    expect(sshLoginHow({ name: "x", can_login: true, allowed: true, answered: true, password_auth: "yes", keys: [{ type: "a", fingerprint: "b" }, { type: "a", fingerprint: "c" }] })).toBe("2 keys and password");
+    expect(sshLoginHow({ name: "r", can_login: true, allowed: false, answered: true, root_login: "no" })).toBe("root login is off");
+  });
+  it("says could not tell when sshd did not answer, never that the person cannot log in", () => {
+    expect(sshLoginHow({ name: "x", can_login: true, allowed: true, password_auth: "" })).toContain("could not tell");
+    const out = text(<SSHView data={{ installed: true, settings_known: false, users: [{ name: "x", can_login: true }] }} />);
+    expect(out).toContain("could not tell");
+    expect(out).not.toContain("cannot log in");
+  });
+  it("does not say cannot log in when keys or certificates may come from elsewhere", () => {
+    const u = { name: "x", can_login: true, allowed: true, answered: true, password_auth: "no", pubkey_auth: "yes" };
+    expect(sshLoginHow(u, true)).toBe("no key listed here");
+    const out = text(<SSHView data={{ installed: true, settings_known: true, other_login_sources: ["authorizedkeyscommand /usr/local/bin/keys %u"], users: [u] }} />);
+    expect(out).toContain("may also come from authorizedkeyscommand");
+    expect(out).toContain("no key listed here");
+    expect(out).not.toContain("cannot log in");
+  });
+  it("says what the settings were evaluated for when there are Match blocks, and when addresses differ", () => {
+    const out = text(<SSHView data={{ installed: true, settings_known: true, match_blocks: true, users: [{ name: "x", can_login: true, allowed: true, answered: true, address_dependent: true, password_auth: "no", keys: [{ type: "a", fingerprint: "SHA256:z" }] }] }} />);
+    expect(out).toContain("for a connection from the node itself");
+    expect(out).toContain("differs by address");
   });
   it("says so when sshd is not installed, did not answer, or does not accept its configuration", () => {
     expect(text(<SSHView data={{ installed: false }} />)).toContain("No SSH server is installed");

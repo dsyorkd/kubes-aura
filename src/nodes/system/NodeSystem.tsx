@@ -847,14 +847,20 @@ export function SSHCard({ nodeId }: { nodeId: number }) {
   return <SSHView data={q.data} />;
 }
 
-/** Whether a person could log in: a login shell, let in by the allow and deny lists, and a key or a password. */
-export function sshLoginHow(u: SSHUser): string {
+/**
+ * Whether a person could log in: a login shell, let in by the allow and deny lists, and a key or a password.
+ * It says "could not tell" when sshd did not answer for the account, and never "cannot log in" when keys or
+ * certificates may also come from somewhere that is not listed.
+ */
+export function sshLoginHow(u: SSHUser, otherSources = false): string {
   if (!u.can_login) return "no login shell";
+  if (!u.answered) return "could not tell (sshd did not say what it does)";
   if (!u.allowed) return u.root_login === "no" ? "root login is off" : "not let in by sshd's allow and deny lists";
   const how: string[] = [];
   if ((u.keys?.length ?? 0) > 0 && u.pubkey_auth !== "no") how.push(`${u.keys!.length} key${u.keys!.length === 1 ? "" : "s"}`);
   if (u.password_auth === "yes") how.push("password");
-  return how.length ? how.join(" and ") : "cannot log in (no key, no password)";
+  if (how.length === 0) return otherSources ? "no key listed here" : "cannot log in (no key, no password)";
+  return how.join(" and ") + (u.address_dependent ? " (differs by address)" : "");
 }
 
 export function SSHView({ data }: { data: SSHResponse }) {
@@ -885,10 +891,14 @@ export function SSHView({ data }: { data: SSHResponse }) {
         )}
       </Card>
       <Card title="Who can log in">
+        {(data.other_login_sources?.length ?? 0) > 0 && (
+          <p className="mb-2 text-sm text-amber-300" role="alert">Keys or certificates may also come from {data.other_login_sources!.join("; ")}, so the key list is not everything that lets people in.</p>
+        )}
+        {data.match_blocks && <p className="mb-2 text-xs text-slate-400">This is what sshd does for a connection from the node itself. A Match rule for some addresses can change it.</p>}
         {users.length === 0 ? <Empty>No accounts with a login shell.</Empty> : (
           <DataTable rows={users} rowKey={(u) => u.name} columns={[
             { header: "Account", cell: (u) => <span>{u.name}{u.sudo && <span className="ml-2 text-xs text-slate-400">can use sudo</span>}</span> },
-            { header: "Can log in with", cell: (u) => sshLoginHow(u) },
+            { header: "Can log in with", cell: (u) => sshLoginHow(u, (data.other_login_sources?.length ?? 0) > 0) },
             { header: "Keys", cell: (u) => (u.keys?.length ?? 0) === 0 ? "–" : (
               <ul className="space-y-1">{u.keys!.map((k) => (
                 <li key={`${k.file}-${k.line}-${k.fingerprint}`} className="text-xs">
