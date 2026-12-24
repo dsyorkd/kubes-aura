@@ -7,6 +7,7 @@ import type { AppStatus, PiNode } from "@/api/types";
 import { Button, Card, ErrorState, Field, LinkButton, Loading, StatusBadge, inputClass } from "@/components/ui";
 import { usableNodes } from "./catalog";
 import { adminUrl, failureHint, formProblems, isPresent, phaseLabel, settingsOf } from "./pihole";
+import { clearOnSignOut } from "@/lib/sessionSecrets";
 
 const APP = "pihole";
 const GB = 1024 ** 3;
@@ -16,6 +17,7 @@ const GB = 1024 ** 3;
  * user has copied it. It is deliberately not written to storage: a reload loses it, and it can be reset on the node.
  */
 let freshPassword: { nodeId: number; password: string } | null = null;
+clearOnSignOut(() => { freshPassword = null; });
 const savedPassword = (nodeId: number): string | null => (freshPassword?.nodeId === nodeId ? freshPassword.password : null);
 
 const describe = (n: PiNode) => `${n.name} · ${n.memory ? `${Math.round(n.memory / GB)} GB` : "? GB"} · ${n.ip_address}`;

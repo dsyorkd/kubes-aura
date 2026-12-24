@@ -14,6 +14,7 @@ import { usableNodes } from "./catalog";
 import { NODE_DASHBOARD } from "./k8smonitoring";
 import { failureHint, isPresent, phaseLabel } from "./pihole";
 import type { NodePlan } from "./placement";
+import { clearOnSignOut } from "@/lib/sessionSecrets";
 
 const badge = (s?: AppStatus) => (s?.phase === "running" ? "ready" : s?.phase === "failed" ? "failed" : s?.phase === "stopped" ? "maintenance" : "provisioning");
 
@@ -23,6 +24,7 @@ const badge = (s?: AppStatus) => (s?.phase === "running" ? "ready" : s?.phase ==
  */
 let pending: { parts: NodePart[]; settings: BuildSettings } | null = null;
 let shownPassword: string | null = null;
+clearOnSignOut(() => { pending = null; shownPassword = null; });
 /** Nodes whose agent refused the bind_address setting, so their app listens on every interface until the agent is updated. */
 const olderAgents = new Set<string>();
 
