@@ -332,15 +332,25 @@ const CHANGE_KINDS = [
   { kind: "timezone", label: "Time zone" },
   { kind: "ntp", label: "Time servers" },
   { kind: "dns", label: "DNS" },
+  { kind: "network", label: "Network device" },
 ] as const;
 
 const words = (v: string) => v.split(/[\s,]+/).filter(Boolean);
 
 /** Builds the request for a form's values; null while a required value is missing. */
-export function changeRequest(kind: SystemChangeRequest["kind"], v: { text: string; search: string }, allowNetboot: boolean): SystemChangeRequest | null {
+export interface ChangeValues { text: string; search: string; method?: "dhcp" | "static"; address?: string; gateway?: string; allowPath?: boolean }
+
+export function changeRequest(kind: SystemChangeRequest["kind"], v: ChangeValues, allowNetboot: boolean): SystemChangeRequest | null {
   const text = v.text.trim();
   if (!text) return null;
   switch (kind) {
+    case "network": {
+      const method = v.method ?? "dhcp";
+      const address = (v.address ?? "").trim();
+      if (method === "static" && !address) return null;
+      return { kind, interface: text, ipv4_method: method, ipv4_address: method === "static" ? address : undefined,
+        ipv4_gateway: method === "static" ? (v.gateway ?? "").trim() || undefined : undefined, allow_path: v.allowPath || undefined };
+    }
     case "hostname": return { kind, hostname: text };
     case "timezone": return { kind, timezone: text };
     case "ntp": return { kind, ntp_servers: words(text) };
@@ -358,13 +368,19 @@ export function SystemChanges({ nodeId, inv }: { nodeId: number; inv: SystemInve
   const [text, setText] = useState("");
   const [search, setSearch] = useState("");
   const [allowNetboot, setAllowNetboot] = useState(false);
+  const [method, setMethod] = useState<"dhcp" | "static">("dhcp");
+  const [address, setAddress] = useState("");
+  const [gateway, setGateway] = useState("");
+  const [allowPath, setAllowPath] = useState(false);
   const plan = usePlanSystemChange(nodeId);
   const apply = useApplySystemChange(nodeId);
-  const req = changeRequest(kind, { text, search }, allowNetboot);
-  const pick = (k: SystemChangeRequest["kind"]) => { setKind(k); setText(""); setSearch(""); plan.reset(); apply.reset(); };
+  const req = changeRequest(kind, { text, search, method, address, gateway, allowPath }, allowNetboot);
+  const reset = () => { plan.reset(); apply.reset(); };
+  const pick = (k: SystemChangeRequest["kind"]) => { setKind(k); setText(""); setSearch(""); reset(); };
   const hint: Record<string, string> = {
     hostname: inv.hostname ?? "pi-04", timezone: inv.time?.timezone || "Europe/Berlin",
     ntp: (inv.time?.servers ?? []).join(" ") || "192.168.4.1 pool.ntp.org", dns: (inv.dns?.servers ?? []).join(" ") || "192.168.4.1",
+    network: "interface, for example eth0",
   };
   return (
     <Card title="Change settings">
@@ -374,7 +390,7 @@ export function SystemChanges({ nodeId, inv }: { nodeId: number; inv: SystemInve
         ))}
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-        <input aria-label="New value" placeholder={hint[kind]} value={text} onChange={(e) => { setText(e.target.value); plan.reset(); apply.reset(); }}
+        <input aria-label={kind === "network" ? "Interface" : "New value"} placeholder={hint[kind]} value={text} onChange={(e) => { setText(e.target.value); plan.reset(); apply.reset(); }}
           className="min-w-48 flex-1 rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1.5 placeholder:text-slate-500" />
         {kind === "dns" && (
           <input aria-label="Search domains" placeholder="search domains (optional)" value={search} onChange={(e) => { setSearch(e.target.value); plan.reset(); apply.reset(); }}
@@ -382,7 +398,26 @@ export function SystemChanges({ nodeId, inv }: { nodeId: number; inv: SystemInve
         )}
         <Button disabled={!req || plan.isPending || apply.isPending} onClick={() => req && plan.mutate(req)}>Review</Button>
       </div>
-      {kind === "dns" && inv.netboot && (
+      {kind === "network" && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+          <select aria-label="Address method" value={method} onChange={(e) => { setMethod(e.target.value as "dhcp" | "static"); reset(); }}
+            className="rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1.5">
+            <option value="dhcp">DHCP (automatic)</option>
+            <option value="static">Fixed address</option>
+          </select>
+          {method === "static" && <>
+            <input aria-label="Address" placeholder="192.168.4.20/24" value={address} onChange={(e) => { setAddress(e.target.value); reset(); }}
+              className="min-w-40 flex-1 rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1.5 placeholder:text-slate-500" />
+            <input aria-label="Gateway" placeholder="gateway (optional)" value={gateway} onChange={(e) => { setGateway(e.target.value); reset(); }}
+              className="min-w-40 flex-1 rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1.5 placeholder:text-slate-500" />
+          </>}
+          <label className="flex items-center gap-2 text-amber-300">
+            <input type="checkbox" checked={allowPath} onChange={(e) => { setAllowPath(e.target.checked); reset(); }} />
+            If this is the connection this node is reached through, I understand it can lose it. It rolls back by itself unless it is confirmed.
+          </label>
+        </div>
+      )}
+      {(kind === "dns" || kind === "network") && inv.netboot && (
         <label className="mt-2 flex items-center gap-2 text-sm text-amber-300">
           <input type="checkbox" checked={allowNetboot} onChange={(e) => setAllowNetboot(e.target.checked)} />
           This node boots from the network ({inv.netboot_reason}). I understand a wrong DNS setting can cut it off from its boot server.
