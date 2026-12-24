@@ -49,7 +49,11 @@ export function partsFrom(placed: { component: { role: string }; node?: PiNode }
   return { parts };
 }
 
-export type Phases = Record<string, AppPhase | undefined>;
+/**
+ * What each part's node reports. "unknown" means the node has not answered yet (still loading, or unreachable):
+ * that is never taken to mean "not deployed", or a page that merely hasn't heard back would deploy the part again.
+ */
+export type Phases = Record<string, AppPhase | "unknown" | undefined>;
 
 export type Step =
   | { kind: "deploy"; parts: NodePart[] }
@@ -81,7 +85,10 @@ export function nextStep(parts: NodePart[], ph: Phases): Step {
   const failed = parts.find((p) => ph[p.key] === "failed");
   if (failed) return { kind: "failed", part: failed };
 
-  const todo = parts.filter((p) => !isPresent(ph[p.key]) && needs(p, parts).every((n) => running(ph, n)));
+  const unheard = parts.find((p) => ph[p.key] === "unknown");
+  if (unheard) return { kind: "wait", why: `Waiting to hear from ${unheard.node.name} before deciding what to start.` };
+
+  const todo = parts.filter((p) => !isPresent(ph[p.key] as AppPhase | undefined) && needs(p, parts).every((n) => running(ph, n)));
   if (todo.length > 0) return { kind: "deploy", parts: todo };
 
   if (parts.every((p) => running(ph, p))) return { kind: "done" };

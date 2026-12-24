@@ -4,7 +4,8 @@ import { ExternalLink } from "lucide-react";
 import type { Cluster, PiNode } from "@/api/types";
 import { useAuth } from "@/auth/AuthContext";
 import { useApplyManifest, useKubeServices, usePods, useRemoveProjectNamespace, useWorkloads } from "@/explorer/hooks";
-import { Button, ErrorState, Field, StatusBadge, inputClass } from "@/components/ui";
+import { Button, ErrorState, Field, Loading, StatusBadge, inputClass } from "@/components/ui";
+import { deployView } from "./deployState";
 import type { Component, Project } from "./catalog";
 import { monitoringObjects, monitoringProblems, type MonitoringDeploy } from "./k8smonitoring";
 import { piholeObjects, piholeProblems, type PiholeDeploy } from "./k8spihole";
@@ -71,6 +72,11 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
   const problems = pihole ? piholeProblems(piSettings(preview)) : monitoring ? monitoringProblems(monSettings(preview)) : deployProblems(settings(preview));
 
   if (!can("admin")) return <p className="text-sm text-amber-700 dark:text-amber-400">Deploying onto a cluster needs an admin account.</p>;
+  // Never show the build form until the cluster has said nothing is deployed: while loading or after an error it
+  // would look like an empty cluster, and building would replace the password of a site that is already running.
+  const view = deployView(workloads);
+  if (view === "loading" && !apply.isPending && !apply.isSuccess) return <Loading />;
+  if (view === "error") return <ErrorState error={workloads.error} />;
 
   function start() {
     const pw = makePassword();
