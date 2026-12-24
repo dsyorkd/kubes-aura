@@ -95,7 +95,7 @@ export const useSSH = (nodeId: number) =>
     retry: false,
   });
 
-export interface SecurityAutoUpdates { tool?: string; installed?: boolean; enabled?: boolean; known?: boolean; detail?: string }
+export interface SecurityAutoUpdates { tool?: string; installed?: boolean; enabled?: boolean; known?: boolean; detail?: string; installs?: "security" | "all" | "listed" | "unknown"; origins?: string[] }
 export interface SecurityJail { name: string; currently_banned?: number; total_banned?: number; currently_failed?: number }
 export interface SecurityFail2ban { installed?: boolean; active?: boolean; known?: boolean; jails?: SecurityJail[]; other_tool?: string; detail?: string }
 export interface SecurityMAC { system?: string; mode?: string; profiles_enforce?: number; profiles_complain?: number; known?: boolean; detail?: string }

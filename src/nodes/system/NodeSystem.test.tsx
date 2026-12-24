@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/client";
 import type { FirewallFamily } from "@/api/hooks";
-import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, SSHView, SecurityView, AutoUpdatesControl, autoUpdatesRequest, SSHControls, SSHKeys, addKeyRequest, removeKeyRequest, keyTextProblem, CloseOldSSHPort, closeOldPortRequest, sshRequest, sshLoginHow, firewallRequest, firewallScope, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, PlanError, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
+import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, SSHView, SecurityView, AutoUpdatesControl, autoUpdatesRequest, updateScopeText, SSHControls, SSHKeys, addKeyRequest, removeKeyRequest, keyTextProblem, CloseOldSSHPort, closeOldPortRequest, sshRequest, sshLoginHow, firewallRequest, firewallScope, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, PlanError, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
 import type { SystemInventory } from "./types";
 
 const text = (el: React.ReactElement) => renderToString(el).split("<!-- -->").join("");
@@ -588,5 +588,24 @@ describe("automatic security updates control", () => {
     const unknown = wrap(<AutoUpdatesControl nodeId={1} data={{ tool: "dnf-automatic", installed: true, known: false }} />);
     expect(unknown).toContain("could not say");
     expect(unknown).not.toContain("Turn on");
+  });
+});
+
+describe("what automatic updates will install", () => {
+  it("says dnf-automatic installs everything unless upgrade_type is security", () => {
+    const dnf = { tool: "dnf-automatic", installed: true, known: true, enabled: false, installs: "all" as const, detail: "upgrade_type = default" };
+    expect(updateScopeText(dnf)).toContain("every available update, not only security ones");
+    expect(updateScopeText(dnf)).toContain("upgrade_type = security");
+    const html = renderToString(<QueryClientProvider client={new QueryClient()}><AutoUpdatesControl nodeId={1} data={dnf} /></QueryClientProvider>);
+    expect(html).toContain("not only security ones");
+    expect(html.indexOf("not only security ones")).toBeLessThan(html.indexOf("Turn on"));
+    expect(updateScopeText({ ...dnf, installs: "security" })).toBe("A run installs security updates only.");
+  });
+  it("lists apt's allowed origins and admits when the node could not tell", () => {
+    const apt = { tool: "unattended-upgrades", installed: true, known: true, enabled: true, installs: "listed" as const, origins: ["${distro_id}:${distro_codename}-security", "${distro_id}ESM:${distro_codename}"] };
+    expect(updateScopeText(apt)).toContain("-security, ${distro_id}ESM");
+    expect(updateScopeText(apt)).toContain("not always security only");
+    expect(updateScopeText({ tool: "dnf-automatic", installed: true })).toContain("could not say which updates");
+    expect(updateScopeText({ tool: "none", installed: false })).toBe("");
   });
 });

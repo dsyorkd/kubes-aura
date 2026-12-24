@@ -1125,6 +1125,21 @@ export function SecurityCard({ nodeId }: { nodeId: number }) {
   );
 }
 
+/** In words, what a run of the node's own update tool will install. The node reports it; nothing is assumed. */
+export function updateScopeText(au?: SecurityResponse["auto_updates"]): string {
+  if (!au?.installed) return "";
+  switch (au.installs) {
+    case "security":
+      return "A run installs security updates only.";
+    case "all":
+      return "A run installs every available update, not only security ones. To limit it to security updates, set upgrade_type = security in /etc/dnf/automatic.conf.";
+    case "listed":
+      return `A run installs updates from the origins apt is set to allow (${(au.origins ?? []).join(", ")}). That is set in /etc/apt/apt.conf.d/50unattended-upgrades and is not always security only.`;
+    default:
+      return "The node could not say which updates a run installs.";
+  }
+}
+
 /** What to send to turn automatic security updates on or off. */
 export function autoUpdatesRequest(on: boolean): SystemChangeRequest {
   return { kind: "security", security_action: "auto_updates", security_enabled: on ? "yes" : "no" };
@@ -1142,10 +1157,11 @@ export function AutoUpdatesControl({ nodeId, data }: { nodeId: number; data?: Se
   const req = want === null ? null : autoUpdatesRequest(want);
   const start = (on: boolean) => { setWant(on); apply.reset(); plan.mutate(autoUpdatesRequest(on)); };
   return (
-    <Card title="Automatic security updates">
+    <Card title="Automatic updates">
       <p className="text-sm text-slate-300">
         {known ? <>Now <strong>{data?.enabled ? "on" : "off"}</strong> ({data?.tool}).</> : data?.installed ? "The node could not say whether they are on." : "No automatic update tool is installed on this node. Install unattended-upgrades or dnf-automatic from the Updates section first."}
       </p>
+      {updateScopeText(data) && <p className="mt-2 text-sm text-slate-300" data-testid="update-scope">{updateScopeText(data)}</p>}
       {known && (
         <div className="mt-3 flex gap-2">
           <Button disabled={plan.isPending || apply.isPending || data?.enabled === true} onClick={() => start(true)}>Turn on</Button>
