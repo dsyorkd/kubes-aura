@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import clsx from "clsx";
-import { useApplySystemChange, useFirewall, useSSH, type SSHResponse, type SSHUser, type FirewallResponse, useDiskHealth, useRefreshDiskHealth, type DiskHealthResponse, useLatestSystemChange, useRetryRollback, usePlanSystemChange, usePackageJob, usePreviewPackages, useNodeSystem, useServiceAction, useServiceLogs, useStartPackageJob, type PackagePreview, type ServiceActionName, type SystemChangePlan, type SystemChangeRequest, type SystemChangeResult } from "@/api/hooks";
+import { useApplySystemChange, useFirewall, useSSH, type SSHResponse, type SSHUser, useSecurity, type SecurityResponse, type FirewallResponse, useDiskHealth, useRefreshDiskHealth, type DiskHealthResponse, useLatestSystemChange, useRetryRollback, usePlanSystemChange, usePackageJob, usePreviewPackages, useNodeSystem, useServiceAction, useServiceLogs, useStartPackageJob, type PackagePreview, type ServiceActionName, type SystemChangePlan, type SystemChangeRequest, type SystemChangeResult } from "@/api/hooks";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/auth/AuthContext";
 import { ApiError } from "@/api/client";
 import { Button, Card, CodeBlock, DataTable, Empty, ErrorState, Loading, StatusBadge, fmtBytes, fmtTime } from "@/components/ui";
 import type { BlockDevice, ServiceEntry, SystemInventory } from "./types";
 
-const SECTIONS = ["Storage", "Services", "Updates", "Time and DNS", "Firewall", "SSH"] as const;
+const SECTIONS = ["Storage", "Services", "Updates", "Time and DNS", "Firewall", "SSH", "Security"] as const;
 type Section = (typeof SECTIONS)[number];
 
 /** The node's operating system, read live from its agent. Read only for now. */
@@ -44,7 +44,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
         )}
       </Card>
       <nav className="flex gap-1 border-b border-slate-700/60" aria-label="System sections">
-        {SECTIONS.filter((s) => (s !== "Firewall" && s !== "SSH") || can("admin")).map((s) => (
+        {SECTIONS.filter((s) => (s !== "Firewall" && s !== "SSH" && s !== "Security") || can("admin")).map((s) => (
           <button key={s} type="button" onClick={() => setSection(s)} aria-current={s === section}
             className={clsx("px-3 py-2 text-sm", s === section ? "border-b-2 border-indigo-400 text-slate-100" : "text-slate-400 hover:text-slate-200")}>
             {s}{s === "Updates" && (inv.updates?.length ?? 0) > 0 ? ` (${inv.updates!.length})` : ""}
@@ -56,6 +56,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
       {section === "Updates" && <><Updates inv={inv} />{can("admin") && inv.package_manager && <PackageActions nodeId={nodeId} inv={inv} />}</>}
       {section === "Firewall" && can("admin") && <FirewallCard nodeId={nodeId} inv={inv} />}
       {section === "SSH" && can("admin") && <SSHCard nodeId={nodeId} />}
+      {section === "Security" && can("admin") && <SecurityCard nodeId={nodeId} />}
       {section === "Time and DNS" && <><TimeAndDns inv={inv} />{can("admin") && <SystemChanges nodeId={nodeId} inv={inv} />}</>}
     </div>
   );
@@ -1011,6 +1012,98 @@ export function SSHView({ data }: { data: SSHResponse }) {
           ]} />
         </Card>
       )}
+    </div>
+  );
+}
+
+
+/** The node's security posture. Read only; things that could not be read say so instead of looking fine. */
+export function SecurityCard({ nodeId }: { nodeId: number }) {
+  const q = useSecurity(nodeId);
+  if (q.isLoading) return <Card title="Security"><Empty>Reading the security settings…</Empty></Card>;
+  if (isAgentTooOld(q.error)) return <AgentTooOld />;
+  if (q.error || !q.data) return <Card title="Security"><ErrorState error={q.error ?? new Error("No answer")} /></Card>;
+  return <SecurityView data={q.data} />;
+}
+
+const accountStateText: Record<string, string> = { ok: "password set", empty_password: "empty password", locked: "locked", expired: "expired", unknown: "could not tell" };
+
+export function SecurityView({ data }: { data: SecurityResponse }) {
+  const au = data.auto_updates;
+  const f2b = data.fail2ban;
+  const mac = data.mac;
+  const logins = data.logins;
+  const accounts = data.accounts ?? [];
+  const rules = data.sudo_rules ?? [];
+  return (
+    <div className="space-y-4">
+      {(data.warnings?.length ?? 0) > 0 && (
+        <Card title="Needs attention">
+          <ul className="list-disc space-y-1 pl-5 text-sm text-amber-300" role="alert">{data.warnings!.map((w) => <li key={w}>{w}</li>)}</ul>
+        </Card>
+      )}
+      <Card title="Protection">
+        <ul className="space-y-2 text-sm">
+          <li>
+            <span className="text-slate-400">Automatic security updates:</span>{" "}
+            {!au ? "could not tell" : au.installed ? <><StatusBadge status={au.enabled ? "ready" : "degraded"} label={`${au.tool} ${au.enabled ? "on" : au.known ? "off" : "could not tell"}`} /> <span className="text-slate-400">{au.detail}</span></> : <span className="text-amber-300">{au.known ? "none installed" : "could not tell"}</span>}
+          </li>
+          <li>
+            <span className="text-slate-400">Blocking repeated failed logins:</span>{" "}
+            {!f2b ? "could not tell" : f2b.installed ? (
+              <>
+                <StatusBadge status={f2b.active ? "ready" : "degraded"} label={f2b.active ? "fail2ban running" : f2b.known ? "fail2ban not running" : "fail2ban: could not tell"} />{" "}
+                <span className="text-slate-400">{f2b.detail}</span>
+                {(f2b.jails?.length ?? 0) > 0 && <ul className="mt-1 text-xs text-slate-400">{f2b.jails!.map((j) => <li key={j.name}>{j.name}: {j.currently_banned ?? 0} banned now, {j.total_banned ?? 0} in total</li>)}</ul>}
+              </>
+            ) : <span className={f2b.other_tool ? "text-slate-300" : "text-amber-300"}>{f2b.other_tool ? `${f2b.other_tool} is installed (not looked into)` : "fail2ban is not installed"}</span>}
+          </li>
+          <li>
+            <span className="text-slate-400">Mandatory access control:</span>{" "}
+            {!mac ? "could not tell" : mac.system === "none" ? <span className="text-amber-300">none active</span> : (
+              <><StatusBadge status={mac.mode === "enforcing" || mac.mode === "enabled" ? "ready" : "degraded"} label={`${mac.system === "selinux" ? "SELinux" : "AppArmor"} ${mac.mode ?? ""}`.trim()} />{" "}
+                {mac.system === "apparmor" && <span className="text-slate-400">{mac.profiles_enforce ?? 0} profiles enforcing, {mac.profiles_complain ?? 0} only complaining</span>}
+                {mac.detail && <span className="text-slate-400"> {mac.detail}</span>}</>
+            )}
+          </li>
+        </ul>
+      </Card>
+      <Card title="Failed SSH logins">
+        {!logins?.known ? <Empty>{logins?.detail || "Could not read the log."}</Empty> : (logins.total ?? 0) === 0 ? <Empty>None in the last {logins.window}.</Empty> : (
+          <>
+            <p className="mb-2 text-sm">{logins.total} in the last {logins.window}. Most frequent:</p>
+            <DataTable rows={logins.top ?? []} rowKey={(l) => `${l.user}@${l.source}`} columns={[
+              { header: "Account tried", cell: (l) => <span className="font-mono">{l.user || "(empty)"}</span> },
+              { header: "From", cell: (l) => <span className="font-mono">{l.source}</span> },
+              { header: "Times", cell: (l) => l.count ?? 0 },
+              { header: "Last", cell: (l) => <span className="text-slate-400">{l.last || "–"}</span> },
+            ]} />
+          </>
+        )}
+      </Card>
+      <Card title="Accounts that can log in">
+        {!data.accounts_known ? <Empty>Could not read the password file (it needs root), so the state of passwords is unknown.</Empty> : accounts.length === 0 ? <Empty>None.</Empty> : (
+          <DataTable rows={accounts} rowKey={(a) => a.name} columns={[
+            { header: "Account", cell: (a) => <span>{a.name}{a.uid === 0 && <span className="ml-2 text-xs text-amber-300">user id 0</span>}</span> },
+            { header: "Password", cell: (a) => <span className={a.state === "empty_password" ? "text-rose-300" : a.state === "ok" ? "" : "text-slate-400"}>{accountStateText[a.state ?? "unknown"] ?? a.state}{a.never_expires && a.state === "ok" ? ", never expires" : ""}</span> },
+            { header: "Sudo", cell: (a) => a.sudo ? "full root" : a.limited_sudo ? <span className="text-amber-300">limited, may still reach root</span> : "–" },
+            { header: "Notes", cell: (a) => a.note ? <span className="text-xs text-amber-300">{a.note}</span> : "–" },
+          ]} />
+        )}
+        {data.truncated && <p className="mt-2 text-xs text-slate-500">The list was cut short.</p>}
+      </Card>
+      <Card title="Sudo rules">
+        {!data.sudo_known && <p className="mb-2 text-sm text-amber-300" role="alert">This list is incomplete: {data.sudo_detail || "sudoers could not be read"}.</p>}
+        {rules.length === 0 ? <Empty>No rules read.</Empty> : (
+          <DataTable rows={rules} rowKey={(r) => `${r.file}:${r.line}`} columns={[
+            { header: "Who", cell: (r) => <span className="font-mono">{r.who}</span> },
+            { header: "As", cell: (r) => <span className="font-mono text-xs">{r.run_as || "root"}</span> },
+            { header: "Commands", cell: (r) => <span className="font-mono text-xs">{r.all_commands ? "ALL" : r.commands}</span> },
+            { header: "Password", cell: (r) => r.nopasswd ? <span className="text-amber-300">not asked</span> : "asked" },
+            { header: "Where", cell: (r) => <span className="text-xs text-slate-400">{r.file}:{r.line}</span> },
+          ]} />
+        )}
+      </Card>
     </div>
   );
 }

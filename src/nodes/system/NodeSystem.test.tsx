@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/client";
 import type { FirewallFamily } from "@/api/hooks";
-import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, SSHView, SSHControls, CloseOldSSHPort, closeOldPortRequest, sshRequest, sshLoginHow, firewallRequest, firewallScope, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
+import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, SSHView, SecurityView, SSHControls, CloseOldSSHPort, closeOldPortRequest, sshRequest, sshLoginHow, firewallRequest, firewallScope, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
 import type { SystemInventory } from "./types";
 
 const text = (el: React.ReactElement) => renderToString(el).split("<!-- -->").join("");
@@ -487,5 +487,39 @@ describe("closing the old SSH port", () => {
     const out = text(<ChangePlan plan={{ summary: "Close the old SSH port", before: "", after: "", steps: [], warnings: [], refused: "every open SSH session is on a port that would be closed" }} onApply={() => undefined} />);
     expect(out).toContain("every open SSH session is on a port that would be closed");
     expect(out).toContain("disabled");
+  });
+});
+
+describe("the security view", () => {
+  it("shows protection, accounts, sudo rules and failed logins, and flags what needs attention", () => {
+    const out = text(<SecurityView data={{
+      warnings: ["the account open has an empty password"],
+      auto_updates: { tool: "unattended-upgrades", installed: true, enabled: true, known: true, detail: "runs from the timer" },
+      fail2ban: { installed: false, known: true },
+      mac: { system: "apparmor", mode: "enabled", profiles_enforce: 20, profiles_complain: 1, known: true },
+      logins: { known: true, total: 3, window: "24 hours", top: [{ user: "admin", source: "203.0.113.9", count: 3 }] },
+      accounts_known: true,
+      accounts: [{ name: "open", uid: 1001, state: "empty_password" }, { name: "backup", uid: 1002, state: "ok", limited_sudo: true, note: "limited sudo, which may still allow full root access" }, { name: "pi", uid: 1000, state: "ok", sudo: true, never_expires: true }],
+      sudo_known: false, sudo_detail: "/etc/sudoers defines aliases",
+      sudo_rules: [{ who: "pi", run_as: "ALL", all_commands: true, nopasswd: true, file: "/etc/sudoers.d/90-pi", line: 1 }],
+    }} />);
+    expect(out).toContain("Needs attention");
+    expect(out).toContain("empty password");
+    expect(out).toContain("unattended-upgrades on");
+    expect(out).toContain("fail2ban is not installed");
+    expect(out).toContain("20 profiles enforcing");
+    expect(out).toContain("203.0.113.9");
+    expect(out).toContain("limited, may still reach root");
+    expect(out).toContain("full root");
+    expect(out).toContain("never expires");
+    expect(out).toContain("This list is incomplete: /etc/sudoers defines aliases");
+    expect(out).toContain("not asked");
+  });
+  it("says could not tell instead of showing a clean bill of health", () => {
+    const out = text(<SecurityView data={{ auto_updates: { tool: "none", known: false }, logins: { known: false, detail: "no journal or auth log could be read" }, accounts_known: false, sudo_known: false }} />);
+    expect(out).toContain("could not tell");
+    expect(out).toContain("no journal or auth log could be read");
+    expect(out).toContain("state of passwords is unknown");
+    expect(out).toContain("This list is incomplete");
   });
 });
