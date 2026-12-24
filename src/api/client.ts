@@ -4,6 +4,9 @@ const BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "/api/
 const REFRESH_KEY = "pi-controller.refresh";
 // Sessions saved under the old product name stay signed in.
 const LEGACY_REFRESH_KEY = "kubes-aura.refresh";
+// A controller that sends the refresh token only as an HttpOnly cookie leaves nothing here to read. This marker says
+// this browser is signed in, so a reload knows to ask for a new access token. It is not a secret.
+const SIGNED_IN_KEY = "pi-controller.signed-in";
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public code?: string) {
@@ -12,8 +15,9 @@ export class ApiError extends Error {
   }
 }
 
-// The access token lives in memory only (15 min TTL). The refresh token is kept
-// in localStorage so a reload doesn't force a re-login.
+// The access token lives in memory only (15 min TTL). The refresh token is an HttpOnly cookie the page cannot read.
+// Only a controller that still sends it in the body (an older one, or plain http to another address) leaves a copy in
+// localStorage, and that copy is removed as soon as a controller moves it into the cookie.
 let accessToken: string | null = null;
 let onSessionLost: () => void = () => {};
 let refreshing: Promise<TokenPair | null> | null = null;
@@ -27,10 +31,14 @@ let retrying = false;
 export const session = {
   get token() { return accessToken; },
   get refreshToken() { return localStorage.getItem(REFRESH_KEY) ?? localStorage.getItem(LEGACY_REFRESH_KEY); },
+  /** This browser has a session to refresh: a saved token, or the marker left when the cookie holds it. */
+  get signedIn() { return !!this.refreshToken || localStorage.getItem(SIGNED_IN_KEY) === "1"; },
   set(pair: TokenPair) {
     signOutNotice.set(false); // a new sign-in; the old warning no longer applies
     accessToken = pair.access_token;
-    localStorage.setItem(REFRESH_KEY, pair.refresh_token);
+    localStorage.setItem(SIGNED_IN_KEY, "1");
+    if (pair.refresh_token) localStorage.setItem(REFRESH_KEY, pair.refresh_token);
+    else localStorage.removeItem(REFRESH_KEY); // the cookie holds it now; a copy a script could read must not stay
     localStorage.removeItem(LEGACY_REFRESH_KEY); // an old token must not linger once the new one is saved
   },
   /** The controller could not be reached to refresh; the session is kept and the caller should try again. */
@@ -41,6 +49,7 @@ export const session = {
     accessToken = null;
     localStorage.removeItem(REFRESH_KEY);
     localStorage.removeItem(LEGACY_REFRESH_KEY);
+    localStorage.removeItem(SIGNED_IN_KEY);
   },
   onLost(fn: () => void) { onSessionLost = fn; },
 };
@@ -58,19 +67,20 @@ async function parse<T>(res: Response): Promise<T> {
 
 function send(path: string, init: RequestInit, withAuth: boolean) {
   const headers = new Headers(init.headers);
+  headers.set("X-Client-Type", "web"); // this page: the controller keeps its refresh token in a cookie
   if (init.body) headers.set("Content-Type", "application/json");
   if (withAuth && accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
   return fetch(`${BASE}${path}`, { ...init, headers });
 }
 
 export async function refreshSession(): Promise<TokenPair | null> {
-  const rt = session.refreshToken;
-  if (!rt) { retrying = false; return null; } // nothing to retry: it was removed (signed out in another tab)
+  const rt = session.refreshToken; // only an older controller leaves one to send; otherwise the cookie goes along by itself
+  if (!session.signedIn) { retrying = false; return null; } // nothing to retry: it was removed (signed out in another tab)
   const gen = generation;
   refreshing ??= (async () => {
     try {
       const res = await send("/auth/refresh", {
-        method: "POST", body: JSON.stringify({ refresh_token: rt }),
+        method: "POST", body: rt ? JSON.stringify({ refresh_token: rt }) : undefined,
       }, false);
       const pair = await parse<TokenPair>(res);
       if (gen !== generation) return null; // logged out while refreshing
@@ -95,7 +105,7 @@ export async function refreshSession(): Promise<TokenPair | null> {
 
 async function authed(path: string, init: RequestInit): Promise<Response> {
   let res = await send(path, init, true);
-  if (res.status === 401 && session.refreshToken) {
+  if (res.status === 401 && session.signedIn) {
     if (await refreshSession()) res = await send(path, init, true);
     else if (session.retrying) throw new ApiError(503, "The controller can't be reached right now. Trying again shortly.");
   }
@@ -143,8 +153,8 @@ export async function login(username: string, password: string): Promise<User> {
  */
 export function onSignedOutElsewhere(fn: () => void): () => void {
   const listener = (e: StorageEvent) => {
-    const ours = e.key === REFRESH_KEY || e.key === LEGACY_REFRESH_KEY;
-    if ((e.key === null || ours) && e.newValue === null && !session.refreshToken) fn();
+    const ours = e.key === REFRESH_KEY || e.key === LEGACY_REFRESH_KEY || e.key === SIGNED_IN_KEY;
+    if ((e.key === null || ours) && e.newValue === null && !session.signedIn) fn();
   };
   window.addEventListener("storage", listener);
   return () => window.removeEventListener("storage", listener);
@@ -166,26 +176,32 @@ export function logoutOnServer(): Promise<boolean> {
 
 let pendingLogout: Promise<boolean> | null = null;
 
+/** Ends every session of this user on every device (POST /auth/logout-all). Throws if the controller did not do it. */
+export async function logoutEverywhere(): Promise<void> {
+  await api.post<void>("/auth/logout-all");
+}
+
 /** The whole logout, refresh included, gives up after this, so a sign-in waiting on it is never held up for long. */
 export const LOGOUT_TIMEOUT_MS = 8000;
 
 async function endSessionOnServer(): Promise<boolean> {
   const access = accessToken;
   const refresh = session.refreshToken;
+  const signedIn = session.signedIn;
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), LOGOUT_TIMEOUT_MS);
   const post = (path: string, token: string | null, body?: unknown) =>
     fetch(`${BASE}${path}`, {
       signal: abort.signal,
       method: "POST",
-      headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { "Content-Type": "application/json" } : {}) },
+      headers: { "X-Client-Type": "web", ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { "Content-Type": "application/json" } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
   try {
     let res = access ? await post("/auth/logout", access) : null;
-    if ((!res || res.status === 401) && refresh) {
-      // The access token had expired: get a fresh one with the saved refresh token, then log out with it.
-      const r = await post("/auth/refresh", null, { refresh_token: refresh });
+    if ((!res || res.status === 401) && signedIn) {
+      // The access token had expired: get a fresh one with the saved refresh token or the cookie, then log out with it.
+      const r = await post("/auth/refresh", null, refresh ? { refresh_token: refresh } : undefined);
       if (r.status === 401 || r.status === 400) return true; // already invalid on the controller
       if (!r.ok) return false;
       const pair = (await r.json()) as TokenPair;
