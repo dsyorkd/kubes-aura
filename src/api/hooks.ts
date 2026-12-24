@@ -484,8 +484,8 @@ export const useFleetMetrics = (seconds: number, enabled: boolean) =>
 export const useNetworkMap = () =>
   useQuery({ queryKey: ["network", "map"], queryFn: () => api.get<NetworkMap>("/network/map"), refetchInterval: 30000 });
 
-export interface PowerPlan { action: "reboot" | "shutdown"; hostname: string; refused?: string; warnings: string[]; comes_back: "yes" | "no" | "unknown"; comes_back_detail: string; needs_hostname: boolean; digest: string }
-export interface PowerRequest { action: "reboot" | "shutdown"; confirm_hostname?: string; acknowledge?: boolean; plan_digest?: string }
+export interface PowerPlan { action: "reboot" | "shutdown"; hostname: string; refused?: string; warnings: string[]; comes_back: "yes" | "no" | "unknown"; comes_back_detail: string; needs_hostname: boolean; trial?: boolean; digest: string }
+export interface PowerRequest { action: "reboot" | "shutdown"; confirm_hostname?: string; acknowledge?: boolean; plan_digest?: string; trial?: boolean }
 export interface PowerState { action: string; state: "waiting" | "back" | "off" | "not_back" | "still_running"; started_at: string; seconds: number; detail?: string }
 
 /** What a reboot or shutdown would interrupt, from the node and from its cluster. Nothing is restarted (admins only). */
@@ -512,3 +512,42 @@ export const usePowerState = (nodeId: number) =>
     retry: false,
     refetchInterval: (q) => (q.state.data?.state === "waiting" ? 3000 : false),
   });
+
+/** The reboot that boots once with the staged kernel command line (admins only). Nothing is restarted by asking. */
+export function usePlanTrialReboot(nodeId: number) {
+  return useMutation({ mutationFn: () => api.post<PowerPlan>(`/nodes/${nodeId}/system/power/plan`, { action: "reboot", trial: true }) });
+}
+
+export interface BootSetting {
+  id: string; description?: string; range?: string; running?: string; in_file?: string; risk?: string; extra_yes?: boolean; offered?: boolean; not_offered?: string
+}
+export interface BootLineView {
+  loader?: string; unsupported?: string; running_line?: string; file_line?: string; one_time?: boolean; one_time_note?: string
+  state?: "none" | "staged" | "waiting" | "worked" | "not_applied" | "changed"
+  staged_line?: string; backup_line?: string; restore_help?: string; settings?: BootSetting[]; warnings?: string[]
+  before?: string; after?: string; netboot?: boolean; files?: string[]
+}
+export interface BootLineRequest {
+  action: "stage" | "set_permanent" | "make_permanent" | "discard" | "restore_backup"
+  setting?: string; value?: string; remove?: boolean; ack_risk?: boolean; dry_run?: boolean
+}
+
+/** The node's kernel command line and what can be changed (admins only). */
+export const useBootLine = (nodeId: number) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "bootline"],
+    queryFn: () => api.get<BootLineView>(`/nodes/${nodeId}/system/bootline`),
+    enabled: valid(nodeId),
+    refetchOnWindowFocus: false,
+    refetchInterval: (q) => (q.state.data?.state === "waiting" ? 5_000 : false),
+    retry: false,
+  });
+
+/** Stage, keep, discard or restore a change of the kernel command line. A dry run only says what would happen. */
+export function useBootLineAction(nodeId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (req: BootLineRequest) => api.post<BootLineView>(`/nodes/${nodeId}/system/bootline`, req),
+    onSettled: (_d, _e, req) => { if (!req.dry_run) qc.invalidateQueries({ queryKey: ["nodes", nodeId, "system"] }); },
+  });
+}
