@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import clsx from "clsx";
-import { useApplySystemChange, useDiskHealth, useRefreshDiskHealth, type DiskHealthResponse, useLatestSystemChange, usePlanSystemChange, usePackageJob, usePreviewPackages, useNodeSystem, useServiceAction, useServiceLogs, useStartPackageJob, type PackagePreview, type ServiceActionName, type SystemChangePlan, type SystemChangeRequest, type SystemChangeResult } from "@/api/hooks";
+import { useApplySystemChange, useDiskHealth, useRefreshDiskHealth, type DiskHealthResponse, useLatestSystemChange, useRetryRollback, usePlanSystemChange, usePackageJob, usePreviewPackages, useNodeSystem, useServiceAction, useServiceLogs, useStartPackageJob, type PackagePreview, type ServiceActionName, type SystemChangePlan, type SystemChangeRequest, type SystemChangeResult } from "@/api/hooks";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/auth/AuthContext";
 import { ApiError } from "@/api/client";
@@ -427,7 +427,6 @@ export function SystemChanges({ nodeId, inv }: { nodeId: number; inv: SystemInve
   const pick = (k: SystemChangeRequest["kind"]) => {
     setKind(k); setText(""); setSearch(""); setMethod("dhcp"); setAddress(""); setGateway(""); setAllowPath(false); setAllowNetboot(false); reset();
   };
-  const latest = useLatestSystemChange(nodeId);
   const hint: Record<string, string> = {
     hostname: inv.hostname ?? "pi-04", timezone: inv.time?.timezone || "Europe/Berlin",
     ntp: (inv.time?.servers ?? []).join(" ") || "192.168.4.1 pool.ntp.org", dns: (inv.dns?.servers ?? []).join(" ") || "192.168.4.1",
@@ -474,7 +473,7 @@ export function SystemChanges({ nodeId, inv }: { nodeId: number; inv: SystemInve
           This node boots from the network ({inv.netboot_reason}). I understand a wrong DNS setting can cut it off from its boot server.
         </label>
       )}
-      <StuckChange result={latest.data ?? undefined} />
+      <LatestChange nodeId={nodeId} />
       {plan.error && <ErrorState error={plan.error} />}
       {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => req && apply.mutate(req)} />}
       <ChangeOutcome result={apply.data} error={apply.error} />
@@ -482,11 +481,18 @@ export function SystemChanges({ nodeId, inv }: { nodeId: number; inv: SystemInve
   );
 }
 
+/** The newest change on the node, with a button to try its rollback again when that failed. */
+export function LatestChange({ nodeId }: { nodeId: number }) {
+  const latest = useLatestSystemChange(nodeId);
+  const retry = useRetryRollback(nodeId);
+  return <StuckChange result={latest.data ?? undefined} onRetry={(id) => retry.mutate(id)} busy={retry.isPending} error={retry.error} />;
+}
+
 /**
  * The newest change when it has not ended well: still waiting to be confirmed, being rolled back, or a
  * rollback that could not finish (the node may still be on the new setting).
  */
-export function StuckChange({ result }: { result?: SystemChangeResult }) {
+export function StuckChange({ result, onRetry, busy, error }: { result?: SystemChangeResult; onRetry?: (changeId: string) => void; busy?: boolean; error?: unknown }) {
   if (!result || !["pending_confirm", "reverting", "applying", "failed"].includes(result.state)) return null;
   const failed = result.state === "failed";
   return (
@@ -497,6 +503,13 @@ export function StuckChange({ result }: { result?: SystemChangeResult }) {
       </div>
       {result.detail && <p className={clsx("mt-1", failed ? "text-rose-300" : "text-amber-300")}>{result.detail}</p>}
       {result.state === "reverting" && <p className="mt-1 text-slate-400">The node is putting the old setting back and keeps trying until it works.</p>}
+      {result.can_retry_rollback && onRetry && (
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <Button variant="outline" disabled={busy} onClick={() => onRetry(result.change_id)}>Try the rollback again</Button>
+          <span className="text-xs text-slate-400">Put right whatever stopped it first (NetworkManager running, the link back), then try. Nothing else changes until it ends.</span>
+        </div>
+      )}
+      {!!error && <ErrorState error={error instanceof Error ? error : new Error("The node did not accept that")} />}
     </div>
   );
 }

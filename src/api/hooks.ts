@@ -119,7 +119,7 @@ export interface SystemChangeRequest {
   interface?: string; ipv4_method?: "dhcp" | "static"; ipv4_address?: string; ipv4_gateway?: string; allow_path?: boolean;
 }
 export interface SystemChangePlan { summary: string; before: string; after: string; steps: string[]; warnings: string[]; refused?: string }
-export interface SystemChangeResult { change_id: string; kind: string; summary: string; state: string; detail?: string; deadline?: string }
+export interface SystemChangeResult { change_id: string; kind: string; summary: string; state: string; detail?: string; deadline?: string; can_retry_rollback?: boolean }
 
 /** Asks the node what a change to its name, time or DNS would do, without doing it (admins only). */
 export function usePlanSystemChange(nodeId: number) {
@@ -134,6 +134,15 @@ export function useApplySystemChange(nodeId: number) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (req: SystemChangeRequest) => api.post<SystemChangeResult>(`/nodes/${nodeId}/system/changes`, req),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["nodes", nodeId, "system"] }),
+  });
+}
+
+/** Runs a stuck change's roll back again (admins only), once whatever stopped it has been put right. */
+export function useRetryRollback(nodeId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (changeId: string) => api.post<SystemChangeResult>(`/nodes/${nodeId}/system/changes/${encodeURIComponent(changeId)}/retry-rollback`, {}),
     onSettled: () => qc.invalidateQueries({ queryKey: ["nodes", nodeId, "system"] }),
   });
 }
