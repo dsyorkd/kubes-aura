@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/client";
 import type { FirewallFamily } from "@/api/hooks";
-import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
+import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, firewallRequest, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
 import type { SystemInventory } from "./types";
 
 const text = (el: React.ReactElement) => renderToString(el).split("<!-- -->").join("");
@@ -329,5 +329,39 @@ describe("firewall view", () => {
     expect(out).toContain("No firewall");
     expect(out).toContain("every port is reachable");
     expect(out).toContain("Nothing to list");
+  });
+});
+
+describe("firewall changes", () => {
+  const base = { action: "allow" as const, port: "8080", protocol: "tcp" as const, source: "", backend: "ufw", allowNetboot: false };
+  it("builds a request from a port, protocol and optional source", () => {
+    expect(firewallRequest(base)).toEqual({ kind: "firewall", firewall_action: "allow", firewall_backend: "ufw", allow_netboot: undefined, firewall_port: "8080", firewall_protocol: "tcp", firewall_source: undefined });
+    expect(firewallRequest({ ...base, port: " 8000-8100 ", source: " 192.168.1.0/24 ", protocol: "udp" })).toMatchObject({ firewall_port: "8000:8100", firewall_source: "192.168.1.0/24", firewall_protocol: "udp" });
+  });
+  it("is not complete without a valid port, but turning it on or off needs none", () => {
+    expect(firewallRequest({ ...base, port: "" })).toBeNull();
+    expect(firewallRequest({ ...base, port: "http" })).toBeNull();
+    expect(firewallRequest({ ...base, port: "80; reboot" })).toBeNull();
+    expect(firewallRequest({ ...base, action: "enable", port: "" })?.firewall_action).toBe("enable");
+    expect(firewallRequest({ ...base, action: "disable", port: "" })?.firewall_port).toBeUndefined();
+  });
+  it("carries the netboot acknowledgement and the tool the person saw", () => {
+    const r = firewallRequest({ ...base, allowNetboot: true, backend: "firewalld" });
+    expect(r?.allow_netboot).toBe(true);
+    expect(r?.firewall_backend).toBe("firewalld");
+  });
+  it("renders the form, names the tool, and asks for the netboot acknowledgement only for a netboot node", () => {
+    const fw = { backend: "ufw", active: true };
+    const plain = text(<QueryClientProvider client={new QueryClient()}><FirewallControls nodeId={1} data={fw} inv={arm} /></QueryClientProvider>);
+    expect(plain).toContain("Change the firewall");
+    expect(plain).toContain("Uses ufw. It is never changed to another.");
+    expect(plain).not.toContain("boots from the network");
+    const net = text(<QueryClientProvider client={new QueryClient()}><FirewallControls nodeId={1} data={fw} inv={{ ...arm, netboot: true, netboot_reason: "root over iSCSI" }} /></QueryClientProvider>);
+    expect(net).toContain("root over iSCSI");
+  });
+  it("lists what stays open in the plan", () => {
+    const out = text(<ChangePlan plan={{ summary: "Block 8081/tcp", before: "", after: "", steps: [], warnings: [], kept_open: ["22/tcp (SSH)", "9091/tcp (this agent)"] }} onApply={() => undefined} />);
+    expect(out).toContain("Stays open whatever the rule says");
+    expect(out).toContain("9091/tcp (this agent)");
   });
 });
