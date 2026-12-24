@@ -95,6 +95,30 @@ export const useSSH = (nodeId: number) =>
     retry: false,
   });
 
+export interface SecurityAutoUpdates { tool?: string; installed?: boolean; enabled?: boolean; known?: boolean; detail?: string }
+export interface SecurityJail { name: string; currently_banned?: number; total_banned?: number; currently_failed?: number }
+export interface SecurityFail2ban { installed?: boolean; active?: boolean; known?: boolean; jails?: SecurityJail[]; other_tool?: string; detail?: string }
+export interface SecurityMAC { system?: string; mode?: string; profiles_enforce?: number; profiles_complain?: number; known?: boolean; detail?: string }
+export interface SecurityFailedLogin { user: string; source: string; count?: number; last?: string }
+export interface SecurityLogins { known?: boolean; total?: number; window?: string; top?: SecurityFailedLogin[]; detail?: string }
+export interface SecuritySudoRule { who: string; run_as?: string; commands?: string; nopasswd?: boolean; all_commands?: boolean; file?: string; line?: number }
+export interface SecurityAccount { name: string; uid?: number; shell?: string; state?: string; can_login?: boolean; sudo?: boolean; never_expires?: boolean; note?: string; limited_sudo?: boolean }
+export interface SecurityResponse {
+  auto_updates?: SecurityAutoUpdates; fail2ban?: SecurityFail2ban; mac?: SecurityMAC; logins?: SecurityLogins
+  sudo_rules?: SecuritySudoRule[]; sudo_known?: boolean; sudo_detail?: string; accounts?: SecurityAccount[]; accounts_known?: boolean
+  warnings?: string[]; truncated?: boolean
+}
+
+/** The node's security posture (admins only). Read only: no password or hash is ever sent. */
+export const useSecurity = (nodeId: number) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "security"],
+    queryFn: () => api.get<SecurityResponse>(`/nodes/${nodeId}/system/security`),
+    enabled: valid(nodeId),
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+
 export const useDiskHealth = (nodeId: number) =>
   useQuery({
     queryKey: ["nodes", nodeId, "system", "disk-health"],
