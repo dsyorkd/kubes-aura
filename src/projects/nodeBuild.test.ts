@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AppStatus, PiNode } from "@/api/types";
 import { PROJECTS, layoutComponents } from "./catalog";
-import { buildProblems, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, settingsFor, siteUrl, type BuildSettings, type Phases } from "./nodeBuild";
+import { buildProblems, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, settingsFor, siteUrl, withoutBindAddress, type BuildSettings, type Phases } from "./nodeBuild";
 import { planOnNodes } from "./placement";
 
 const GB = 1024 ** 3;
@@ -152,12 +152,29 @@ describe("who can reach the monitoring apps", () => {
   const built = monitoringParts(planOnNodes(layoutComponents(mon, two), nodes).placed, nodes);
   const base: BuildSettings = { database: "app", user: "app", password: "grafpass12", replPassword: "x", webPort: "8082", lbPort: "8085", exporterPort: "19100", promPort: "9090", grafanaPort: "3000" };
 
-  it("sends nothing by default, so an older agent still accepts the request", () => {
-    for (const part of built.parts) expect(settingsFor(part, built.parts, base)).not.toHaveProperty("bind_address");
-    for (const part of built.parts) expect(settingsFor(part, built.parts, { ...base, reach: "auto" })).not.toHaveProperty("bind_address");
+  it("by default asks each app to listen on its node's registered address, the one Prometheus scrapes", () => {
+    for (const part of built.parts) {
+      expect(settingsFor(part, built.parts, base)).toMatchObject({ bind_address: part.node.ip_address });
+      expect(settingsFor(part, built.parts, { ...base, reach: "auto" })).toMatchObject({ bind_address: part.node.ip_address });
+    }
+    const exporter = built.parts.find((p) => p.app === "nodeexporter")!;
+    const prom = built.parts.find((p) => p.app === "prometheus")!;
+    expect(settingsFor(prom, built.parts, base).targets).toContain(`${exporter.node.ip_address}:19100`);
+  });
+
+  it("does not pass on an address that is not an IP", () => {
+    const odd = { ...built.parts[0], node: { ...built.parts[0].node, ip_address: "pi-04.lan" } };
+    expect(settingsFor(odd, built.parts, base)).not.toHaveProperty("bind_address");
   });
 
   it("asks for every interface only when chosen, and only for the monitoring apps", () => {
     for (const part of built.parts) expect(settingsFor(part, built.parts, { ...base, reach: "all" })).toMatchObject({ bind_address: "all" });
+  });
+
+  it("drops bind_address and tries again when an older agent refuses it by name", () => {
+    const settings = { web_port: "9090", bind_address: "10.0.0.5" };
+    expect(withoutBindAddress(settings, new Error('unknown setting "bind_address" for prometheus'))).toEqual({ web_port: "9090" });
+    expect(withoutBindAddress(settings, new Error("port 9090 is in use"))).toBeNull();
+    expect(withoutBindAddress({ web_port: "9090" }, new Error('unknown setting "bind_address" for prometheus'))).toBeNull();
   });
 });

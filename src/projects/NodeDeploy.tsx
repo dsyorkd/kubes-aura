@@ -7,7 +7,7 @@ import { useAuth } from "@/auth/AuthContext";
 import { Button, ErrorState, Field, StatusBadge, inputClass } from "@/components/ui";
 import { makePassword } from "./k8sdeploy";
 import {
-  APPS_OF, buildProblems, kindOf, labelOfApp, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, settingsFor, siteUrl,
+  APPS_OF, buildProblems, kindOf, labelOfApp, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, settingsFor, siteUrl, withoutBindAddress,
   type BuildSettings, type NodePart, type PartApp, type Phases,
 } from "./nodeBuild";
 import { usableNodes } from "./catalog";
@@ -57,7 +57,13 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
     for (const part of step.parts) {
       if (requested.current.has(part.key)) continue;
       requested.current.add(part.key);
-      deploy.mutate({ nodeId: part.node.id, app: part.app, settings: settingsFor(part, pending.parts, pending.settings) });
+      const settings = settingsFor(part, pending.parts, pending.settings);
+      deploy.mutate({ nodeId: part.node.id, app: part.app, settings }, {
+        onError: (error) => {
+          const older = withoutBindAddress(settings, error); // an agent from before the bind_address setting
+          if (older) deploy.mutate({ nodeId: part.node.id, app: part.app, settings: older });
+        },
+      });
     }
   }, [step, deploy]);
   useEffect(() => {
@@ -95,7 +101,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
           <Field label="Grafana port"><input className={inputClass} inputMode="numeric" value={form.grafanaPort} onChange={(e) => set({ grafanaPort: e.target.value })} /></Field>
           <Field label="Prometheus port"><input className={inputClass} inputMode="numeric" value={form.promPort} onChange={(e) => set({ promPort: e.target.value })} /></Field>
           <Field label="Node exporter port" hint="19100 stays clear of 9100, which other tools like to use."><input className={inputClass} inputMode="numeric" value={form.exporterPort} onChange={(e) => set({ exporterPort: e.target.value })} /></Field>
-          <Field label="Who can reach them" hint={form.reach === "all" ? "Every network a node is on can read the node exporter and Prometheus, which have no login." : "A node with an up-to-date agent listens on its own address only, not on VPNs or other network cards. A node whose agent is older listens on every interface until it is updated. The node exporter and Prometheus have no login."}>
+          <Field label="Who can reach them" hint={form.reach === "all" ? "Every network a node is on can read the node exporter and Prometheus, which have no login." : "A node with an up-to-date agent listens on its own address only, not on VPNs or other network cards. A node whose agent is older listens on every interface until it is updated (the build says so and carries on). The node exporter and Prometheus have no login."}>
             <select className={inputClass} value={form.reach} onChange={(e) => set({ reach: e.target.value as "auto" | "all" })}>
               <option value="auto">The node's own address (recommended)</option>
               <option value="all">Every network interface</option>
