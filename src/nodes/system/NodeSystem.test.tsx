@@ -1,0 +1,56 @@
+import { renderToString } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
+import type { SystemInventory } from "./types";
+
+const text = (el: React.ReactElement) => renderToString(el).split("<!-- -->").join("");
+
+const arm: SystemInventory = {
+  os_name: "Debian GNU/Linux 13 (trixie)", architecture: "arm64", package_manager: "apt", init_system: "systemd",
+  block_devices: [{ name: "mmcblk0", path: "/dev/mmcblk0", type: "disk", size_bytes: 31914983424, children: [
+    { name: "mmcblk0p1", path: "/dev/mmcblk0p1", type: "part", size_bytes: 536870912, fstype: "vfat", label: "bootfs", mountpoint: "/boot/firmware" },
+  ] }],
+  mounts: [
+    { source: "/dev/mmcblk0p2", target: "/", fstype: "ext4", total_bytes: 1000, used_bytes: 950 },
+    { source: "192.168.4.214:/pi", target: "/mnt/pi", fstype: "nfs4", network: true },
+  ],
+  services: [
+    { name: "ssh.service", sub_state: "running", active_state: "active", enabled_state: "enabled", description: "OpenBSD Secure Shell server" },
+    { name: "cups.service", sub_state: "dead", active_state: "inactive", enabled_state: "disabled" },
+  ],
+  updates: [{ name: "curl", current_version: "7", new_version: "8" }],
+  time: { timezone: "America/Chicago", synchronized: true, ntp_enabled: true, service: "systemd-timesyncd", servers: ["192.168.4.1"] },
+  dns: { servers: ["192.168.4.1"], search: ["lab.example"], resolver: "static" },
+};
+
+describe("NodeSystem sections", () => {
+  it("lists disks with their partitions and flags a nearly full mount", () => {
+    const out = text(<Storage inv={arm} />);
+    expect(out).toContain("mmcblk0p1");
+    expect(out).toContain("/boot/firmware");
+    expect(out).toContain("bg-rose-400"); // 95% used
+    expect(out).toContain("network");
+  });
+
+  it("shows only running services by default", () => {
+    const out = text(<Services inv={arm} />);
+    expect(out).toContain("ssh.service");
+    expect(out).not.toContain("cups.service");
+  });
+
+  it("says so when the node has no systemd", () => {
+    expect(text(<Services inv={{ package_manager: "apk" }} />)).toContain("does not use systemd");
+  });
+
+  it("lists updates, and explains a node with no package manager", () => {
+    expect(text(<Updates inv={arm} />)).toContain("curl");
+    expect(text(<Updates inv={{}} />)).toContain("No supported package manager");
+  });
+
+  it("shows time and DNS settings", () => {
+    const out = text(<TimeAndDns inv={arm} />);
+    expect(out).toContain("America/Chicago");
+    expect(out).toContain("lab.example");
+    expect(out).toContain("systemd-timesyncd");
+  });
+});

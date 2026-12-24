@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import { pollInterval } from "./live";
+import type { NodeSystemResponse } from "@/nodes/system/types";
 import type { AppStatus, Cluster, ClusterNetwork, FleetMetrics, GPIODevice, JoinRequest, MetricSources, NetworkMap, PiNode, PlannedNode, SystemMetrics } from "./types";
 
 /** Route params can be NaN/0; don't fire requests for those. */
@@ -23,6 +24,16 @@ export const useNodeGPIO = (id: number) =>
     queryFn: () => api.get<{ devices: GPIODevice[] }>(`/nodes/${id}/gpio`),
     enabled: valid(id),
     refetchInterval: pollInterval,
+  });
+
+/** A node's disks, services, updates and settings, read live from its agent (operators only). */
+export const useNodeSystem = (id: number) =>
+  useQuery({
+    queryKey: ["nodes", id, "system"],
+    queryFn: () => api.get<NodeSystemResponse>(`/nodes/${id}/system`),
+    enabled: valid(id),
+    refetchInterval: 60_000,
+    retry: false,
   });
 
 export const useClusters = () =>

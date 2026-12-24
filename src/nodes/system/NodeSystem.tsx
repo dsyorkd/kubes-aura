@@ -1,0 +1,167 @@
+import { useState } from "react";
+import { RefreshCw } from "lucide-react";
+import clsx from "clsx";
+import { useNodeSystem } from "@/api/hooks";
+import { Button, Card, DataTable, Empty, ErrorState, Loading, StatusBadge, fmtBytes, fmtTime } from "@/components/ui";
+import type { BlockDevice, SystemInventory } from "./types";
+
+const SECTIONS = ["Storage", "Services", "Updates", "Time and DNS"] as const;
+type Section = (typeof SECTIONS)[number];
+
+/** The node's operating system, read live from its agent. Read only for now. */
+export default function NodeSystem({ nodeId }: { nodeId: number }) {
+  const q = useNodeSystem(nodeId);
+  const [section, setSection] = useState<Section>("Storage");
+  if (q.isLoading) return <Loading />;
+  if (q.error || !q.data) return <ErrorState error={q.error ?? new Error("No answer from the node")} />;
+  const inv = q.data.inventory;
+  return (
+    <div className="space-y-4">
+      <Card
+        title="Operating system"
+        action={<Button variant="outline" disabled={q.isFetching} onClick={() => q.refetch()}>
+          <RefreshCw size={14} className={clsx("mr-1 inline", q.isFetching && "animate-spin")} />Refresh
+        </Button>}
+      >
+        <dl className="grid grid-cols-2 gap-4 text-sm md:grid-cols-4">
+          {([
+            ["System", inv.os_name || "–"], ["Hostname", inv.hostname || "–"], ["Architecture", inv.architecture || "–"],
+            ["Packages", inv.package_manager || "none found"], ["Read", fmtTime(q.data.collected_at)],
+          ] as [string, string][]).map(([k, v]) => <div key={k}><dt className="text-slate-500">{k}</dt><dd className="font-medium">{v}</dd></div>)}
+        </dl>
+        {inv.netboot && (
+          <p className="mt-3 rounded-md bg-amber-400/10 p-2 text-sm text-amber-300 ring-1 ring-inset ring-amber-400/30">
+            This node boots from the network ({inv.netboot_reason}). Storage and network changes will stay off for it.
+          </p>
+        )}
+        {(inv.warnings?.length ?? 0) > 0 && (
+          <ul className="mt-3 list-disc pl-5 text-xs text-slate-400">{inv.warnings!.map((w) => <li key={w}>{w}</li>)}</ul>
+        )}
+      </Card>
+      <nav className="flex gap-1 border-b border-slate-700/60" aria-label="System sections">
+        {SECTIONS.map((s) => (
+          <button key={s} type="button" onClick={() => setSection(s)} aria-current={s === section}
+            className={clsx("px-3 py-2 text-sm", s === section ? "border-b-2 border-indigo-400 text-slate-100" : "text-slate-400 hover:text-slate-200")}>
+            {s}{s === "Updates" && (inv.updates?.length ?? 0) > 0 ? ` (${inv.updates!.length})` : ""}
+          </button>
+        ))}
+      </nav>
+      {section === "Storage" && <Storage inv={inv} />}
+      {section === "Services" && <Services inv={inv} />}
+      {section === "Updates" && <Updates inv={inv} />}
+      {section === "Time and DNS" && <TimeAndDns inv={inv} />}
+    </div>
+  );
+}
+
+function flatten(devs: BlockDevice[] = [], depth = 0): { d: BlockDevice; depth: number }[] {
+  return devs.flatMap((d) => [{ d, depth }, ...flatten(d.children, depth + 1)]);
+}
+
+export function Storage({ inv }: { inv: SystemInventory }) {
+  const rows = flatten(inv.block_devices);
+  const mounts = inv.mounts ?? [];
+  return (
+    <div className="space-y-4">
+      <Card title="Disks">
+        {rows.length === 0 ? <Empty>No disks reported.</Empty> : (
+          <DataTable rows={rows} rowKey={(r) => r.d.path ?? r.d.name} columns={[
+            { header: "Device", cell: (r) => <span style={{ paddingLeft: r.depth * 16 }} className="font-mono">{r.d.name}</span> },
+            { header: "Type", cell: (r) => r.d.type ?? "–" },
+            { header: "Size", cell: (r) => (r.d.size_bytes ? fmtBytes(r.d.size_bytes) : "–") },
+            { header: "Model", cell: (r) => r.d.model || "–" },
+            { header: "Filesystem", cell: (r) => [r.d.fstype, r.d.label].filter(Boolean).join(" · ") || "–" },
+            { header: "Mounted at", cell: (r) => r.d.mountpoint || "–" },
+            { header: "Flags", cell: (r) => [r.d.removable && "removable", r.d.read_only && "read only"].filter(Boolean).join(", ") },
+          ]} />
+        )}
+      </Card>
+      <Card title="Mounts">
+        {mounts.length === 0 ? <Empty>No mounts reported.</Empty> : (
+          <DataTable rows={mounts} rowKey={(m) => m.target} columns={[
+            { header: "Mount point", cell: (m) => <span className="font-mono">{m.target}</span> },
+            { header: "Source", cell: (m) => <span className="font-mono">{m.source}</span> },
+            { header: "Type", cell: (m) => <>{m.fstype}{m.network && <StatusBadge status="network" label="network" />}</> },
+            { header: "Used", cell: (m) => <Usage used={m.used_bytes} total={m.total_bytes} /> },
+          ]} />
+        )}
+      </Card>
+    </div>
+  );
+}
+
+function Usage({ used = 0, total = 0 }: { used?: number; total?: number }) {
+  if (!total) return <>–</>;
+  const pct = Math.round((used / total) * 100);
+  return (
+    <div className="min-w-32">
+      <div className="h-1.5 rounded bg-slate-700/60"><div className={clsx("h-1.5 rounded", pct > 90 ? "bg-rose-400" : pct > 75 ? "bg-amber-400" : "bg-emerald-400")} style={{ width: `${pct}%` }} /></div>
+      <div className="mt-0.5 text-xs text-slate-400">{fmtBytes(used)} of {fmtBytes(total)} ({pct}%)</div>
+    </div>
+  );
+}
+
+export function Services({ inv }: { inv: SystemInventory }) {
+  const [filter, setFilter] = useState("");
+  const [onlyRunning, setOnlyRunning] = useState(true);
+  if (inv.init_system !== "systemd") return <Card title="Services"><Empty>This node does not use systemd, so services are not listed yet.</Empty></Card>;
+  const rows = (inv.services ?? []).filter((s) =>
+    (!onlyRunning || s.sub_state === "running" || s.active_state === "failed") &&
+    (s.name + " " + (s.description ?? "")).toLowerCase().includes(filter.toLowerCase()));
+  return (
+    <Card title={`Services (${rows.length})`} action={
+      <div className="flex items-center gap-3 text-sm">
+        <label className="flex items-center gap-1"><input type="checkbox" checked={onlyRunning} onChange={(e) => setOnlyRunning(e.target.checked)} />Running or failed</label>
+        <input aria-label="Filter services" placeholder="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} className="w-40 rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1 placeholder:text-slate-500" />
+      </div>}>
+      {rows.length === 0 ? <Empty>No services match.</Empty> : (
+        <DataTable rows={rows} rowKey={(s) => s.name} columns={[
+          { header: "Service", cell: (s) => <span className="font-mono">{s.name}</span> },
+          { header: "State", cell: (s) => <StatusBadge status={s.active_state === "failed" ? "failed" : s.sub_state === "running" ? "active" : "pending"} label={s.sub_state || s.active_state} /> },
+          { header: "Starts at boot", cell: (s) => s.enabled_state || "–" },
+          { header: "Description", cell: (s) => s.description || "" },
+        ]} />
+      )}
+    </Card>
+  );
+}
+
+export function Updates({ inv }: { inv: SystemInventory }) {
+  const ups = inv.updates ?? [];
+  if (!inv.package_manager) return <Card title="Updates"><Empty>No supported package manager was found on this node.</Empty></Card>;
+  return (
+    <Card title={`Updates available (${ups.length})`}>
+      <p className="mb-3 text-xs text-slate-400">From {inv.package_manager}&apos;s own package lists, which may be out of date. Installing and upgrading come in a later step.</p>
+      {ups.length === 0 ? <Empty>Everything the package lists know about is up to date.</Empty> : (
+        <DataTable rows={ups} rowKey={(u) => u.name} columns={[
+          { header: "Package", cell: (u) => <span className="font-mono">{u.name}</span> },
+          { header: "Installed", cell: (u) => u.current_version || "–" },
+          { header: "Available", cell: (u) => u.new_version || "–" },
+        ]} />
+      )}
+    </Card>
+  );
+}
+
+export function TimeAndDns({ inv }: { inv: SystemInventory }) {
+  const t = inv.time ?? {};
+  const d = inv.dns ?? {};
+  const list = (xs?: string[]) => (xs && xs.length ? xs.join(", ") : "–");
+  const rows: [string, string][] = [
+    ["Time zone", t.timezone || "–"],
+    ["Clock synchronised", t.synchronized ? "yes" : "no"],
+    ["Network time", t.ntp_enabled ? "on" : "off"],
+    ["Time service", t.service || "none found"],
+    ["Time servers", list(t.servers)],
+    ["DNS servers", list(d.servers)],
+    ["Search domains", list(d.search)],
+    ["Managed by", d.resolver || "–"],
+  ];
+  return (
+    <Card title="Time and DNS">
+      <dl className="grid grid-cols-2 gap-4 text-sm md:grid-cols-4">
+        {rows.map(([k, v]) => <div key={k}><dt className="text-slate-500">{k}</dt><dd className="font-medium break-all">{v}</dd></div>)}
+      </dl>
+    </Card>
+  );
+}

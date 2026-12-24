@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useClusters, useDeleteNode, useDeprovisionNode, useProvisionNode, valid, useNode, useNodeGPIO, useWriteGPIO } from "@/api/hooks";
 import { useAuth } from "@/auth/AuthContext";
+import NodeSystem from "@/nodes/system/NodeSystem";
 import { NodeMetrics } from "@/observability/LiveMetrics";
 import { Button, Card, Empty, ErrorState, Loading, StatusBadge, fmtBytes, fmtTime } from "@/components/ui";
 
@@ -13,6 +14,7 @@ export default function NodeDetail() {
   const gpio = useNodeGPIO(id);
   const write = useWriteGPIO(id);
   const del = useDeleteNode();
+  const [tab, setTab] = useState<"overview" | "system">("overview");
 
   if (!valid(id)) return <ErrorState error={new Error("Invalid node id")} />;
   if (node.isLoading) return <Loading />;
@@ -38,6 +40,15 @@ export default function NodeDetail() {
         )}
       </div>
       {del.error && <ErrorState error={del.error} />}
+      {can("operator") && (
+        <nav className="flex gap-1 border-b border-slate-700/60" aria-label="Node sections">
+          {([["overview", "Overview"], ["system", "System"]] as const).map(([k, label]) => (
+            <button key={k} type="button" onClick={() => setTab(k)} aria-current={tab === k}
+              className={`px-3 py-2 text-sm ${tab === k ? "border-b-2 border-indigo-400 text-slate-100" : "text-slate-400 hover:text-slate-200"}`}>{label}</button>
+          ))}
+        </nav>
+      )}
+      {tab === "system" && can("operator") ? <NodeSystem nodeId={id} /> : <>
       <Card title="Details">
         <dl className="grid grid-cols-2 gap-4 text-sm md:grid-cols-3">
           {rows.map(([k, v]) => <div key={k}><dt className="text-slate-500">{k}</dt><dd className="font-medium">{v}</dd></div>)}
@@ -67,6 +78,7 @@ export default function NodeDetail() {
           </ul>
         )}
       </Card>
+      </>}
     </div>
   );
 }
