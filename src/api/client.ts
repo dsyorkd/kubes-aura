@@ -63,7 +63,7 @@ function send(path: string, init: RequestInit, withAuth: boolean) {
 
 export async function refreshSession(): Promise<TokenPair | null> {
   const rt = session.refreshToken;
-  if (!rt) return null;
+  if (!rt) { retrying = false; return null; } // nothing to retry: it was removed (signed out in another tab)
   const gen = generation;
   refreshing ??= (async () => {
     try {
@@ -79,8 +79,10 @@ export async function refreshSession(): Promise<TokenPair | null> {
       if (gen !== generation) return null;
       // Only a refusal of the token itself (401, or 400 for one that is malformed)
       // ends the session. A restart, a Wi-Fi blip, a 429 or a 5xx must not.
-      if (e instanceof ApiError && (e.status === 401 || e.status === 400)) session.clear();
-      else retrying = true;
+      if (e instanceof ApiError && (e.status === 401 || e.status === 400)) {
+        session.clear();
+        onSessionLost(); // the same sign-out as any other lost session, so everything held for the user is dropped
+      } else retrying = true;
       return null;
     } finally {
       refreshing = null;
@@ -126,4 +128,18 @@ export async function login(username: string, password: string): Promise<User> {
   const pair = await parse<TokenPair>(res);
   session.set(pair);
   return pair.user;
+}
+
+/**
+ * Calls fn when another tab signs out, which shows as the saved refresh token
+ * being removed. Only removal counts: another tab refreshing replaces the token
+ * and must not sign this one out. Returns a function that stops listening.
+ */
+export function onSignedOutElsewhere(fn: () => void): () => void {
+  const listener = (e: StorageEvent) => {
+    const ours = e.key === REFRESH_KEY || e.key === LEGACY_REFRESH_KEY;
+    if ((e.key === null || ours) && e.newValue === null && !session.refreshToken) fn();
+  };
+  window.addEventListener("storage", listener);
+  return () => window.removeEventListener("storage", listener);
 }

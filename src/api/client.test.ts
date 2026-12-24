@@ -90,6 +90,72 @@ describe("api client", () => {
     expect(localStorage.getItem("pi-controller.refresh")).toBe("r-0");
   });
 
+  it("stops retrying when the refresh token is removed, as when another tab signs out", async () => {
+    const { refreshSession, session } = await import("./client");
+    localStorage.setItem("pi-controller.refresh", "r-0");
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+    await expect(refreshSession()).resolves.toBeNull();
+    expect(session.retrying).toBe(true);
+
+    localStorage.removeItem("pi-controller.refresh"); // the other tab signed out
+    await expect(refreshSession()).resolves.toBeNull();
+    expect(session.retrying).toBe(false);
+  });
+
+  it("a refused refresh runs the same sign-out as any lost session", async () => {
+    const { refreshSession, session } = await import("./client");
+    localStorage.setItem("pi-controller.refresh", "r-0");
+    const lost = vi.fn();
+    session.onLost(lost);
+    vi.stubGlobal("fetch", vi.fn(async () => json({ message: "invalid refresh token" }, 401)));
+    await refreshSession();
+    expect(lost).toHaveBeenCalledTimes(1);
+  });
+
+  it("an unreachable controller does not run the sign-out", async () => {
+    const { refreshSession, session } = await import("./client");
+    localStorage.setItem("pi-controller.refresh", "r-0");
+    const lost = vi.fn();
+    session.onLost(lost);
+    vi.stubGlobal("fetch", vi.fn(async () => json({ message: "boom" }, 503)));
+    await refreshSession();
+    expect(lost).not.toHaveBeenCalled();
+  });
+
+  describe("sign-out in another tab", () => {
+    async function watch() {
+      const { onSignedOutElsewhere } = await import("./client");
+      let handler: (e: Partial<StorageEvent>) => void = () => {};
+      vi.stubGlobal("window", {
+        addEventListener: (_: string, fn: typeof handler) => { handler = fn; },
+        removeEventListener: vi.fn(),
+      });
+      const signedOut = vi.fn();
+      const stop = onSignedOutElsewhere(signedOut);
+      return { handler: (e: Partial<StorageEvent>) => handler(e), signedOut, stop };
+    }
+
+    it("signs this tab out when the refresh token is removed", async () => {
+      const w = await watch();
+      w.handler({ key: "pi-controller.refresh", newValue: null });
+      expect(w.signedOut).toHaveBeenCalledTimes(1);
+    });
+
+    it("also when all storage is cleared", async () => {
+      const w = await watch();
+      w.handler({ key: null, newValue: null });
+      expect(w.signedOut).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not sign this tab out when another tab refreshes and the token is replaced", async () => {
+      const w = await watch();
+      localStorage.setItem("pi-controller.refresh", "r-new"); // what the other tab just saved
+      w.handler({ key: "pi-controller.refresh", newValue: "r-new" });
+      w.handler({ key: "something-else", newValue: null });
+      expect(w.signedOut).not.toHaveBeenCalled();
+    });
+  });
+
   it("surfaces the backend message on errors", async () => {
     const { api } = await import("./client");
     vi.stubGlobal("fetch", vi.fn(async () => json({ error: "Bad Request", message: "name is required" }, 400)));

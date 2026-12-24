@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { login as apiLogin, refreshSession, session } from "@/api/client";
+import { login as apiLogin, onSignedOutElsewhere, refreshSession, session } from "@/api/client";
 import { clearGeneratedSecrets } from "@/lib/sessionSecrets";
 import type { Role, User } from "@/api/types";
 
@@ -27,10 +27,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
 
   // Drop cached API data too, so the next user never sees the previous user's nodes/GPIO.
-  const logout = useCallback(() => { session.clear(); queryClient.clear(); clearGeneratedSecrets(); setUser(null); }, [queryClient]);
+  const logout = useCallback(() => {
+    session.clear(); queryClient.clear(); clearGeneratedSecrets(); setUser(null);
+    setRetrying(false); setLoading(false); // also ends the "can't be reached" screen if this tab was retrying
+  }, [queryClient]);
 
   useEffect(() => {
     session.onLost(logout);
+    const stopWatching = onSignedOutElsewhere(logout); // another tab signed out: this one must not keep the session
     // Restore a session from the stored refresh token, if any. If the controller
     // cannot be reached (restarting, offline), keep the token and try again with
     // backoff rather than showing the login page.
@@ -50,7 +54,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
     };
     restore(0);
-    return () => { cancelled = true; clearTimeout(timer); };
+    return () => { cancelled = true; clearTimeout(timer); stopWatching(); };
   }, [logout]);
 
   const value = useMemo<AuthState>(() => ({
