@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/client";
 import type { FirewallFamily } from "@/api/hooks";
-import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, SSHView, SSHControls, SSHKeys, addKeyRequest, removeKeyRequest, keyTextProblem, CloseOldSSHPort, closeOldPortRequest, sshRequest, sshLoginHow, firewallRequest, firewallScope, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
+import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, SSHView, SSHControls, SSHKeys, addKeyRequest, removeKeyRequest, keyTextProblem, CloseOldSSHPort, closeOldPortRequest, sshRequest, sshLoginHow, firewallRequest, firewallScope, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, PlanError, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
 import type { SystemInventory } from "./types";
 
 const text = (el: React.ReactElement) => renderToString(el).split("<!-- -->").join("");
@@ -526,5 +526,14 @@ describe("SSH keys", () => {
     expect(out).toContain("no keys");
     expect(out).not.toContain("www");
     expect(out).toContain("never the private one");
+  });
+});
+
+describe("an agent that does not know a change", () => {
+  it("is told in words, for the plan and for the outcome", () => {
+    const old = new ApiError(501, "not implemented");
+    expect(text(<PlanError error={old} />)).toContain("agent is too old for this change");
+    expect(text(<ChangeOutcome error={old} />)).toContain("agent is too old for this change");
+    expect(text(<ChangeOutcome error={new Error("boom")} />)).toContain("boom");
   });
 });

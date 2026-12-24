@@ -261,7 +261,7 @@ export function MountControls({ nodeId, inv }: { nodeId: number; inv: SystemInve
       </div>
       {action === "mount" && <SharedDiskNotice kind={plan.data?.shared_kind} readOnly={readOnly} allow={allowShared} onAllow={(v) => { setAllowShared(v); reset(); }} onReadOnly={() => { setReadOnly(true); setAllowShared(false); reset(); }} />}
       <LatestChange nodeId={nodeId} />
-      {plan.error && <ErrorState error={plan.error} />}
+      {plan.error && <PlanError error={plan.error} />}
       {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => req && apply.mutate(req)} />}
       <ChangeOutcome result={apply.data} error={apply.error} />
     </Card>
@@ -584,7 +584,7 @@ export function SystemChanges({ nodeId, inv }: { nodeId: number; inv: SystemInve
         </label>
       )}
       <LatestChange nodeId={nodeId} />
-      {plan.error && <ErrorState error={plan.error} />}
+      {plan.error && <PlanError error={plan.error} />}
       {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => req && apply.mutate(req)} />}
       <ChangeOutcome result={apply.data} error={apply.error} />
     </Card>
@@ -645,7 +645,18 @@ export function ChangePlan({ plan, busy, onApply }: { plan: SystemChangePlan; bu
 }
 
 /** How an applied change ended: confirmed, or left for the node to roll back. */
+/** Why a plan could not be made. An agent that does not know the change says so in words, not as a bare error. */
+export function PlanError({ error }: { error: unknown }) {
+  if (isAgentTooOld(error)) return <AgentTooOldForChange />;
+  return <ErrorState error={error} />;
+}
+
+export function AgentTooOldForChange() {
+  return <div className="mt-3 text-sm text-amber-300" role="alert">This node&apos;s agent is too old for this change. Update the agent on the node, then try again.</div>;
+}
+
 export function ChangeOutcome({ result, error }: { result?: SystemChangeResult; error?: unknown }) {
+  if (isAgentTooOld(error)) return <AgentTooOldForChange />;
   if (error) return <div className="mt-3 text-sm text-rose-300" role="alert">{error instanceof Error ? error.message : String(error)}</div>;
   if (!result) return null;
   const ok = result.state === "confirmed";
@@ -743,7 +754,7 @@ export function FirewallControls({ nodeId, data, inv }: { nodeId: number; data: 
         </label>
       )}
       <LatestChange nodeId={nodeId} />
-      {plan.error && <ErrorState error={plan.error} />}
+      {plan.error && <PlanError error={plan.error} />}
       {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => req && apply.mutate(req)} />}
       <ChangeOutcome result={apply.data} error={apply.error} />
     </Card>
@@ -876,7 +887,7 @@ export function CloseOldSSHPort({ nodeId, ports }: { nodeId: number; ports: numb
         </select>
         <Button disabled={!req || plan.isPending || apply.isPending} onClick={() => req && plan.mutate(req)}>Review</Button>
       </div>
-      {plan.error && <ErrorState error={plan.error} />}
+      {plan.error && <PlanError error={plan.error} />}
       {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => req && apply.mutate(req)} />}
       <ChangeOutcome result={apply.data} error={apply.error} />
     </Card>
@@ -958,7 +969,7 @@ export function SSHKeys({ nodeId, users }: { nodeId: number; users: SSHUser[] })
         <p className="text-xs text-slate-500">Paste the public key only, never the private one. Keys with options or short RSA keys are refused.</p>
         <Button disabled={!addKeyRequest(user, key) || plan.isPending || apply.isPending} onClick={() => { setRemoval(null); plan.mutate(addKeyRequest(user, key)!); }}>Review</Button>
       </div>
-      {plan.error && <ErrorState error={plan.error} />}
+      {plan.error && <PlanError error={plan.error} />}
       {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => req && apply.mutate(req)} />}
       <ChangeOutcome result={apply.data} error={apply.error} />
     </Card>
@@ -1014,7 +1025,7 @@ export function SSHControls({ nodeId, data }: { nodeId: number; data: SSHRespons
       <div className="mt-3"><Button disabled={!req || plan.isPending || apply.isPending} onClick={() => req && plan.mutate(req)}>Review</Button></div>
       <p className="mt-2 text-xs text-slate-500">Open sessions stay connected. A new port is opened in the node's firewall first, and the old port stays open until you close it as its own change.</p>
       <LatestChange nodeId={nodeId} />
-      {plan.error && <ErrorState error={plan.error} />}
+      {plan.error && <PlanError error={plan.error} />}
       {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => req && apply.mutate(req)} />}
       <ChangeOutcome result={apply.data} error={apply.error} />
     </Card>
