@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import clsx from "clsx";
-import { useApplySystemChange, useFirewall, type FirewallResponse, useDiskHealth, useRefreshDiskHealth, type DiskHealthResponse, useLatestSystemChange, useRetryRollback, usePlanSystemChange, usePackageJob, usePreviewPackages, useNodeSystem, useServiceAction, useServiceLogs, useStartPackageJob, type PackagePreview, type ServiceActionName, type SystemChangePlan, type SystemChangeRequest, type SystemChangeResult } from "@/api/hooks";
+import { useApplySystemChange, useFirewall, useSSH, type SSHResponse, type SSHUser, type FirewallResponse, useDiskHealth, useRefreshDiskHealth, type DiskHealthResponse, useLatestSystemChange, useRetryRollback, usePlanSystemChange, usePackageJob, usePreviewPackages, useNodeSystem, useServiceAction, useServiceLogs, useStartPackageJob, type PackagePreview, type ServiceActionName, type SystemChangePlan, type SystemChangeRequest, type SystemChangeResult } from "@/api/hooks";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/auth/AuthContext";
 import { ApiError } from "@/api/client";
 import { Button, Card, CodeBlock, DataTable, Empty, ErrorState, Loading, StatusBadge, fmtBytes, fmtTime } from "@/components/ui";
 import type { BlockDevice, ServiceEntry, SystemInventory } from "./types";
 
-const SECTIONS = ["Storage", "Services", "Updates", "Time and DNS", "Firewall"] as const;
+const SECTIONS = ["Storage", "Services", "Updates", "Time and DNS", "Firewall", "SSH"] as const;
 type Section = (typeof SECTIONS)[number];
 
 /** The node's operating system, read live from its agent. Read only for now. */
@@ -44,7 +44,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
         )}
       </Card>
       <nav className="flex gap-1 border-b border-slate-700/60" aria-label="System sections">
-        {SECTIONS.filter((s) => s !== "Firewall" || can("admin")).map((s) => (
+        {SECTIONS.filter((s) => (s !== "Firewall" && s !== "SSH") || can("admin")).map((s) => (
           <button key={s} type="button" onClick={() => setSection(s)} aria-current={s === section}
             className={clsx("px-3 py-2 text-sm", s === section ? "border-b-2 border-indigo-400 text-slate-100" : "text-slate-400 hover:text-slate-200")}>
             {s}{s === "Updates" && (inv.updates?.length ?? 0) > 0 ? ` (${inv.updates!.length})` : ""}
@@ -55,6 +55,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
       {section === "Services" && <ServicesWithActions inv={inv} nodeId={nodeId} />}
       {section === "Updates" && <><Updates inv={inv} />{can("admin") && inv.package_manager && <PackageActions nodeId={nodeId} inv={inv} />}</>}
       {section === "Firewall" && can("admin") && <FirewallCard nodeId={nodeId} inv={inv} />}
+      {section === "SSH" && can("admin") && <SSHCard nodeId={nodeId} />}
       {section === "Time and DNS" && <><TimeAndDns inv={inv} />{can("admin") && <SystemChanges nodeId={nodeId} inv={inv} />}</>}
     </div>
   );
@@ -832,6 +833,83 @@ export function FirewallView({ data }: { data: FirewallResponse }) {
           ]} />
         )}
       </Card>
+    </div>
+  );
+}
+
+
+/** How the node's SSH server is set up and who can log in. Read only. Keys are shown as fingerprints. */
+export function SSHCard({ nodeId }: { nodeId: number }) {
+  const q = useSSH(nodeId);
+  if (q.isLoading) return <Card title="SSH"><Empty>Reading the SSH setup…</Empty></Card>;
+  if (isAgentTooOld(q.error)) return <AgentTooOld />;
+  if (q.error || !q.data) return <Card title="SSH"><ErrorState error={q.error ?? new Error("No answer")} /></Card>;
+  return <SSHView data={q.data} />;
+}
+
+/** Whether a person could log in: a login shell, let in by the allow and deny lists, and a key or a password. */
+export function sshLoginHow(u: SSHUser): string {
+  if (!u.can_login) return "no login shell";
+  if (!u.allowed) return u.root_login === "no" ? "root login is off" : "not let in by sshd's allow and deny lists";
+  const how: string[] = [];
+  if ((u.keys?.length ?? 0) > 0 && u.pubkey_auth !== "no") how.push(`${u.keys!.length} key${u.keys!.length === 1 ? "" : "s"}`);
+  if (u.password_auth === "yes") how.push("password");
+  return how.length ? how.join(" and ") : "cannot log in (no key, no password)";
+}
+
+export function SSHView({ data }: { data: SSHResponse }) {
+  if (!data.installed) return <Card title="SSH"><Empty>No SSH server is installed on this node.</Empty></Card>;
+  const users = data.users ?? [];
+  const settings = data.settings ?? [];
+  return (
+    <div className="space-y-4">
+      <Card title="SSH server">
+        <p className="text-sm">
+          <StatusBadge status={data.service_state === "active" || (data.ports?.length ?? 0) > 0 ? "ready" : "degraded"} label={data.service ? `${data.service} ${data.service_state ?? ""}`.trim() : "running state unknown"} />
+          {(data.ports?.length ?? 0) > 0 && <span className="ml-3 text-slate-300">Listening on port {data.ports!.join(", ")}.</span>}
+          {(data.sessions ?? 0) > 0 && <span className="ml-3 text-slate-400">{data.sessions} open session{data.sessions === 1 ? "" : "s"}.</span>}
+          {data.socket_activated && <span className="ml-3 text-amber-300">The port belongs to ssh.socket.</span>}
+        </p>
+        {!data.config_valid && data.config_error && <p className="mt-2 text-sm text-rose-300" role="alert">sshd does not accept its configuration: {data.config_error}</p>}
+        {(data.warnings ?? []).map((w) => <p key={w} className="mt-2 text-sm text-amber-300">{w}</p>)}
+        {!data.settings_known && <p className="mt-2 text-xs text-slate-500">sshd would not say what it does, so these settings come from its files and may be out of date.</p>}
+        {(data.config_files?.length ?? 0) > 0 && <p className="mt-2 text-xs text-slate-500">Read, in order: {data.config_files!.join(", ")}</p>}
+      </Card>
+      <Card title="Settings">
+        {settings.length === 0 ? <Empty>Nothing reported.</Empty> : (
+          <DataTable rows={settings} rowKey={(s) => s.name} columns={[
+            { header: "Setting", cell: (s) => <span className="font-mono">{s.name}</span> },
+            { header: "Value", cell: (s) => <span className="font-mono">{s.value || "–"}</span> },
+            { header: "Set by", cell: (s) => <span className="text-slate-400">{s.source || "–"}{s.note && <span className="block text-xs text-amber-300">{s.note}</span>}</span> },
+          ]} />
+        )}
+      </Card>
+      <Card title="Who can log in">
+        {users.length === 0 ? <Empty>No accounts with a login shell.</Empty> : (
+          <DataTable rows={users} rowKey={(u) => u.name} columns={[
+            { header: "Account", cell: (u) => <span>{u.name}{u.sudo && <span className="ml-2 text-xs text-slate-400">can use sudo</span>}</span> },
+            { header: "Can log in with", cell: (u) => sshLoginHow(u) },
+            { header: "Keys", cell: (u) => (u.keys?.length ?? 0) === 0 ? "–" : (
+              <ul className="space-y-1">{u.keys!.map((k) => (
+                <li key={`${k.file}-${k.line}-${k.fingerprint}`} className="text-xs">
+                  <span className="font-mono">{k.fingerprint}</span> <span className="text-slate-400">{k.type}{k.comment ? ` · ${k.comment}` : ""}</span>
+                  {k.restrictions && <span className="ml-1 text-amber-300">({k.restrictions})</span>}
+                </li>))}</ul>
+            ) },
+            { header: "Notes", cell: (u) => (u.warnings?.length ?? 0) === 0 ? "–" : <ul className="text-xs text-amber-300">{u.warnings!.map((w) => <li key={w}>{w}</li>)}</ul> },
+          ]} />
+        )}
+        {data.truncated && <p className="mt-2 text-xs text-slate-500">The list was cut short.</p>}
+      </Card>
+      {(data.host_keys?.length ?? 0) > 0 && (
+        <Card title="Host keys">
+          <p className="mb-2 text-xs text-slate-400">What a person sees when they first connect. Compare them before saying yes.</p>
+          <DataTable rows={data.host_keys!} rowKey={(h) => h.fingerprint} columns={[
+            { header: "Type", cell: (h) => h.type },
+            { header: "Fingerprint", cell: (h) => <span className="font-mono text-xs">{h.fingerprint}</span> },
+          ]} />
+        </Card>
+      )}
     </div>
   );
 }
