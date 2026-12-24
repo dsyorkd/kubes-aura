@@ -95,7 +95,7 @@ export const useSSH = (nodeId: number) =>
     retry: false,
   });
 
-export interface SecurityAutoUpdates { tool?: string; installed?: boolean; enabled?: boolean; known?: boolean; detail?: string }
+export interface SecurityAutoUpdates { tool?: string; installed?: boolean; enabled?: boolean; known?: boolean; detail?: string; installs?: "security" | "all" | "listed" | "unknown"; origins?: string[] }
 export interface SecurityJail { name: string; currently_banned?: number; total_banned?: number; currently_failed?: number }
 export interface SecurityFail2ban { installed?: boolean; active?: boolean; known?: boolean; jails?: SecurityJail[]; other_tool?: string; detail?: string }
 export interface SecurityMAC { system?: string; mode?: string; profiles_enforce?: number; profiles_complain?: number; known?: boolean; detail?: string }
@@ -186,13 +186,14 @@ export function usePreviewPackages(nodeId: number) {
 }
 
 export interface SystemChangeRequest {
-  kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount" | "firewall" | "ssh";
+  kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount" | "firewall" | "ssh" | "security";
   hostname?: string; timezone?: string; ntp_servers?: string[]; dns_servers?: string[]; dns_search?: string[]; allow_netboot?: boolean;
   interface?: string; ipv4_method?: "dhcp" | "static"; ipv4_address?: string; ipv4_gateway?: string; allow_path?: boolean;
   storage_action?: "mount" | "unmount"; device?: string; mountpoint?: string; persist?: boolean; read_only?: boolean; allow_shared?: boolean;
   firewall_action?: "allow" | "deny" | "remove" | "enable" | "disable"; firewall_port?: string; firewall_protocol?: "tcp" | "udp"; firewall_source?: string; firewall_backend?: string;
   ssh_action?: "set" | "close_old_ports" | "add_key" | "remove_key"; ssh_password_auth?: "yes" | "no"; ssh_root_login?: "no" | "prohibit-password"; ssh_port?: string;
   ssh_user?: string; ssh_key?: string; ssh_fingerprint?: string;
+  security_action?: "auto_updates"; security_enabled?: "yes" | "no";
 }
 export interface SystemChangePlan { summary: string; before: string; after: string; steps: string[]; warnings: string[]; refused?: string; in_fstab?: boolean; shared_kind?: string; kept_open?: string[] }
 export interface SystemChangeResult { change_id: string; kind: string; summary: string; state: string; detail?: string; deadline?: string; can_retry_rollback?: boolean }
