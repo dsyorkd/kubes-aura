@@ -11,10 +11,10 @@ const base: JoinRequest = {
   remote_addr: "10.0.0.5", expires_at: "2099-01-01T00:00:00Z", created_at: "2026-12-24T00:00:00Z",
 };
 
-function html(requests: JoinRequest[]) {
+function html(requests: JoinRequest[], initialNotice = "") {
   const qc = new QueryClient();
   qc.setQueryData(["join-requests"], { requests, total: requests.length });
-  const out = renderToString(<QueryClientProvider client={qc}><PendingJoinRequests /></QueryClientProvider>);
+  const out = renderToString(<QueryClientProvider client={qc}><PendingJoinRequests initialNotice={initialNotice} /></QueryClientProvider>);
   return out.split("<!-- -->").join("").split("&quot;").join('"');
 }
 
@@ -37,5 +37,21 @@ describe("PendingJoinRequests", () => {
     expect(out).toContain("Remove it from the cluster first");
     expect(out).not.toContain("Replace the node");
     expect(out).toMatch(/<button[^>]*disabled[^>]*>Approve/);
+  });
+
+  it("keeps the certificate warning on screen after the only request was approved", () => {
+    const out = html([], "The old certificate pinned for this node was removed.");
+    expect(out).toContain('role="status"');
+    expect(out).toContain("The old certificate pinned for this node was removed.");
+    expect(out).toContain("Dismiss");
+  });
+
+  it("shows nothing when nobody is waiting and there is nothing to report", () => {
+    expect(html([])).toBe("");
+  });
+
+  it("gives the confirmation a large tap target", () => {
+    const out = html([{ ...base, replaces_node: { id: 7, name: "pi-old", role: "worker", fingerprint_changed: false } }]);
+    expect(out).toContain("min-h-11");
   });
 });
