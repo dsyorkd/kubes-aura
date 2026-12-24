@@ -221,3 +221,19 @@ export function nodesTouched(parts: NodePart[]): PiNode[] {
   const seen = new Set<number>();
   return parts.filter((p) => !seen.has(p.node.id) && seen.add(p.node.id)).map((p) => p.node);
 }
+
+/** What to do with data an earlier build left on a node: use it as it is, or move it aside and start empty. */
+export type DataChoice = "reuse" | "move_aside";
+
+/** True when the controller says a node still has data from an earlier deploy and wants a choice. */
+export function isExistingData(error: unknown): boolean {
+  return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "existing_data";
+}
+
+/**
+ * Adds the choice to the settings of a part the node refused. It is sent only to parts that were refused, never to
+ * all of them, because an agent from before the setting would reject the unknown name.
+ */
+export function withDataChoice(settings: Record<string, string>, choice: DataChoice | null): Record<string, string> {
+  return choice ? { ...settings, existing_data: choice } : settings;
+}

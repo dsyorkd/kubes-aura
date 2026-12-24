@@ -7,8 +7,8 @@ import { useAuth } from "@/auth/AuthContext";
 import { Button, Field, StatusBadge, inputClass } from "@/components/ui";
 import { makePassword } from "./k8sdeploy";
 import {
-  APPS_OF, buildProblems, kindOf, labelOfApp, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, settingsFor, siteUrl, withoutBindAddress,
-  type BuildSettings, type NodePart, type PartApp, type Phases,
+  APPS_OF, buildProblems, isExistingData, kindOf, labelOfApp, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, settingsFor, siteUrl, withoutBindAddress,
+  withDataChoice, type BuildSettings, type NodePart, type PartApp, type Phases,
 } from "./nodeBuild";
 import { usableNodes } from "./catalog";
 import { NODE_DASHBOARD } from "./k8smonitoring";
@@ -16,6 +16,7 @@ import { failureHint, isPresent, phaseLabel } from "./pihole";
 import type { NodePlan } from "./placement";
 import { buildOf, stopWaiting } from "./buildState";
 import { watchState } from "./deployState";
+import { ExistingDataChoice } from "./ExistingDataChoice";
 import { FirstOpenerWarning } from "./FirstOpenerWarning";
 import { messageOf, removeInOrder } from "./removeInOrder";
 
@@ -67,9 +68,15 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
     for (const part of step.parts) {
       if (requested.current.has(part.key)) continue;
       requested.current.add(part.key);
-      const settings = settingsFor(part, pending.parts, pending.settings);
+      const settings = withDataChoice(settingsFor(part, pending.parts, pending.settings), build.refused.has(part.key) ? build.dataChoice : null);
       const named = (e: unknown) => addProblem(`${part.label} on ${part.node.name} could not be started: ${messageOf(e)}`);
       deploy.mutateAsync({ nodeId: part.node.id, app: part.app, settings }).catch((error) => {
+        if (isExistingData(error)) { // the node has old data: wait for the person's choice, then send this part again
+          build.refused.add(part.key);
+          build.dataChoice = null;
+          redraw((n) => n + 1);
+          return;
+        }
         const older = withoutBindAddress(settings, error); // an agent from before the bind_address setting
         if (!older) return named(error);
         olderAgents.add(part.node.name);
@@ -77,7 +84,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
         return deploy.mutateAsync({ nodeId: part.node.id, app: part.app, settings: older }).catch(named);
       });
     }
-  }, [step, deploy, pending]);
+  }, [step, deploy, pending, build]);
   useEffect(() => {
     if (step?.kind === "done") { build.pending = null; redraw((n) => n + 1); }
   }, [step, build]);
@@ -96,8 +103,20 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
     build.shownPassword = password;
     requested.current = new Set();
     olderAgents.clear();
+    build.refused = new Set();
+    build.dataChoice = null;
     setFailures([]);
     build.pending = { parts: wanted.parts, settings: { ...form, password, replPassword, dashboard: monitoring ? JSON.stringify(NODE_DASHBOARD) : undefined } };
+    redraw((n) => n + 1);
+  }
+  function chooseData(choice: "reuse" | "move_aside", password?: string) {
+    if (choice === "reuse" && password && build.pending) {
+      // The data opens only with its own password, so the whole build uses it (the web servers need it too).
+      build.pending = { ...build.pending, settings: { ...build.pending.settings, password } };
+      build.shownPassword = null;
+    }
+    build.dataChoice = choice;
+    build.refused.forEach((key) => requested.current.delete(key));
     redraw((n) => n + 1);
   }
   async function removeAll(purge: boolean) {
@@ -184,6 +203,13 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
   return (
     <div className="space-y-4">
       {failures.map((m) => <p key={m} role="alert" className="text-sm text-red-700 dark:text-red-400">{m}</p>)}
+      {build.refused.size > 0 && !build.dataChoice && (
+        <ExistingDataChoice
+          parts={pending?.parts.filter((p) => build.refused.has(p.key)).map((p) => `${p.label} on ${p.node.name}`) ?? []}
+          onReuse={(password) => chooseData("reuse", password)}
+          onFresh={() => chooseData("move_aside")}
+        />
+      )}
       {olderAgents.size > 0 && (
         <p role="note" className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300">
           {[...olderAgents].join(", ")} {olderAgents.size === 1 ? "has" : "have"} an older agent, so the monitoring app{olderAgents.size === 1 ? "" : "s"} there listen{olderAgents.size === 1 ? "s" : ""} on every network interface until the agent is updated.

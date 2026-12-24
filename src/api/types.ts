@@ -108,6 +108,8 @@ export interface SystemMetrics {
 }
 
 export interface ApiErrorBody {
+  /** A machine-readable reason some conflicts carry, e.g. "existing_data". */
+  code?: string;
   error?: string;
   message?: string;
 }
