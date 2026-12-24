@@ -211,6 +211,20 @@ describe("a change that did not end well", () => {
   });
 });
 
+describe("trying a rollback again", () => {
+  const failed = { change_id: "1700000000-aabbccddeeff", kind: "network", summary: "Change eth1", state: "failed", detail: "The node may still be on the new setting" };
+  it("offers the button only when the node says it can be tried again", () => {
+    const yes = text(<StuckChange result={{ ...failed, can_retry_rollback: true }} onRetry={() => {}} />);
+    expect(yes).toContain("Try the rollback again");
+    expect(yes).toContain("Put right whatever stopped it first");
+    expect(text(<StuckChange result={failed} onRetry={() => {}} />)).not.toContain("Try the rollback again");
+    expect(text(<StuckChange result={{ ...failed, can_retry_rollback: true }} />)).not.toContain("Try the rollback again");
+  });
+  it("shows why a try was refused", () => {
+    expect(text(<StuckChange result={{ ...failed, can_retry_rollback: true }} onRetry={() => {}} error={new Error("this change is confirmed")} />)).toContain("this change is confirmed");
+  });
+});
+
 describe("mounting a disk", () => {
   const inv = { block_devices: [
     { name: "sda", path: "/dev/sda", type: "disk", children: [
