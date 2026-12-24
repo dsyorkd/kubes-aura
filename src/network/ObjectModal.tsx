@@ -12,7 +12,33 @@ export interface ModalTarget {
 }
 
 /** What the modal hands back; position is decided by the caller. */
-export interface ModalResult { name: string; config: Record<string, unknown>; parent_id?: number }
+export interface ModalResult {
+  name: string; config: Record<string, unknown>; parent_id?: number;
+  /** Editing only: what this edit changed, so it can be applied to the object as it is now and not to the copy the dialog opened with. */
+  changes?: EditChanges;
+}
+export interface EditChanges { name?: string; parent_id?: number; set: Record<string, unknown>; remove: string[] }
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** What an edit changed compared with the object the dialog opened with. */
+export function diffEdit(before: { name: string; parent_id?: number; config: Record<string, unknown> }, after: { name: string; parent_id?: number; config: Record<string, unknown> }): EditChanges {
+  const set: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(after.config)) if (!(k in before.config) || !same(before.config[k], v)) set[k] = v;
+  return {
+    ...(after.name !== before.name ? { name: after.name } : {}),
+    ...(after.parent_id !== before.parent_id ? { parent_id: after.parent_id } : {}),
+    set,
+    remove: Object.keys(before.config).filter((k) => !(k in after.config)),
+  };
+}
+
+/** Applies an edit to the latest copy of the object, so changes made meanwhile to anything else are kept. */
+export function applyEdit<T extends { name: string; parent_id?: number; config: Record<string, unknown> }>(latest: T, c: EditChanges): T {
+  const config = { ...latest.config, ...c.set };
+  for (const k of c.remove) delete config[k];
+  return { ...latest, config, ...(c.name !== undefined ? { name: c.name } : {}), ...("parent_id" in c ? { parent_id: c.parent_id } : {}) };
+}
 
 /**
  * The config to save. When editing, only the fields that were changed are written, so lists and numbers the person did
@@ -34,8 +60,8 @@ const TYPED = new Set(["lb", "sdn", "service"]);
  * Settings for one object. Values come pre-filled from the suggest endpoint
  * (free ranges, recommended options, node fit); every one can be changed.
  */
-export default function ObjectModal({ target, onCancel, onSave }: {
-  target: ModalTarget; onCancel: () => void; onSave: (r: ModalResult) => void;
+export default function ObjectModal({ target, onCancel, onSave, error }: {
+  target: ModalTarget; onCancel: () => void; onSave: (r: ModalResult) => void; error?: string | null;
 }) {
   const { item, existing, parentId } = target;
   const info = KINDS[item.kind];
@@ -65,7 +91,7 @@ export default function ObjectModal({ target, onCancel, onSave }: {
 
   // Escape closes the dialog, like its Close button.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onCancel(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) onCancel(); }; // something opened above that handled it first keeps it
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onCancel]);
@@ -75,7 +101,8 @@ export default function ObjectModal({ target, onCancel, onSave }: {
     if (item.kind === "service") config.app = type;
     else if (TYPED.has(item.kind) && type) config.type = type;
     if (Array.isArray(sug?.config.announce_from) && !existing) config.announce_from = sug.config.announce_from;
-    onSave({ name: name.trim() || item.label, config, parent_id: parentId ?? existing?.parent_id });
+    const result = { name: name.trim() || item.label, config, parent_id: parentId ?? existing?.parent_id };
+    onSave(existing ? { ...result, changes: diffEdit(existing, result) } : result);
   }
 
   return (
@@ -141,6 +168,7 @@ export default function ObjectModal({ target, onCancel, onSave }: {
         {suggest.isPending && <p className="text-xs text-slate-500">Working out sensible defaults…</p>}
         {suggest.isError && <p className="text-xs text-amber-300">Couldn't get suggestions; fill the values in yourself.</p>}
 
+        {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onCancel}>Cancel</Button>
           <Button onClick={save}>{existing ? "Update plan" : "Add to plan"}</Button>

@@ -18,3 +18,23 @@ describe("editedConfig", () => {
     expect(editedConfig(undefined, { vlan: "9", note: "" }, new Set(), num)).toEqual({ vlan: 9 });
   });
 });
+
+import { applyEdit, diffEdit } from "./ObjectModal";
+
+describe("saving an edit on top of the latest copy", () => {
+  const opened = { name: "gw", parent_id: undefined, config: { vlan: 5, note: "old", announce_from: ["a"] } };
+  it("sends only what the person changed", () => {
+    const after = { name: "gw", parent_id: undefined, config: { vlan: 5, note: "new", announce_from: ["a"] } };
+    expect(diffEdit(opened, after)).toEqual({ set: { note: "new" }, remove: [] });
+  });
+  it("keeps a field someone else changed meanwhile, and the position", () => {
+    const changes = diffEdit(opened, { name: "gw", parent_id: undefined, config: { vlan: 5, note: "new", announce_from: ["a"] } });
+    const latest = { id: 1, x: 300, y: 40, name: "gw", parent_id: undefined, config: { vlan: 9, note: "old", announce_from: ["a", "b"] } };
+    expect(applyEdit(latest, changes)).toEqual({ id: 1, x: 300, y: 40, name: "gw", parent_id: undefined, config: { vlan: 9, note: "new", announce_from: ["a", "b"] } });
+  });
+  it("removes an emptied field and renames only when the name changed", () => {
+    const changes = diffEdit(opened, { name: "edge", parent_id: undefined, config: { vlan: 5, announce_from: ["a"] } });
+    expect(changes).toEqual({ name: "edge", set: {}, remove: ["note"] });
+    expect(applyEdit({ name: "gw", config: { vlan: 5, note: "old", extra: 1 } }, changes)).toEqual({ name: "edge", config: { vlan: 5, extra: 1 } });
+  });
+});

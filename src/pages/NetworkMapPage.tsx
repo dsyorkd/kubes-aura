@@ -7,8 +7,8 @@ import { useAuth } from "@/auth/AuthContext";
 import { Button, Card, ErrorState, Loading } from "@/components/ui";
 import { layoutNetwork } from "@/network/layout";
 import { DevicePanel, deviceTitle, NodePanel, primaryAddress, SegmentPanel, segmentLabel } from "@/network/panels";
-import { useNetObjectMutations, useNetObjects } from "@/network/hooks";
-import ObjectModal, { type ModalResult, type ModalTarget } from "@/network/ObjectModal";
+import { fetchNetObjects, useNetObjectMutations, useNetObjects } from "@/network/hooks";
+import ObjectModal, { applyEdit, diffEdit, type ModalResult, type ModalTarget } from "@/network/ObjectModal";
 import { hitGroup, isGroup, KINDS, proposedCount, summary, type ToolItem } from "@/network/objects";
 import Toolbox, { DRAG_TYPE } from "@/network/Toolbox";
 import UnifiCard from "@/network/UnifiCard";
@@ -24,6 +24,7 @@ export default function NetworkMapPage() {
   const { can } = useAuth();
   const canEdit = can("operator");
   const [edit, setEdit] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [sel, setSel] = useState<Selection>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -74,7 +75,19 @@ export default function NetworkMapPage() {
     const k = KINDS[pending.item.kind];
     const done = () => setPending(null);
     if (pending.existing) {
-      m.update.mutate({ ...pending.existing, name: r.name, config: r.config, parent_id: r.parent_id, kind: pending.existing.kind }, { onSuccess: done });
+      const { id } = pending.existing;
+      // Apply the edit to the object as it is now, not to the copy the dialog opened with: it may have been moved or
+      // changed meanwhile, and only what the person edited should be written.
+      void (async () => {
+        try {
+          const latest = (await fetchNetObjects()).find((o) => o.id === id);
+          if (!latest) { setSaveError("This object was removed while you were editing it. Close the dialog and look at the map again."); return; }
+          setSaveError(null);
+          m.update.mutate(applyEdit(latest, r.changes ?? diffEdit(pending.existing as NetObject, r)), { onSuccess: done });
+        } catch (e) {
+          setSaveError(`Could not check the object before saving: ${e instanceof Error ? e.message : String(e)}. What you typed is still here.`);
+        }
+      })();
     } else {
       m.create.mutate({ kind: pending.item.kind, name: r.name, x: pending.x, y: pending.y, w: k.w, h: k.h, config: r.config, parent_id: r.parent_id, links: [] }, {
         onSuccess: (o) => { done(); setSel({ type: "object", id: o.id }); },
@@ -233,7 +246,7 @@ export default function NetworkMapPage() {
         </Card>
       </div>
       {can("admin") && <UnifiCard error={data.unifi?.error} />}
-      {pending && <ObjectModal target={pending} onCancel={() => setPending(null)} onSave={save} />}
+      {pending && <ObjectModal target={pending} onCancel={() => { setPending(null); setSaveError(null); }} onSave={save} error={saveError} />}
       {(m.create.isError || m.update.isError) && <p className="text-sm text-rose-300">Couldn't save that change: {String((m.create.error ?? m.update.error)?.message ?? "")}</p>}
     </div>
   );
