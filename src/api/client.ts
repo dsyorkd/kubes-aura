@@ -19,6 +19,10 @@ let onSessionLost: () => void = () => {};
 let refreshing: Promise<TokenPair | null> | null = null;
 // Bumped on every clear() so a refresh that finishes after logout can't revive the session.
 let generation = 0;
+// True while the last refresh failed only because the controller could not be
+// reached (offline, restarting, rate limited, a 5xx). The refresh token is kept
+// then; only the server saying the token is not valid ends the session.
+let retrying = false;
 
 export const session = {
   get token() { return accessToken; },
@@ -27,8 +31,11 @@ export const session = {
     accessToken = pair.access_token;
     localStorage.setItem(REFRESH_KEY, pair.refresh_token);
   },
+  /** The controller could not be reached to refresh; the session is kept and the caller should try again. */
+  get retrying() { return retrying; },
   clear() {
     generation++;
+    retrying = false;
     accessToken = null;
     localStorage.removeItem(REFRESH_KEY);
     localStorage.removeItem(LEGACY_REFRESH_KEY);
@@ -65,10 +72,15 @@ export async function refreshSession(): Promise<TokenPair | null> {
       }, false);
       const pair = await parse<TokenPair>(res);
       if (gen !== generation) return null; // logged out while refreshing
+      retrying = false;
       session.set(pair);
       return pair;
-    } catch {
-      if (gen === generation) session.clear();
+    } catch (e) {
+      if (gen !== generation) return null;
+      // Only a refusal of the token itself (401, or 400 for one that is malformed)
+      // ends the session. A restart, a Wi-Fi blip, a 429 or a 5xx must not.
+      if (e instanceof ApiError && (e.status === 401 || e.status === 400)) session.clear();
+      else retrying = true;
       return null;
     } finally {
       refreshing = null;
@@ -81,6 +93,7 @@ async function authed(path: string, init: RequestInit): Promise<Response> {
   let res = await send(path, init, true);
   if (res.status === 401 && session.refreshToken) {
     if (await refreshSession()) res = await send(path, init, true);
+    else if (session.retrying) throw new ApiError(503, "The controller can't be reached right now. Trying again shortly.");
   }
   if (res.status === 401) onSessionLost();
   return res;

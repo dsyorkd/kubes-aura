@@ -22,7 +22,7 @@ function Brand() {
 }
 
 export default function Layout() {
-  const { user, loading, logout } = useAuth();
+  const { user, loading, retrying, logout } = useAuth();
   const loc = useLocation();
   const qc = useQueryClient();
   const isLive = useSyncExternalStore(live.subscribe, () => live.connected);
@@ -31,6 +31,11 @@ export default function Layout() {
   // One socket for the whole signed-in session.
   useEffect(() => (signedIn ? startLiveUpdates(qc) : undefined), [signedIn, qc]);
 
+  if (loading && retrying) {
+    return <div className="flex min-h-screen items-center justify-center p-6 text-center text-sm text-slate-400" role="status">
+      The controller can't be reached right now. Your session is kept; trying again shortly.
+    </div>;
+  }
   if (loading) return <Loading />;
   if (!user) return <Navigate to="/login" replace state={{ from: loc.pathname + loc.search + loc.hash }} />;
 

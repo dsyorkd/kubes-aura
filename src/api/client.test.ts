@@ -51,6 +51,45 @@ describe("api client", () => {
     expect(localStorage.getItem("pi-controller.refresh")).toBeNull();
   });
 
+  it.each([
+    ["the network is down", () => { throw new TypeError("Failed to fetch"); }],
+    ["the controller is rate limiting", () => json({ message: "slow down" }, 429)],
+    ["the controller errors", () => json({ message: "boom" }, 500)],
+    ["a proxy answers while the controller restarts", () => json({ message: "bad gateway" }, 502)],
+  ])("keeps the session when a refresh fails because %s", async (_name, answer) => {
+    const { refreshSession, session } = await import("./client");
+    localStorage.setItem("pi-controller.refresh", "r-0");
+    vi.stubGlobal("fetch", vi.fn(async () => answer()));
+
+    await expect(refreshSession()).resolves.toBeNull();
+    expect(localStorage.getItem("pi-controller.refresh")).toBe("r-0");
+    expect(session.retrying).toBe(true);
+  });
+
+  it.each([401, 400])("ends the session when the controller refuses the refresh token with %i", async (status) => {
+    const { refreshSession, session } = await import("./client");
+    localStorage.setItem("pi-controller.refresh", "r-0");
+    vi.stubGlobal("fetch", vi.fn(async () => json({ message: "invalid refresh token" }, status)));
+
+    await expect(refreshSession()).resolves.toBeNull();
+    expect(localStorage.getItem("pi-controller.refresh")).toBeNull();
+    expect(session.retrying).toBe(false);
+  });
+
+  it("does not sign the user out when a call cannot refresh because the controller is unreachable", async () => {
+    const { api, session } = await import("./client");
+    localStorage.setItem("pi-controller.refresh", "r-0");
+    const lost = vi.fn();
+    session.onLost(lost);
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(json({ message: "expired" }, 401))
+      .mockRejectedValueOnce(new TypeError("Failed to fetch")));
+
+    await expect(api.get("/nodes")).rejects.toMatchObject({ status: 503 });
+    expect(lost).not.toHaveBeenCalled();
+    expect(localStorage.getItem("pi-controller.refresh")).toBe("r-0");
+  });
+
   it("surfaces the backend message on errors", async () => {
     const { api } = await import("./client");
     vi.stubGlobal("fetch", vi.fn(async () => json({ error: "Bad Request", message: "name is required" }, 400)));

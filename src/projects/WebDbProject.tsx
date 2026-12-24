@@ -9,6 +9,7 @@ import { PROJECTS, usableNodes } from "./catalog";
 import { verdict } from "./placement";
 import { failureHint, isPresent, phaseLabel } from "./pihole";
 import { dbSettings, formProblems, nextStep, siteUrl, summary, webSettings, type WebDbForm } from "./webdb";
+import { clearOnSignOut } from "@/lib/sessionSecrets";
 
 const DB = "mariadb";
 const WEB = "wordpress";
@@ -20,6 +21,7 @@ const GB = 1024 ** 3;
  */
 let plan: { form: WebDbForm; password: string } | null = null;
 let shownPassword: string | null = null;
+clearOnSignOut(() => { plan = null; shownPassword = null; });
 
 const PARTS = PROJECTS.find((p) => p.id === "web-db")!.components;
 const partFor = (role: string) => PARTS.find((c) => c.role === role)!;

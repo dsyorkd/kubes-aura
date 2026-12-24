@@ -27,6 +27,28 @@ describe("live updates", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
+  it("keeps trying to reconnect when the controller cannot be reached to refresh", async () => {
+    vi.useFakeTimers();
+    try {
+      const { startLiveUpdates } = await import("./live");
+      const fetchMock = vi.fn()
+        .mockRejectedValueOnce(new TypeError("Failed to fetch")) // controller restarting
+        .mockResolvedValueOnce(new Response(JSON.stringify({
+          access_token: "tok2", refresh_token: "r2", token_type: "Bearer", expires_in: 900,
+          user: { id: 1, username: "a", role: "admin", disabled: false } }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      vi.stubGlobal("fetch", fetchMock);
+      const stop = startLiveUpdates(new QueryClient());
+      await vi.advanceTimersByTimeAsync(0);
+      expect(localStorage.getItem("pi-controller.refresh")).toBe("r"); // still signed in
+      expect(FakeSocket.last).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(2_500);
+      expect(FakeSocket.last?.protocols).toEqual(["bearer", "tok2"]);
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("maps topics to query keys", async () => {
     const { keysForTopic } = await import("./live");
     expect(keysForTopic("nodes")).toEqual([["nodes"], ["clusters"]]);

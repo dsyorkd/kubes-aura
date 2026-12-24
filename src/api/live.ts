@@ -58,7 +58,15 @@ export function startLiveUpdates(qc: QueryClient): () => void {
     if (stopped) return;
     // Access tokens last ~15 min and the server doesn't close the socket on expiry, so refresh before each (re)connect.
     if (!session.token || attempt > 0) {
-      if (!(await refreshSession())) return; // session is gone; the next API call will sign the user out
+      if (!(await refreshSession())) {
+        // Gone for good: the next API call signs the user out. Only unreachable:
+        // keep trying, the controller may just be restarting.
+        if (session.retrying && !stopped) {
+          attempt++;
+          timer = setTimeout(connect, Math.min(30_000, 1000 * 2 ** attempt));
+        }
+        return;
+      }
     }
     if (stopped || !session.token) return;
 
