@@ -2,6 +2,7 @@ import { useState } from "react";
 import { RefreshCw } from "lucide-react";
 import clsx from "clsx";
 import { useNodeSystem } from "@/api/hooks";
+import { ApiError } from "@/api/client";
 import { Button, Card, DataTable, Empty, ErrorState, Loading, StatusBadge, fmtBytes, fmtTime } from "@/components/ui";
 import type { BlockDevice, SystemInventory } from "./types";
 
@@ -13,6 +14,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
   const q = useNodeSystem(nodeId);
   const [section, setSection] = useState<Section>("Storage");
   if (q.isLoading) return <Loading />;
+  if (isAgentTooOld(q.error)) return <AgentTooOld />;
   if (q.error || !q.data) return <ErrorState error={q.error ?? new Error("No answer from the node")} />;
   const inv = q.data.inventory;
   return (
@@ -52,6 +54,13 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
       {section === "Time and DNS" && <TimeAndDns inv={inv} />}
     </div>
   );
+}
+
+/** The controller answers 501 when the node's agent does not know this request yet. */
+export const isAgentTooOld = (e: unknown) => e instanceof ApiError && e.status === 501;
+
+export function AgentTooOld() {
+  return <Card title="Operating system"><Empty>This node&apos;s agent is too old for this view. Update the agent on the node to see its disks, services and updates.</Empty></Card>;
 }
 
 function flatten(devs: BlockDevice[] = [], depth = 0): { d: BlockDevice; depth: number }[] {

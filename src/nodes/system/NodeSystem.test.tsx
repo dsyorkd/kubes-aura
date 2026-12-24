@@ -1,6 +1,7 @@
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
+import { ApiError } from "@/api/client";
+import { AgentTooOld, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
 import type { SystemInventory } from "./types";
 
 const text = (el: React.ReactElement) => renderToString(el).split("<!-- -->").join("");
@@ -52,5 +53,14 @@ describe("NodeSystem sections", () => {
     expect(out).toContain("America/Chicago");
     expect(out).toContain("lab.example");
     expect(out).toContain("systemd-timesyncd");
+  });
+});
+
+describe("NodeSystem with an old agent", () => {
+  it("recognises the controller's 501 and explains it", () => {
+    expect(isAgentTooOld(new ApiError(501, "x"))).toBe(true);
+    expect(isAgentTooOld(new ApiError(502, "x"))).toBe(false);
+    expect(isAgentTooOld(new Error("x"))).toBe(false);
+    expect(text(<AgentTooOld />)).toContain("agent is too old");
   });
 });
