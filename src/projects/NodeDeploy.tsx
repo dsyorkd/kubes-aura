@@ -7,7 +7,7 @@ import { useAuth } from "@/auth/AuthContext";
 import { Button, Field, StatusBadge, inputClass } from "@/components/ui";
 import { makePassword } from "./k8sdeploy";
 import {
-  APPS_OF, buildProblems, isExistingData, kindOf, labelOfApp, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, settingsFor, siteUrl, withoutBindAddress,
+  APPS_OF, buildProblems, isExistingData, kindOf, labelOfApp, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, removalOrder, settingsFor, siteUrl, withoutBindAddress,
   withDataChoice, type BuildSettings, type NodePart, type PartApp, type Phases,
 } from "./nodeBuild";
 import { usableNodes } from "./catalog";
@@ -18,6 +18,7 @@ import { buildOf, stopWaiting } from "./buildState";
 import { watchState } from "./deployState";
 import { ExistingDataChoice } from "./ExistingDataChoice";
 import { FirstOpenerWarning } from "./FirstOpenerWarning";
+import { AddWebServer } from "./AddWebServer";
 import { messageOf, removeInOrder } from "./removeInOrder";
 
 const badge = (s?: AppStatus) => (s?.phase === "running" ? "ready" : s?.phase === "failed" ? "failed" : s?.phase === "stopped" ? "maintenance" : "provisioning");
@@ -123,7 +124,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
   async function removeAll(purge: boolean) {
     build.pending = null;
     setFailures([]);
-    const jobs = found.slice().reverse(); // the front door first, the database last, one at a time
+    const jobs = removalOrder(found); // the front door first, then the web servers, the database last, one at a time
     const res = await removeInOrder(jobs, (p) => remove.mutateAsync({ nodeId: p.node.id, app: p.app, purge }));
     if (res) addProblem(`${res.failed.label} on ${res.failed.node.name} could not be removed: ${messageOf(res.error)}.${res.notRun.length > 0 ? " Nothing after it was removed." : ""}`);
     else { build.shownPassword = null; setConfirming(false); }
@@ -257,6 +258,9 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
           <p className="select-all font-mono">{shownPassword}</p>
           <Button variant="outline" onClick={() => { build.shownPassword = null; redraw((n) => n + 1); }}>I have saved it</Button>
         </div>
+      )}
+      {!pending && !busy && kind === "web" && !found.some((p) => p.app === "wordpress") && found.find((p) => p.app === "mariadb") && (
+        <AddWebServer db={found.find((p) => p.app === "mariadb") as NodePart} nodes={usableNodes(nodes)} />
       )}
       {!busy && (
         !confirming ? <Button variant="outline" onClick={() => setConfirming(true)}>Remove everything</Button> : (

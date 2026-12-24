@@ -180,6 +180,19 @@ export function siteUrl(parts: NodePart[], status: (p: NodePart) => AppStatus | 
   return front && web && web.port > 0 ? `http://${front.node.ip_address}${web.port === 80 ? "" : `:${web.port}`}/` : undefined;
 }
 
+/** How far "in front" each part is: a part is removed before the parts it needs, so nothing is left pointing at a part that is gone. */
+const FRONT: Record<PartApp, number> = { loadbalancer: 0, grafana: 0, wordpress: 1, prometheus: 1, mariadb: 2, nodeexporter: 2 };
+
+/** The parts in the order to remove them: load balancer, then web servers, then the database, whatever order the nodes are listed in. */
+export function removalOrder(parts: NodePart[]): NodePart[] {
+  return parts.map((p, i) => ({ p, i })).sort((a, b) => FRONT[a.p.app] - FRONT[b.p.app] || a.i - b.i).map((x) => x.p);
+}
+
+/** Settings to start a web server on its own against a database that is already running. The password is typed in, never kept. */
+export function webOnlySettings(db: NodePart, s: { database: string; user: string; webPort: string }, password: string): Record<string, string> {
+  return { db_host: db.node.ip_address ?? "", db_name: s.database, db_user: s.user, db_password: password, web_port: s.webPort };
+}
+
 /** Problems with the settings, in plain words. */
 export function buildProblems(s: BuildSettings, hasLoadBalancer = true): string[] {
   const out: string[] = [];
