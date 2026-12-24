@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/client";
 import type { FirewallFamily } from "@/api/hooks";
-import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, SSHView, SSHControls, sshRequest, sshLoginHow, firewallRequest, firewallScope, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
+import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, SSHView, SSHControls, CloseOldSSHPort, closeOldPortRequest, sshRequest, sshLoginHow, firewallRequest, firewallScope, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
 import type { SystemInventory } from "./types";
 
 const text = (el: React.ReactElement) => renderToString(el).split("<!-- -->").join("");
@@ -465,5 +465,21 @@ describe("changing SSH settings", () => {
     expect(out).toContain("(now yes)");
     expect(out).toContain("Open sessions stay connected");
     expect(out).toContain("opened in the node&#x27;s firewall first");
+    expect(out).toContain("stays open until you close it");
+  });
+});
+
+describe("closing the old SSH port", () => {
+  it("is its own request, for one chosen port", () => {
+    expect(closeOldPortRequest(null)).toBeNull();
+    expect(closeOldPortRequest(0)).toBeNull();
+    expect(closeOldPortRequest(2222)).toEqual({ kind: "ssh", ssh_action: "close_old_ports", ssh_port: "2222" });
+  });
+  it("lists the ports sshd listens on and says sessions stay connected", () => {
+    const out = text(<QueryClientProvider client={new QueryClient()}><CloseOldSSHPort nodeId={1} ports={[22, 2222]} /></QueryClientProvider>);
+    expect(out).toContain("Close the old SSH port");
+    expect(out).toContain("port 22 and 2222");
+    expect(out).toContain("Keep 2222");
+    expect(out).toContain("Open sessions stay connected");
   });
 });

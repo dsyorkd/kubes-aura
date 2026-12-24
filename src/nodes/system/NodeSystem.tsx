@@ -848,7 +848,37 @@ export function SSHCard({ nodeId }: { nodeId: number }) {
     <div className="space-y-4">
       <SSHView data={q.data} />
       {q.data.installed && <SSHControls nodeId={nodeId} data={q.data} />}
+      {q.data.installed && (q.data.ports?.length ?? 0) > 1 && <CloseOldSSHPort nodeId={nodeId} ports={q.data.ports!} />}
     </div>
+  );
+}
+
+/** Stops sshd listening on all but one port. Its own change, made after a login on the kept port from a new connection worked. */
+export function closeOldPortRequest(keep: number | null): SystemChangeRequest | null {
+  if (keep === null || !Number.isInteger(keep) || keep < 1 || keep > 65535) return null;
+  return { kind: "ssh", ssh_action: "close_old_ports", ssh_port: String(keep) };
+}
+
+export function CloseOldSSHPort({ nodeId, ports }: { nodeId: number; ports: number[] }) {
+  const [keep, setKeep] = useState<number | null>(null);
+  const plan = usePlanSystemChange(nodeId);
+  const apply = useApplySystemChange(nodeId);
+  const req = closeOldPortRequest(keep);
+  const reset = () => { plan.reset(); apply.reset(); };
+  return (
+    <Card title="Close the old SSH port">
+      <p className="text-sm text-slate-300">sshd listens on port {ports.join(" and ")}. After you have logged in on the port you want to keep, from a new connection, close the others. Open sessions stay connected.</p>
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+        <select aria-label="Port to keep" value={keep ?? ""} onChange={(e) => { setKeep(e.target.value ? Number(e.target.value) : null); reset(); }} className="rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1.5">
+          <option value="">Choose the port to keep</option>
+          {ports.map((p) => <option key={p} value={p}>Keep {p}</option>)}
+        </select>
+        <Button disabled={!req || plan.isPending || apply.isPending} onClick={() => req && plan.mutate(req)}>Review</Button>
+      </div>
+      {plan.error && <ErrorState error={plan.error} />}
+      {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => req && apply.mutate(req)} />}
+      <ChangeOutcome result={apply.data} error={apply.error} />
+    </Card>
   );
 }
 
@@ -899,7 +929,7 @@ export function SSHControls({ nodeId, data }: { nodeId: number; data: SSHRespons
         </label>
       </div>
       <div className="mt-3"><Button disabled={!req || plan.isPending || apply.isPending} onClick={() => req && plan.mutate(req)}>Review</Button></div>
-      <p className="mt-2 text-xs text-slate-500">Open sessions stay connected. A new port is opened in the node's firewall first.</p>
+      <p className="mt-2 text-xs text-slate-500">Open sessions stay connected. A new port is opened in the node's firewall first, and the old port stays open until you close it as its own change.</p>
       <LatestChange nodeId={nodeId} />
       {plan.error && <ErrorState error={plan.error} />}
       {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => req && apply.mutate(req)} />}
