@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/client";
 import type { FirewallFamily } from "@/api/hooks";
-import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, firewallRequest, firewallScope, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
+import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, SSHView, sshLoginHow, firewallRequest, firewallScope, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
 import type { SystemInventory } from "./types";
 
 const text = (el: React.ReactElement) => renderToString(el).split("<!-- -->").join("");
@@ -388,5 +388,64 @@ describe("firewall changes", () => {
     const out = text(<ChangePlan plan={{ summary: "Block 8081/tcp", before: "", after: "", steps: [], warnings: [], kept_open: ["22/tcp (SSH)", "9091/tcp (this agent)"] }} onApply={() => undefined} />);
     expect(out).toContain("Stays open whatever the rule says");
     expect(out).toContain("9091/tcp (this agent)");
+  });
+});
+
+describe("the SSH view", () => {
+  const data = {
+    installed: true, service: "ssh.service", service_state: "active", ports: [22], sessions: 1, settings_known: true, config_valid: true, dropins_read: true,
+    settings: [{ name: "passwordauthentication", value: "no", source: "/etc/ssh/sshd_config.d/10-pi.conf:1", note: "/etc/ssh/sshd_config:5 also sets it to \"yes\", but the first value wins" }],
+    users: [
+      { name: "alice", can_login: true, sudo: true, allowed: true, answered: true, password_auth: "no", pubkey_auth: "yes", keys: [{ type: "ssh-ed25519", fingerprint: "SHA256:abc", comment: "alice@laptop", restrictions: "from=10.0.0.0/8", file: "/home/alice/.ssh/authorized_keys", line: 1 }] },
+      { name: "bob", can_login: true, allowed: false, answered: true, password_auth: "no", pubkey_auth: "yes" },
+    ],
+    host_keys: [{ type: "ssh-ed25519", fingerprint: "SHA256:hostkey" }],
+    warnings: ["root may log in with a password"],
+  };
+  it("shows the running server, what sshd uses and where it comes from", () => {
+    const out = text(<SSHView data={data} />);
+    expect(out).toContain("ssh.service active");
+    expect(out).toContain("Listening on port 22");
+    expect(out).toContain("1 open session");
+    expect(out).toContain("/etc/ssh/sshd_config.d/10-pi.conf:1");
+    expect(out).toContain("the first value wins");
+    expect(out).toContain("root may log in with a password");
+  });
+  it("lists keys by fingerprint with their restrictions, and who is let in", () => {
+    const out = text(<SSHView data={data} />);
+    expect(out).toContain("SHA256:abc");
+    expect(out).toContain("alice@laptop");
+    expect(out).toContain("from=10.0.0.0/8");
+    expect(out).toContain("can use sudo");
+    expect(out).toContain("SHA256:hostkey");
+    expect(sshLoginHow(data.users[0])).toBe("1 key");
+    expect(sshLoginHow(data.users[1])).toContain("allow and deny lists");
+    expect(sshLoginHow({ name: "x", can_login: true, allowed: true, answered: true, password_auth: "no", pubkey_auth: "yes" })).toContain("cannot log in");
+    expect(sshLoginHow({ name: "x", can_login: true, allowed: true, answered: true, password_auth: "yes", keys: [{ type: "a", fingerprint: "b" }, { type: "a", fingerprint: "c" }] })).toBe("2 keys and password");
+    expect(sshLoginHow({ name: "r", can_login: true, allowed: false, answered: true, root_login: "no" })).toBe("root login is off");
+  });
+  it("says could not tell when sshd did not answer, never that the person cannot log in", () => {
+    expect(sshLoginHow({ name: "x", can_login: true, allowed: true, password_auth: "" })).toContain("could not tell");
+    const out = text(<SSHView data={{ installed: true, settings_known: false, users: [{ name: "x", can_login: true }] }} />);
+    expect(out).toContain("could not tell");
+    expect(out).not.toContain("cannot log in");
+  });
+  it("does not say cannot log in when keys or certificates may come from elsewhere", () => {
+    const u = { name: "x", can_login: true, allowed: true, answered: true, password_auth: "no", pubkey_auth: "yes" };
+    expect(sshLoginHow(u, true)).toBe("no key listed here");
+    const out = text(<SSHView data={{ installed: true, settings_known: true, other_login_sources: ["authorizedkeyscommand /usr/local/bin/keys %u"], users: [u] }} />);
+    expect(out).toContain("may also come from authorizedkeyscommand");
+    expect(out).toContain("no key listed here");
+    expect(out).not.toContain("cannot log in");
+  });
+  it("says what the settings were evaluated for when there are Match blocks, and when addresses differ", () => {
+    const out = text(<SSHView data={{ installed: true, settings_known: true, match_blocks: true, users: [{ name: "x", can_login: true, allowed: true, answered: true, address_dependent: true, password_auth: "no", keys: [{ type: "a", fingerprint: "SHA256:z" }] }] }} />);
+    expect(out).toContain("for a connection from the node itself");
+    expect(out).toContain("differs by address");
+  });
+  it("says so when sshd is not installed, did not answer, or does not accept its configuration", () => {
+    expect(text(<SSHView data={{ installed: false }} />)).toContain("No SSH server is installed");
+    expect(text(<SSHView data={{ installed: true, settings: [] }} />)).toContain("sshd would not say what it does");
+    expect(text(<SSHView data={{ installed: true, config_valid: false, config_error: "Bad configuration option" }} />)).toContain("does not accept its configuration");
   });
 });

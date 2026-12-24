@@ -67,6 +67,34 @@ export const useFirewall = (nodeId: number) =>
     retry: false,
   });
 
+/** Fields that are false or empty are left out of the answer, so every one is optional. */
+export interface SSHSetting { name: string; value?: string; source?: string; note?: string }
+export interface SSHKey { type: string; fingerprint: string; comment?: string; restrictions?: string; file?: string; line?: number }
+export interface SSHUser {
+  name: string; uid?: number; home?: string; can_login?: boolean; sudo?: boolean; allowed?: boolean; keys?: SSHKey[]
+  password_auth?: string; pubkey_auth?: string; root_login?: string; warnings?: string[]
+  /** sshd said what it does for this account; without it the row is "could not tell". */
+  answered?: boolean; address_dependent?: boolean
+}
+export interface SSHResponse {
+  installed?: boolean; version?: string; service?: string; service_state?: string; socket_activated?: boolean; ports?: number[]; listen_addresses?: string[]
+  settings?: SSHSetting[]; config_files?: string[]; dropins_read?: boolean; dropin_dir?: string; config_valid?: boolean; config_error?: string
+  match_blocks?: boolean; users?: SSHUser[]; host_keys?: { type: string; fingerprint: string; path?: string }[]; sessions?: number
+  selinux?: string; warnings?: string[]; truncated?: boolean; settings_known?: boolean
+  /** Keys or certificates may also come from these, so the listed keys are not everything. */
+  other_login_sources?: string[]
+}
+
+/** How the node's sshd is set up and who can log in (admins only). Read only. */
+export const useSSH = (nodeId: number) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "ssh"],
+    queryFn: () => api.get<SSHResponse>(`/nodes/${nodeId}/system/ssh`),
+    enabled: valid(nodeId),
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+
 export const useDiskHealth = (nodeId: number) =>
   useQuery({
     queryKey: ["nodes", nodeId, "system", "disk-health"],
