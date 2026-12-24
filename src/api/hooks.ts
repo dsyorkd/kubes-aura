@@ -109,6 +109,23 @@ export function useApplySystemChange(nodeId: number) {
   });
 }
 
+/** The newest change on the node, so one that is waiting, rolling back or stuck stays visible. */
+export function useLatestSystemChange(nodeId: number) {
+  return useQuery({
+    queryKey: ["nodes", nodeId, "system", "latest-change"],
+    queryFn: async () => {
+      try {
+        return await api.get<SystemChangeResult>(`/nodes/${nodeId}/system/changes/latest`);
+      } catch {
+        return null; // no change has been made on this node yet
+      }
+    },
+    enabled: valid(nodeId),
+    refetchInterval: (q) => (["pending_confirm", "reverting", "applying"].includes(q.state.data?.state ?? "") ? 5_000 : 60_000),
+    retry: false,
+  });
+}
+
 /** Follows a package job: polls until it ends and returns the whole output so far. */
 export function usePackageJob(nodeId: number, jobId: string | null) {
   const qc = useQueryClient();

@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/client";
-import { changeRequest, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
+import { changeRequest, StuckChange, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
 import type { SystemInventory } from "./types";
 
 const text = (el: React.ReactElement) => renderToString(el).split("<!-- -->").join("");
@@ -170,5 +170,20 @@ describe("network device changes", () => {
   it("drops the address fields when the method is DHCP", () => {
     expect(changeRequest("network", { text: "eth1", search: "", method: "dhcp", address: "10.1.0.50/24", gateway: "10.1.0.1" }, false))
       .toEqual({ kind: "network", interface: "eth1", ipv4_method: "dhcp" });
+  });
+});
+
+describe("a change that did not end well", () => {
+  it("shows a rollback that is still going and one that gave up", () => {
+    const going = text(<StuckChange result={{ change_id: "1", kind: "dns", summary: "Use these DNS servers: 9.9.9.9", state: "reverting", detail: "rolling back is not finished, trying again in 15s" }} />);
+    expect(going).toContain("reverting");
+    expect(going).toContain("trying again");
+    const failed = text(<StuckChange result={{ change_id: "2", kind: "network", summary: "Change eth1", state: "failed", detail: "The node may still be on the new setting" }} />);
+    expect(failed).toContain("failed");
+    expect(failed).toContain("still be on the new setting");
+  });
+  it("shows nothing for a change that ended well or no change", () => {
+    expect(text(<StuckChange result={{ change_id: "3", kind: "dns", summary: "x", state: "confirmed" }} />)).toBe("");
+    expect(text(<StuckChange />)).toBe("");
   });
 });
