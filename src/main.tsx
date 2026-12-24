@@ -21,7 +21,6 @@ import Projects from "@/projects/Projects";
 import KubernetesProject from "@/projects/KubernetesProject";
 import LedProject from "@/projects/LedProject";
 import PiholeProject from "@/projects/PiholeProject";
-import WebDbProject from "@/projects/WebDbProject";
 import IstioProject from "@/projects/IstioProject";
 import Observability from "@/observability/Observability";
 import NetworkMapPage from "@/pages/NetworkMapPage";
@@ -45,7 +44,6 @@ createRoot(document.getElementById("root")!).render(
               <Route path="projects/kubernetes" element={<KubernetesProject />} />
               <Route path="projects/led" element={<LedProject />} />
               <Route path="projects/pihole" element={<PiholeProject />} />
-              <Route path="projects/web-db" element={<WebDbProject />} />
               <Route path="network" element={<NetworkMapPage />} />
               <Route path="observe" element={<Observability />} />
               <Route path="projects/istio" element={<IstioProject />} />

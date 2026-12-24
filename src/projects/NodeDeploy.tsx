@@ -7,7 +7,7 @@ import { useAuth } from "@/auth/AuthContext";
 import { Button, Field, StatusBadge, inputClass } from "@/components/ui";
 import { makePassword } from "./k8sdeploy";
 import {
-  APPS_OF, buildProblems, isExistingData, kindOf, labelOfApp, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, settingsFor, siteUrl, withoutBindAddress,
+  APPS_OF, buildProblems, isExistingData, kindOf, labelOfApp, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, removalOrder, settingsFor, siteUrl, withoutBindAddress,
   withDataChoice, type BuildSettings, type NodePart, type PartApp, type Phases,
 } from "./nodeBuild";
 import { usableNodes } from "./catalog";
@@ -18,6 +18,7 @@ import { buildOf, stopWaiting } from "./buildState";
 import { watchState } from "./deployState";
 import { ExistingDataChoice } from "./ExistingDataChoice";
 import { FirstOpenerWarning } from "./FirstOpenerWarning";
+import { AddWebServer } from "./AddWebServer";
 import { messageOf, removeInOrder } from "./removeInOrder";
 
 const badge = (s?: AppStatus) => (s?.phase === "running" ? "ready" : s?.phase === "failed" ? "failed" : s?.phase === "stopped" ? "maintenance" : "provisioning");
@@ -94,7 +95,8 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
 
   const settings: BuildSettings = { ...form, password: shownPassword ?? "placeholder1", replPassword: "placeholder1" };
   const watched = wanted.parts.filter((p) => p.app === "nodeexporter").length;
-  const problems = monitoring ? [...monitoringBuildProblems(settings), ...(watched === 0 ? ["Pick at least one node to watch."] : [])] : buildProblems(settings);
+  const hasLb = wanted.parts.some((p) => p.app === "loadbalancer");
+  const problems = monitoring ? [...monitoringBuildProblems(settings), ...(watched === 0 ? ["Pick at least one node to watch."] : [])] : buildProblems(settings, hasLb);
   const touched = nodesTouched(wanted.parts);
 
   function start() {
@@ -122,7 +124,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
   async function removeAll(purge: boolean) {
     build.pending = null;
     setFailures([]);
-    const jobs = found.slice().reverse(); // the front door first, the database last, one at a time
+    const jobs = removalOrder(found); // the front door first, then the web servers, the database last, one at a time
     const res = await removeInOrder(jobs, (p) => remove.mutateAsync({ nodeId: p.node.id, app: p.app, purge }));
     if (res) addProblem(`${res.failed.label} on ${res.failed.node.name} could not be removed: ${messageOf(res.error)}.${res.notRun.length > 0 ? " Nothing after it was removed." : ""}`);
     else { build.shownPassword = null; setConfirming(false); }
@@ -161,7 +163,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
           <Field label="Database name"><input className={inputClass} value={form.database} onChange={(e) => set({ database: e.target.value })} /></Field>
           <Field label="Database user"><input className={inputClass} value={form.user} onChange={(e) => set({ user: e.target.value })} /></Field>
           <Field label="Web server port" hint="8082 stays clear of port 80, which K3s keeps."><input className={inputClass} inputMode="numeric" value={form.webPort} onChange={(e) => set({ webPort: e.target.value })} /></Field>
-          <Field label="Load balancer port" hint="The address visitors use."><input className={inputClass} inputMode="numeric" value={form.lbPort} onChange={(e) => set({ lbPort: e.target.value })} /></Field>
+          {hasLb && <Field label="Load balancer port" hint="The address visitors use."><input className={inputClass} inputMode="numeric" value={form.lbPort} onChange={(e) => set({ lbPort: e.target.value })} /></Field>}
         </div>
           </>
         )}
@@ -186,7 +188,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
         <p className="text-xs text-slate-500">
           {monitoring
             ? "We start a node exporter on each node you left ticked, then Prometheus pointed at them, then Grafana pointed at Prometheus with a ready-made dashboard. Each runs in Docker, installed first if missing, so the first time can take several minutes. Sign in to Grafana as admin with the password shown after you build it."
-            : "We start the database first, then the web servers once it runs, then the load balancer pointed at them. Each runs in Docker, installed first if missing, so the first time can take several minutes. A database password is made for you."}
+            : `We start the database first, then the web server${wanted.parts.filter((p) => p.app === "wordpress").length === 1 ? "" : "s"} once it runs${hasLb ? ", then the load balancer pointed at them" : ""}. Each runs in Docker, installed first if missing, so the first time can take several minutes. A database password is made for you.`}
         </p>
         {problems.length > 0 && <ul role="alert" className="list-disc pl-5 text-sm text-amber-700 dark:text-amber-400">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
         {failures.map((m) => <p key={m} role="alert" className="text-sm text-red-700 dark:text-red-400">{m}</p>)}
@@ -256,6 +258,9 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
           <p className="select-all font-mono">{shownPassword}</p>
           <Button variant="outline" onClick={() => { build.shownPassword = null; redraw((n) => n + 1); }}>I have saved it</Button>
         </div>
+      )}
+      {!pending && !busy && kind === "web" && !found.some((p) => p.app === "wordpress") && found.find((p) => p.app === "mariadb") && (
+        <AddWebServer db={found.find((p) => p.app === "mariadb") as NodePart} nodes={usableNodes(nodes)} />
       )}
       {!busy && (
         !confirming ? <Button variant="outline" onClick={() => setConfirming(true)}>Remove everything</Button> : (

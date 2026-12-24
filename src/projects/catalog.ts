@@ -96,6 +96,7 @@ export const PROJECTS: Project[] = [
   {
     id: "web-db",
     k8sDeploy: true,
+    nodeDeploy: true,
     layouts: [
       { id: "two", title: "Two nodes", blurb: "One web server in front, one database behind it.", tiers: [{ role: "web server", count: 1 }, { role: "database", count: 1 }] },
       { id: "three", title: "Two web servers", blurb: "Two copies of the site share one database. A first look at scaling out.", tiers: [{ role: "web server", count: 2 }, { role: "database", count: 1 }] },
@@ -110,7 +111,6 @@ export const PROJECTS: Project[] = [
       { role: "database", blurb: "Stores the data", minMemoryGB: 2 },
       { role: "web server", blurb: "Serves the site", minMemoryGB: 1 },
     ],
-    path: "/projects/web-db",
   },
   {
     id: "web-db-lb",

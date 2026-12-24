@@ -10,9 +10,10 @@ import {
   PRESETS, emptyPlan, freeNodes, nextAction, nodesNeeded, planProblems, progressPercent, serversOf, suggestPlan, type Plan, type Preset,
 } from "./plan";
 import Topology, { type Slot } from "./Topology";
+import { GB } from "./format";
 
 const STEPS = ["Layout", "Pick nodes", "Review", "Build", "Done"] as const;
-const GB = 1024 ** 3;
+
 const SAVED = "pi-controller.k8s-project";
 
 interface Saved { step: number; presetId: string; plan: Plan }

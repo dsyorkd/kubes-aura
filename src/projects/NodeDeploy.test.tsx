@@ -88,3 +88,23 @@ describe("NodeDeploy with data left from an earlier build", () => {
     expect(buildOf("web").dataChoice).toBeNull();
   });
 });
+
+describe("NodeDeploy with a database and no web server", () => {
+  beforeEach(() => stopWaiting("web"));
+  const seen = (dbRunning = true) => html((qc) => {
+    for (const app of APPS_OF.web) for (const n of [1, 2]) {
+      const there = dbRunning && app === "mariadb" && n === 2;
+      qc.setQueryData(appStatusQuery(n, app).queryKey, { phase: there ? "running" : "not_deployed", endpoints: [] });
+    }
+  });
+
+  it("lets a build interrupted by a reload be finished, asking for the password again", () => {
+    const out = seen();
+    expect(out).toContain("The web server was not started");
+    expect(out).toContain("Add the web server");
+    expect(out).toContain("Database password");
+  });
+  it("shows nothing of the kind when there is no database", () => {
+    expect(seen(false)).not.toContain("The web server was not started");
+  });
+});

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AppStatus, PiNode } from "@/api/types";
 import { PROJECTS, layoutComponents } from "./catalog";
-import { buildProblems, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, settingsFor, siteUrl, withoutBindAddress, type BuildSettings, type Phases } from "./nodeBuild";
+import { buildProblems, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, removalOrder, settingsFor, siteUrl, webOnlySettings, withoutBindAddress, type BuildSettings, type NodePart, type PartApp, type Phases } from "./nodeBuild";
 import { planOnNodes } from "./placement";
 
 const GB = 1024 ** 3;
@@ -209,5 +209,57 @@ describe("data left from an earlier build", () => {
   it("adds the choice to a refused part's settings only", () => {
     expect(withDataChoice({ password: "p" }, null)).toEqual({ password: "p" });
     expect(withDataChoice({ password: "p" }, "move_aside")).toEqual({ password: "p", existing_data: "move_aside" });
+  });
+});
+
+describe("a build with no load balancer", () => {
+  const s = { database: "app", user: "app", password: "x", replPassword: "y", webPort: "8082", lbPort: "oops" } as never;
+  it("does not check a front door port it will not use", () => {
+    expect(buildProblems(s, false)).toEqual([]);
+    expect(buildProblems(s, true).join(" ")).toMatch(/front door/);
+  });
+  it("shares the address of the first web server", () => {
+    const parts = partsFrom([
+      { component: { role: "database" }, node: nodes[0] },
+      { component: { role: "web server" }, node: nodes[1] },
+    ]).parts;
+    expect(siteUrl(parts, (p) => (p.app === "wordpress" ? ({ endpoints: [{ name: "web", port: 8082 }] } as never) : undefined))).toBe(`http://${nodes[1].ip_address}:8082/`);
+  });
+});
+
+describe("the database comes first when there is no load balancer either", () => {
+  const parts = partsFrom([
+    { component: { role: "database" }, node: nodes[0] },
+    { component: { role: "web server" }, node: nodes[1] },
+  ]).parts;
+  it("starts the database, waits for it, then starts the web server", () => {
+    expect(nextStep(parts, { "mariadb-1": "not_deployed", "wordpress-1": "not_deployed" })).toMatchObject({ kind: "deploy", parts: [{ app: "mariadb" }] });
+    expect(nextStep(parts, { "mariadb-1": "deploying", "wordpress-1": "not_deployed" })).toMatchObject({ kind: "wait" });
+    expect(nextStep(parts, { "mariadb-1": "running", "wordpress-1": "not_deployed" })).toMatchObject({ kind: "deploy", parts: [{ app: "wordpress" }] });
+    expect(nextStep(parts, { "mariadb-1": "running", "wordpress-1": "running" })).toMatchObject({ kind: "done" });
+  });
+});
+
+describe("removing in dependency order", () => {
+  const n = (id: number) => ({ id, name: `n${id}`, ip_address: `10.0.0.${id}` }) as PiNode;
+  const part = (app: PartApp, id: number): NodePart => ({ key: `${app}-${id}`, app, label: app, node: n(id) });
+  it("removes the load balancer, then the web servers, then the database, even when the database node comes first", () => {
+    const order = removalOrder([part("mariadb", 1), part("wordpress", 2), part("loadbalancer", 3)]);
+    expect(order.map((p) => p.app)).toEqual(["loadbalancer", "wordpress", "mariadb"]);
+  });
+  it("removes the web server before the database when the web server is on the lower node id", () => {
+    const order = removalOrder([part("wordpress", 1), part("mariadb", 2)]);
+    expect(order.map((p) => p.app)).toEqual(["wordpress", "mariadb"]);
+    expect(removalOrder([part("mariadb", 1), part("wordpress", 2)]).map((p) => p.app)).toEqual(["wordpress", "mariadb"]);
+  });
+  it("keeps the node order among parts of one kind", () => {
+    expect(removalOrder([part("wordpress", 5), part("wordpress", 2)]).map((p) => p.node.id)).toEqual([5, 2]);
+  });
+});
+
+describe("a web server added to a database that is already there", () => {
+  it("points at the database's address with the typed password", () => {
+    const db = { key: "mariadb-1", app: "mariadb", label: "database", node: { id: 1, name: "n1", ip_address: "10.0.0.1" } } as NodePart;
+    expect(webOnlySettings(db, { database: "app", user: "app", webPort: "8082" }, "typedpass1")).toEqual({ db_host: "10.0.0.1", db_name: "app", db_user: "app", db_password: "typedpass1", web_port: "8082" });
   });
 });
