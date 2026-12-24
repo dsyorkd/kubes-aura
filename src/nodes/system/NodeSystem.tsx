@@ -679,10 +679,25 @@ export function firewallRequest(v: FirewallValues): SystemChangeRequest | null {
   return { ...base, firewall_port: port, firewall_protocol: v.protocol, firewall_source: v.source.trim() || undefined };
 }
 
-const FIREWALL_VERBS: { verb: FirewallVerb; label: string }[] = [
-  { verb: "allow", label: "Allow" }, { verb: "deny", label: "Block" }, { verb: "remove", label: "Remove a rule" },
-  { verb: "enable", label: "Turn on" }, { verb: "disable", label: "Turn off" },
-];
+/**
+ * What the page may change on a node: only ufw, firewalld or nftables, and only ever the one the node is
+ * using. A node with ufw installed but off reports no tool; ufw is then what Turn on switches on. Rules
+ * can be added only to a firewall that is running, and only ufw can be turned on or off from here.
+ */
+export interface FirewallScope { tool?: "ufw" | "firewalld" | "nftables"; verbs: FirewallVerb[]; message?: string }
+
+export function firewallScope(data: Pick<FirewallResponse, "backend" | "active" | "installed">): FirewallScope {
+  const b = data.backend;
+  if (b === "ufw") return { tool: "ufw", verbs: ["allow", "deny", "remove", data.active ? "disable" : "enable"] };
+  if (b === "firewalld" || b === "nftables") return { tool: b, verbs: ["allow", "deny", "remove"] };
+  if (b === "none" && (data.installed ?? []).includes("ufw")) {
+    return { tool: "ufw", verbs: ["enable"], message: "ufw is installed and off. Turning it on keeps SSH and this node's agent reachable." };
+  }
+  const what = b === "none" ? "This node has no firewall tool to change." : `This node's rules come from ${b}, which this page cannot change.`;
+  return { verbs: [], message: `${what} The page can change ufw, firewalld and nftables.` };
+}
+
+const VERB_LABEL: Record<FirewallVerb, string> = { allow: "Allow", deny: "Block", remove: "Remove a rule", enable: "Turn on", disable: "Turn off" };
 
 /**
  * Change the firewall the node already uses (this never installs or switches one). The node checks the
@@ -690,21 +705,24 @@ const FIREWALL_VERBS: { verb: FirewallVerb; label: string }[] = [
  * puts the old rules back by itself unless it answers on a new connection afterwards.
  */
 export function FirewallControls({ nodeId, data, inv }: { nodeId: number; data: FirewallResponse; inv: SystemInventory }) {
-  const [action, setAction] = useState<FirewallVerb>("allow");
+  const scope = firewallScope(data);
+  const [chosen, setAction] = useState<FirewallVerb | null>(null);
+  const action: FirewallVerb = chosen && scope.verbs.includes(chosen) ? chosen : scope.verbs[0] ?? "allow";
   const [port, setPort] = useState("");
   const [protocol, setProtocol] = useState<"tcp" | "udp">("tcp");
   const [source, setSource] = useState("");
   const [allowNetboot, setAllowNetboot] = useState(false);
   const plan = usePlanSystemChange(nodeId);
   const apply = useApplySystemChange(nodeId);
-  const req = firewallRequest({ action, port, protocol, source, backend: data.backend, allowNetboot });
+  const req = scope.tool ? firewallRequest({ action, port, protocol, source, backend: scope.tool, allowNetboot }) : null;
   const reset = () => { plan.reset(); apply.reset(); };
   const needsPort = action !== "enable" && action !== "disable";
   const field = "rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1.5";
+  if (!scope.tool) return <Card title="Change the firewall"><p className="text-sm text-slate-300" role="status">{scope.message}</p></Card>;
   return (
     <Card title="Change the firewall">
       <div className="flex flex-wrap gap-2 text-sm" role="tablist" aria-label="What to do">
-        {FIREWALL_VERBS.map((f) => <Button key={f.verb} variant={action === f.verb ? "default" : "outline"} onClick={() => { setAction(f.verb); reset(); }}>{f.label}</Button>)}
+        {scope.verbs.map((v) => <Button key={v} variant={action === v ? "default" : "outline"} onClick={() => { setAction(v); reset(); }}>{VERB_LABEL[v]}</Button>)}
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
         {needsPort && <>
@@ -716,7 +734,7 @@ export function FirewallControls({ nodeId, data, inv }: { nodeId: number; data: 
         </>}
         <Button disabled={!req || plan.isPending || apply.isPending} onClick={() => req && plan.mutate(req)}>Review</Button>
       </div>
-      <p className="mt-2 text-xs text-slate-500">Uses {data.backend === "none" ? "the firewall tool the node has installed" : data.backend}. It is never changed to another.</p>
+      <p className="mt-2 text-xs text-slate-500">{scope.message ?? `Uses ${scope.tool}.`} It is never changed to another tool.</p>
       {inv.netboot && (
         <label className="mt-2 flex items-center gap-2 text-sm text-amber-300">
           <input type="checkbox" checked={allowNetboot} onChange={(e) => { setAllowNetboot(e.target.checked); reset(); }} />

@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/client";
 import type { FirewallFamily } from "@/api/hooks";
-import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, firewallRequest, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
+import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, firewallRequest, firewallScope, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
 import type { SystemInventory } from "./types";
 
 const text = (el: React.ReactElement) => renderToString(el).split("<!-- -->").join("");
@@ -354,10 +354,35 @@ describe("firewall changes", () => {
     const fw = { backend: "ufw", active: true };
     const plain = text(<QueryClientProvider client={new QueryClient()}><FirewallControls nodeId={1} data={fw} inv={arm} /></QueryClientProvider>);
     expect(plain).toContain("Change the firewall");
-    expect(plain).toContain("Uses ufw. It is never changed to another.");
+    expect(plain).toContain("Uses ufw. It is never changed to another tool.");
+    expect(plain).toContain("Turn off");
+    expect(plain).not.toContain("Turn on");
     expect(plain).not.toContain("boots from the network");
     const net = text(<QueryClientProvider client={new QueryClient()}><FirewallControls nodeId={1} data={fw} inv={{ ...arm, netboot: true, netboot_reason: "root over iSCSI" }} /></QueryClientProvider>);
     expect(net).toContain("root over iSCSI");
+  });
+  it("offers Turn on, as ufw, when ufw is installed but off", () => {
+    const off = { backend: "none", active: false, installed: ["ufw", "iptables"] };
+    expect(firewallScope(off)).toMatchObject({ tool: "ufw", verbs: ["enable"] });
+    expect(firewallRequest({ ...base, action: "enable", backend: firewallScope(off).tool! })?.firewall_backend).toBe("ufw");
+    const out = text(<QueryClientProvider client={new QueryClient()}><FirewallControls nodeId={1} data={off} inv={arm} /></QueryClientProvider>);
+    expect(out).toContain("Turn on");
+    expect(out).toContain("ufw is installed and off");
+    expect(out).not.toContain("Allow");
+    expect(out).not.toContain("Only from");
+  });
+  it("says plainly when the page cannot change the firewall", () => {
+    for (const data of [{ backend: "none", active: false, installed: ["iptables"] }, { backend: "iptables", active: true, installed: ["iptables"] }, { backend: "none", active: false }]) {
+      expect(firewallScope(data).tool).toBeUndefined();
+      const out = text(<QueryClientProvider client={new QueryClient()}><FirewallControls nodeId={1} data={data} inv={arm} /></QueryClientProvider>);
+      expect(out).toContain("can change ufw, firewalld and nftables");
+      expect(out).not.toContain("Review");
+    }
+  });
+  it("turns on and off only for ufw, and rules need a running firewall", () => {
+    expect(firewallScope({ backend: "ufw", active: false }).verbs).toEqual(["allow", "deny", "remove", "enable"]);
+    expect(firewallScope({ backend: "ufw", active: true }).verbs).toEqual(["allow", "deny", "remove", "disable"]);
+    for (const backend of ["firewalld", "nftables"]) expect(firewallScope({ backend, active: true }).verbs).toEqual(["allow", "deny", "remove"]);
   });
   it("lists what stays open in the plan", () => {
     const out = text(<ChangePlan plan={{ summary: "Block 8081/tcp", before: "", after: "", steps: [], warnings: [], kept_open: ["22/tcp (SSH)", "9091/tcp (this agent)"] }} onApply={() => undefined} />);
