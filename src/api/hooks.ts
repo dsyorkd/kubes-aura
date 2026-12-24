@@ -114,11 +114,12 @@ export function usePreviewPackages(nodeId: number) {
 }
 
 export interface SystemChangeRequest {
-  kind: "hostname" | "timezone" | "ntp" | "dns" | "network";
+  kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount";
   hostname?: string; timezone?: string; ntp_servers?: string[]; dns_servers?: string[]; dns_search?: string[]; allow_netboot?: boolean;
   interface?: string; ipv4_method?: "dhcp" | "static"; ipv4_address?: string; ipv4_gateway?: string; allow_path?: boolean;
+  storage_action?: "mount" | "unmount"; device?: string; mountpoint?: string; persist?: boolean; read_only?: boolean; allow_shared?: boolean;
 }
-export interface SystemChangePlan { summary: string; before: string; after: string; steps: string[]; warnings: string[]; refused?: string }
+export interface SystemChangePlan { summary: string; before: string; after: string; steps: string[]; warnings: string[]; refused?: string; in_fstab?: boolean; shared_kind?: string }
 export interface SystemChangeResult { change_id: string; kind: string; summary: string; state: string; detail?: string; deadline?: string }
 
 /** Asks the node what a change to its name, time or DNS would do, without doing it (admins only). */
