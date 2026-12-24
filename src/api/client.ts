@@ -30,6 +30,7 @@ export const session = {
   set(pair: TokenPair) {
     accessToken = pair.access_token;
     localStorage.setItem(REFRESH_KEY, pair.refresh_token);
+    localStorage.removeItem(LEGACY_REFRESH_KEY); // an old token must not linger once the new one is saved
   },
   /** The controller could not be reached to refresh; the session is kept and the caller should try again. */
   get retrying() { return retrying; },
@@ -142,4 +143,36 @@ export function onSignedOutElsewhere(fn: () => void): () => void {
   };
   window.addEventListener("storage", listener);
   return () => window.removeEventListener("storage", listener);
+}
+
+/**
+ * Ends the session on the controller, which invalidates every token of this user
+ * (POST /auth/logout), not just this tab's copy. It reads the tokens it needs
+ * before its first await, so the caller can clear the local session right after
+ * calling it. Best effort: if the controller cannot be reached the local session
+ * is still cleared, and this resolves to false.
+ */
+export async function logoutOnServer(): Promise<boolean> {
+  const access = accessToken;
+  const refresh = session.refreshToken;
+  const post = (path: string, token: string | null, body?: unknown) =>
+    fetch(`${BASE}${path}`, {
+      method: "POST",
+      headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  try {
+    let res = access ? await post("/auth/logout", access) : null;
+    if ((!res || res.status === 401) && refresh) {
+      // The access token had expired: get a fresh one with the saved refresh token, then log out with it.
+      const r = await post("/auth/refresh", null, { refresh_token: refresh });
+      if (r.status === 401 || r.status === 400) return true; // already invalid on the controller
+      if (!r.ok) return false;
+      const pair = (await r.json()) as TokenPair;
+      res = await post("/auth/logout", pair.access_token);
+    }
+    return !res || res.ok || res.status === 401;
+  } catch {
+    return false;
+  }
 }

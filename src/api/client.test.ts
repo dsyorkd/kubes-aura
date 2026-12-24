@@ -156,6 +156,52 @@ describe("api client", () => {
     });
   });
 
+  it("signing out ends the session on the controller before the local copy goes", async () => {
+    const { logoutOnServer, session } = await import("./client");
+    localStorage.setItem("pi-controller.refresh", "r-0");
+    session.set(pair("1") as never);
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const done = logoutOnServer();
+    session.clear(); // the UI clears right after starting it
+    await expect(done).resolves.toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toContain("/auth/logout");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer a-1");
+  });
+
+  it("signing out with an expired access token refreshes once, then logs out with the fresh one", async () => {
+    const { logoutOnServer } = await import("./client");
+    localStorage.setItem("pi-controller.refresh", "r-0");
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(json(pair("2"))) // no access token held (page just reloaded): goes straight to refresh
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(logoutOnServer()).resolves.toBe(true);
+    const calls = fetchMock.mock.calls as unknown as [string, RequestInit][];
+    expect(calls[0][0]).toContain("/auth/refresh");
+    expect(calls[1][0]).toContain("/auth/logout");
+    expect((calls[1][1].headers as Record<string, string>).Authorization).toBe("Bearer a-2");
+  });
+
+  it("still reports failure, without throwing, when the controller cannot be reached at sign-out", async () => {
+    const { logoutOnServer, session } = await import("./client");
+    session.set(pair("1") as never);
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+    await expect(logoutOnServer()).resolves.toBe(false);
+  });
+
+  it("saving a session drops the legacy refresh key", async () => {
+    const { session } = await import("./client");
+    localStorage.setItem("kubes-aura.refresh", "old");
+    session.set(pair("1") as never);
+    expect(localStorage.getItem("kubes-aura.refresh")).toBeNull();
+    expect(localStorage.getItem("pi-controller.refresh")).toBe("r-1");
+  });
+
   it("surfaces the backend message on errors", async () => {
     const { api } = await import("./client");
     vi.stubGlobal("fetch", vi.fn(async () => json({ error: "Bad Request", message: "name is required" }, 400)));
