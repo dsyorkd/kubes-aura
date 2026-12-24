@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { RefreshCw } from "lucide-react";
 import clsx from "clsx";
-import { useNodeSystem } from "@/api/hooks";
+import { useNodeSystem, useServiceAction, useServiceLogs, type ServiceActionName } from "@/api/hooks";
+import { useAuth } from "@/auth/AuthContext";
 import { ApiError } from "@/api/client";
-import { Button, Card, DataTable, Empty, ErrorState, Loading, StatusBadge, fmtBytes, fmtTime } from "@/components/ui";
-import type { BlockDevice, SystemInventory } from "./types";
+import { Button, Card, CodeBlock, DataTable, Empty, ErrorState, Loading, StatusBadge, fmtBytes, fmtTime } from "@/components/ui";
+import type { BlockDevice, ServiceEntry, SystemInventory } from "./types";
 
 const SECTIONS = ["Storage", "Services", "Updates", "Time and DNS"] as const;
 type Section = (typeof SECTIONS)[number];
@@ -49,7 +50,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
         ))}
       </nav>
       {section === "Storage" && <Storage inv={inv} />}
-      {section === "Services" && <Services inv={inv} />}
+      {section === "Services" && <ServicesWithActions inv={inv} nodeId={nodeId} />}
       {section === "Updates" && <Updates inv={inv} />}
       {section === "Time and DNS" && <TimeAndDns inv={inv} />}
     </div>
@@ -110,7 +111,34 @@ function Usage({ used = 0, total = 0 }: { used?: number; total?: number }) {
   );
 }
 
-export function Services({ inv }: { inv: SystemInventory }) {
+/** Services plus what an admin may do to them; kept apart so the plain list renders without a session. */
+function ServicesWithActions({ inv, nodeId }: { inv: SystemInventory; nodeId: number }) {
+  const { can } = useAuth();
+  const act = useServiceAction(nodeId);
+  const [logUnit, setLogUnit] = useState<string | null>(null);
+  const logs = useServiceLogs(nodeId, logUnit);
+  const run = (unit: string, action: ServiceActionName) => {
+    if ((action === "stop" || action === "disable") && !confirm(`${action === "stop" ? "Stop" : "Disable"} ${unit} on this node?`)) return;
+    act.mutate({ unit, action });
+  };
+  return (
+    <div className="space-y-4">
+      {act.error && <ErrorState error={act.error} />}
+      <Services inv={inv} onLogs={setLogUnit} onAction={can("admin") ? run : undefined} busy={act.isPending} />
+      {logUnit && (
+        <Card title={`Log: ${logUnit}`} action={<Button variant="outline" onClick={() => setLogUnit(null)}>Close</Button>}>
+          {logs.isLoading ? <Loading /> : logs.error ? <ErrorState error={logs.error} /> :
+            (logs.data?.lines.length ?? 0) === 0 ? <Empty>Nothing in the journal for this service.</Empty> :
+            <CodeBlock label="Service log" text={logs.data!.lines.join("\n")} maxHeight />}
+        </Card>
+      )}
+    </div>
+  );
+}
+
+export function Services({ inv, onLogs, onAction, busy }: {
+  inv: SystemInventory; onLogs?: (unit: string) => void; onAction?: (unit: string, action: ServiceActionName) => void; busy?: boolean;
+}) {
   const [filter, setFilter] = useState("");
   const [onlyRunning, setOnlyRunning] = useState(true);
   if (inv.init_system !== "systemd") return <Card title="Services"><Empty>This node does not use systemd, so services are not listed yet.</Empty></Card>;
@@ -125,10 +153,19 @@ export function Services({ inv }: { inv: SystemInventory }) {
       </div>}>
       {rows.length === 0 ? <Empty>No services match.</Empty> : (
         <DataTable rows={rows} rowKey={(s) => s.name} columns={[
-          { header: "Service", cell: (s) => <span className="font-mono">{s.name}</span> },
+          { header: "Service", mono: true, cell: (s) => s.name },
           { header: "State", cell: (s) => <StatusBadge status={s.active_state === "failed" ? "failed" : s.sub_state === "running" ? "active" : "pending"} label={s.sub_state || s.active_state} /> },
           { header: "Starts at boot", cell: (s) => s.enabled_state || "–" },
           { header: "Description", cell: (s) => s.description || "" },
+          ...(onLogs ? [{ header: "Actions", action: true, cell: (s: ServiceEntry) => (
+            <div className="flex flex-wrap gap-1">
+              <Button variant="outline" onClick={() => onLogs(s.name)}>Log</Button>
+              {onAction && <>
+                <Button variant="outline" disabled={busy} onClick={() => onAction(s.name, "restart")}>Restart</Button>
+                <Button variant="outline" disabled={busy} onClick={() => onAction(s.name, s.sub_state === "running" ? "stop" : "start")}>{s.sub_state === "running" ? "Stop" : "Start"}</Button>
+                <Button variant="outline" disabled={busy || !["enabled", "disabled"].includes(s.enabled_state ?? "")} onClick={() => onAction(s.name, s.enabled_state === "enabled" ? "disable" : "enable")}>{s.enabled_state === "enabled" ? "Disable" : "Enable"}</Button>
+              </>}
+            </div>) }] : []),
         ]} />
       )}
     </Card>

@@ -39,6 +39,17 @@ describe("NodeSystem sections", () => {
     expect(out).not.toContain("cups.service");
   });
 
+  it("shows change buttons only when actions are offered", () => {
+    expect(text(<Services inv={arm} />)).not.toContain("Restart");
+    const withLogs = text(<Services inv={arm} onLogs={() => {}} />);
+    expect(withLogs).toContain("Log");
+    expect(withLogs).not.toContain("Restart");
+    const admin = text(<Services inv={arm} onLogs={() => {}} onAction={() => {}} />);
+    expect(admin).toContain("Restart");
+    expect(admin).toContain("Stop"); // ssh is running
+    expect(admin).toContain("Disable"); // and enabled
+  });
+
   it("says so when the node has no systemd", () => {
     expect(text(<Services inv={{ package_manager: "apk" }} />)).toContain("does not use systemd");
   });

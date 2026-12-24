@@ -36,6 +36,26 @@ export const useNodeSystem = (id: number) =>
     retry: false,
   });
 
+export type ServiceActionName = "start" | "stop" | "restart" | "enable" | "disable";
+
+/** Change a service on a node (admins only; the controller records every attempt). */
+export function useServiceAction(nodeId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ unit, action }: { unit: string; action: ServiceActionName }) =>
+      api.post(`/nodes/${nodeId}/system/services/${encodeURIComponent(unit)}/${action}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["nodes", nodeId, "system"] }),
+  });
+}
+
+export const useServiceLogs = (nodeId: number, unit: string | null) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "logs", unit],
+    queryFn: () => api.get<{ lines: string[] }>(`/nodes/${nodeId}/system/services/${encodeURIComponent(unit ?? "")}/logs?lines=200`),
+    enabled: valid(nodeId) && !!unit,
+    retry: false,
+  });
+
 export const useClusters = () =>
   useQuery({
     queryKey: ["clusters"],
