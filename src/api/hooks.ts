@@ -512,3 +512,24 @@ export const usePowerState = (nodeId: number) =>
     retry: false,
     refetchInterval: (q) => (q.state.data?.state === "waiting" ? 3000 : false),
   });
+
+export interface FormatRequest { device: string; fstype: string; label?: string; confirm_name?: string; serial?: string; wwn?: string; plan_digest?: string }
+export interface FormatPlan {
+  device: string; name: string; type: string; size_bytes: number; model: string; serial: string; wwn?: string; transport?: string; removable: boolean;
+  contents: string[]; refusals: string[]; fstype: string; label: string; available_fstypes: string[]; identity_note?: string; ids?: string[]; digest: string;
+}
+export interface FormatResult { device: string; fstype: string; label: string; uuid: string; steps: string[] }
+
+/** Reads a disk and says what formatting it would destroy and whether it is allowed. Nothing is written (admins only). */
+export function usePlanFormat(nodeId: number) {
+  return useMutation({ mutationFn: (req: FormatRequest) => api.post<FormatPlan>(`/nodes/${nodeId}/system/disks/format/plan`, req) });
+}
+
+/** Erases the disk and makes a new filesystem. It cannot be undone, so the request carries the name, serial and plan digest. */
+export function useApplyFormat(nodeId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (req: FormatRequest) => api.post<FormatResult>(`/nodes/${nodeId}/system/disks/format`, req),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["nodes", nodeId, "system"] }),
+  });
+}
