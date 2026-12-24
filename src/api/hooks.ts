@@ -96,7 +96,7 @@ export const useSSH = (nodeId: number) =>
   });
 
 export interface SecurityAutoUpdates { tool?: string; installed?: boolean; enabled?: boolean; known?: boolean; detail?: string; installs?: "security" | "all" | "listed" | "unknown"; origins?: string[] }
-export interface SecurityJail { name: string; currently_banned?: number; total_banned?: number; currently_failed?: number }
+export interface SecurityJail { name: string; currently_banned?: number; total_banned?: number; currently_failed?: number; banned_ips?: string[]; banned_truncated?: boolean }
 export interface SecurityFail2ban { installed?: boolean; active?: boolean; known?: boolean; jails?: SecurityJail[]; other_tool?: string; detail?: string }
 export interface SecurityMAC { system?: string; mode?: string; profiles_enforce?: number; profiles_complain?: number; known?: boolean; detail?: string }
 export interface SecurityFailedLogin { user: string; source: string; count?: number; last?: string }
@@ -210,7 +210,7 @@ export interface SystemChangeRequest {
   firewall_action?: "allow" | "deny" | "remove" | "enable" | "disable"; firewall_port?: string; firewall_protocol?: "tcp" | "udp"; firewall_source?: string; firewall_backend?: string;
   ssh_action?: "set" | "close_old_ports" | "add_key" | "remove_key"; ssh_password_auth?: "yes" | "no"; ssh_root_login?: "no" | "prohibit-password"; ssh_port?: string;
   ssh_user?: string; ssh_key?: string; ssh_fingerprint?: string;
-  security_action?: "auto_updates"; security_enabled?: "yes" | "no";
+  security_action?: "auto_updates" | "fail2ban_ban" | "fail2ban_unban"; security_enabled?: "yes" | "no"; security_jail?: string; security_ip?: string;
   sysctl_action?: "set" | "remove"; sysctl_key?: string; sysctl_value?: string; ack_risk?: boolean;
 }
 export interface SystemChangePlan { summary: string; before: string; after: string; steps: string[]; warnings: string[]; refused?: string; in_fstab?: boolean; shared_kind?: string; kept_open?: string[] }
@@ -590,3 +590,19 @@ export function useApplyFormat(nodeId: number) {
     onSettled: () => qc.invalidateQueries({ queryKey: ["nodes", nodeId, "system"] }),
   });
 }
+
+export interface SensorReading { source?: string; name?: string; kind?: "temperature" | "fan" | "voltage" | "current" | "power"; value?: number; unit?: string; high?: number; critical?: number }
+export interface SensorThrottle { known?: boolean; raw?: string; now?: string[]; since_boot?: string[]; detail?: string }
+export interface SensorCpu { known?: boolean; current_khz?: number; min_khz?: number; max_khz?: number; governor?: string }
+export interface SensorSupply { name?: string; type?: string; status?: string; capacity_percent?: number; online?: boolean; online_known?: boolean }
+export interface SensorsResponse { readings?: SensorReading[]; throttle?: SensorThrottle; cpu?: SensorCpu; supplies?: SensorSupply[]; warnings?: string[]; pi?: boolean; truncated?: boolean }
+
+/** Temperatures, fans, voltages, power and throttling, read live from the node (operators and up). Never changes anything. */
+export const useSensors = (nodeId: number) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "sensors"],
+    queryFn: () => api.get<SensorsResponse>(`/nodes/${nodeId}/system/sensors`),
+    enabled: valid(nodeId),
+    refetchOnWindowFocus: false,
+    retry: false,
+  });

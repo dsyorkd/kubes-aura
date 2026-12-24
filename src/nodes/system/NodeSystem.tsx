@@ -8,9 +8,11 @@ import { ApiError } from "@/api/client";
 import { Button, Card, CodeBlock, DataTable, Empty, ErrorState, Loading, StatusBadge, fmtBytes, fmtTime } from "@/components/ui";
 import { BootLineCard } from "./BootLine";
 import { SysctlCard } from "./Sysctl";
+import { SensorsCard } from "./Sensors";
+import { Fail2banControls } from "./Fail2ban";
 import type { BlockDevice, ServiceEntry, SystemInventory } from "./types";
 
-const SECTIONS = ["Storage", "Services", "Updates", "Time and DNS", "Firewall", "SSH", "Security", "Kernel", "Boot", "Power"] as const;
+const SECTIONS = ["Storage", "Services", "Updates", "Time and DNS", "Firewall", "SSH", "Security", "Sensors", "Kernel", "Boot", "Power"] as const;
 type Section = (typeof SECTIONS)[number];
 
 /** The node's operating system, read live from its agent. Read only for now. */
@@ -46,7 +48,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
         )}
       </Card>
       <nav className="flex gap-1 border-b border-slate-700/60" aria-label="System sections">
-        {SECTIONS.filter((s) => (s !== "Firewall" && s !== "SSH" && s !== "Security" && s !== "Kernel" && s !== "Boot" && s !== "Power") || can("admin")).map((s) => (
+        {SECTIONS.filter((s) => (s !== "Firewall" && s !== "SSH" && s !== "Security" && s !== "Sensors" && s !== "Kernel" && s !== "Boot" && s !== "Power") || (s === "Sensors" ? can("operator") : can("admin"))).map((s) => (
           <button key={s} type="button" onClick={() => setSection(s)} aria-current={s === section}
             className={clsx("px-3 py-2 text-sm", s === section ? "border-b-2 border-indigo-400 text-slate-100" : "text-slate-400 hover:text-slate-200")}>
             {s}{s === "Updates" && (inv.updates?.length ?? 0) > 0 ? ` (${inv.updates!.length})` : ""}
@@ -59,6 +61,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
       {section === "Firewall" && can("admin") && <FirewallCard nodeId={nodeId} inv={inv} />}
       {section === "SSH" && can("admin") && <SSHCard nodeId={nodeId} />}
       {section === "Security" && can("admin") && <SecurityCard nodeId={nodeId} />}
+      {section === "Sensors" && can("operator") && <SensorsCard nodeId={nodeId} />}
       {section === "Kernel" && can("admin") && <SysctlCard nodeId={nodeId} />}
       {section === "Boot" && can("admin") && <BootLineCard nodeId={nodeId} />}
       {section === "Power" && can("admin") && <PowerCard nodeId={nodeId} />}
@@ -1126,6 +1129,7 @@ export function SecurityCard({ nodeId }: { nodeId: number }) {
     <div className="space-y-4">
       <SecurityView data={q.data} />
       <AutoUpdatesControl nodeId={nodeId} data={q.data.auto_updates} />
+      <Fail2banControls nodeId={nodeId} data={q.data.fail2ban} />
     </div>
   );
 }
