@@ -606,3 +606,34 @@ export const useSensors = (nodeId: number) =>
     refetchOnWindowFocus: false,
     retry: false,
   });
+
+export interface PiConfigSetting { id: string; description?: string; file?: "on" | "off" | "conditional"; running?: "yes" | "no" | "unknown"; risk?: string; note?: string }
+export interface PiConfigView {
+  supported?: boolean; unsupported?: string; path?: string; settings?: PiConfigSetting[]; one_time?: boolean; one_time_note?: string
+  state?: "none" | "staged" | "waiting" | "worked" | "not_applied" | "changed"
+  staged_setting?: string; staged_value?: string; diff?: string[]; warnings?: string[]; backup_exists?: boolean; restore_help?: string
+}
+export interface PiConfigRequest {
+  action: "stage" | "set_permanent" | "make_permanent" | "discard"
+  setting?: string; value?: "on" | "off"; ack_risk?: boolean; dry_run?: boolean
+}
+
+/** A Raspberry Pi's config.txt hardware settings (admins only). */
+export const usePiConfig = (nodeId: number) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "piconfig"],
+    queryFn: () => api.get<PiConfigView>(`/nodes/${nodeId}/system/piconfig`),
+    enabled: valid(nodeId),
+    refetchOnWindowFocus: false,
+    refetchInterval: (q) => (q.state.data?.state === "waiting" ? 5_000 : false),
+    retry: false,
+  });
+
+/** Stage, keep or discard a config.txt change. A dry run only says what would happen. */
+export function usePiConfigAction(nodeId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (req: PiConfigRequest) => api.post<PiConfigView>(`/nodes/${nodeId}/system/piconfig`, req),
+    onSettled: (_d, _e, req) => { if (!req.dry_run) qc.invalidateQueries({ queryKey: ["nodes", nodeId, "system"] }); },
+  });
+}
