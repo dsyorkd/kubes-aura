@@ -483,3 +483,32 @@ export const useFleetMetrics = (seconds: number, enabled: boolean) =>
 /** Discovered network: subnets/VLANs, inferred routers and which nodes sit where. */
 export const useNetworkMap = () =>
   useQuery({ queryKey: ["network", "map"], queryFn: () => api.get<NetworkMap>("/network/map"), refetchInterval: 30000 });
+
+export interface PowerPlan { action: "reboot" | "shutdown"; hostname: string; refused?: string; warnings: string[]; comes_back: "yes" | "no" | "unknown"; comes_back_detail: string; needs_hostname: boolean }
+export interface PowerRequest { action: "reboot" | "shutdown"; confirm_hostname?: string; acknowledge?: boolean }
+export interface PowerState { action: string; state: "waiting" | "back" | "off" | "not_back" | "still_running"; started_at: string; seconds: number; detail?: string }
+
+/** What a reboot or shutdown would interrupt, from the node and from its cluster. Nothing is restarted (admins only). */
+export function usePlanPower(nodeId: number) {
+  return useMutation({ mutationFn: (action: PowerRequest["action"]) => api.post<PowerPlan>(`/nodes/${nodeId}/system/power/plan`, { action }) });
+}
+
+/** Restarts or powers off the node. The controller then watches until the node is back, or has stopped answering. */
+export function useApplyPower(nodeId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (req: PowerRequest) => api.post<PowerState | Record<string, unknown>>(`/nodes/${nodeId}/system/power`, req),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["nodes", nodeId, "system", "power"] }),
+  });
+}
+
+/** Where the latest reboot or shutdown stands; polls while the node is being waited for. */
+export const usePowerState = (nodeId: number) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "power"],
+    queryFn: async () => (await api.get<{ power: PowerState | null }>(`/nodes/${nodeId}/system/power`)).power,
+    enabled: valid(nodeId),
+    refetchOnWindowFocus: false,
+    retry: false,
+    refetchInterval: (q) => (q.state.data?.state === "waiting" ? 3000 : false),
+  });

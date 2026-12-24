@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/client";
 import type { FirewallFamily } from "@/api/hooks";
-import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, SSHView, SecurityView, AutoUpdatesControl, autoUpdatesRequest, updateScopeText, SSHControls, SSHKeys, addKeyRequest, removeKeyRequest, keyTextProblem, CloseOldSSHPort, closeOldPortRequest, sshRequest, sshLoginHow, firewallRequest, firewallScope, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, PlanError, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
+import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, SSHView, SecurityView, AutoUpdatesControl, autoUpdatesRequest, updateScopeText, SSHControls, SSHKeys, addKeyRequest, removeKeyRequest, keyTextProblem, CloseOldSSHPort, closeOldPortRequest, sshRequest, sshLoginHow, firewallRequest, firewallScope, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, PlanError, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates, PowerPlanView, PowerProgress, powerReady } from "./NodeSystem";
 import type { SystemInventory } from "./types";
 
 const text = (el: React.ReactElement) => renderToString(el).split("<!-- -->").join("");
@@ -607,5 +607,30 @@ describe("what automatic updates will install", () => {
     expect(updateScopeText(apt)).toContain("not always security only");
     expect(updateScopeText({ tool: "dnf-automatic", installed: true })).toContain("could not say which updates");
     expect(updateScopeText({ tool: "none", installed: false })).toBe("");
+  });
+});
+
+describe("Power", () => {
+  const plan = { action: "reboot" as const, hostname: "pi-04", warnings: ["This is the only server of cluster lab."], comes_back: "yes" as const, comes_back_detail: "", needs_hostname: false };
+  it("lists what the node runs and holds the button until it is acknowledged", () => {
+    const t = text(<PowerPlanView plan={plan} onApply={() => {}} />);
+    expect(t).toContain("only server of cluster lab");
+    expect(t).toContain("I know this will interrupt");
+    expect(powerReady(plan, false, "")).toBe(false);
+    expect(powerReady(plan, true, "")).toBe(true);
+  });
+  it("needs the exact node name for a shutdown and says it may not come back", () => {
+    const sd = { ...plan, action: "shutdown" as const, comes_back: "no" as const, comes_back_detail: "A Raspberry Pi has to be switched on by hand.", needs_hostname: true, warnings: [] };
+    const t = text(<PowerPlanView plan={sd} onApply={() => {}} />);
+    expect(t).toContain("Type the node");
+    expect(t).toContain("switched on by hand");
+    expect(powerReady(sd, false, "PI-04")).toBe(false);
+    expect(powerReady(sd, false, "pi-04")).toBe(true);
+    expect(powerReady({ ...sd, hostname: "" }, false, "")).toBe(false);
+  });
+  it("shows a refusal with no button to press and the outcome in words", () => {
+    expect(powerReady({ ...plan, refused: "A change is waiting." }, true, "")).toBe(false);
+    expect(text(<PowerPlanView plan={{ ...plan, refused: "A change is waiting." }} onApply={() => {}} />)).toContain("A change is waiting.");
+    expect(text(<PowerProgress state={{ action: "reboot", state: "not_back", started_at: "2026-12-24T19:00:00Z", seconds: 600 }} />)).toContain("did not come back");
   });
 });

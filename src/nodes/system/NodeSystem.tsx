@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import clsx from "clsx";
-import { useApplySystemChange, useFirewall, useSSH, type SSHResponse, type SSHUser, useSecurity, type SecurityResponse, type FirewallResponse, useDiskHealth, useRefreshDiskHealth, type DiskHealthResponse, useLatestSystemChange, useRetryRollback, usePlanSystemChange, usePackageJob, usePreviewPackages, useNodeSystem, useServiceAction, useServiceLogs, useStartPackageJob, type PackagePreview, type ServiceActionName, type SystemChangePlan, type SystemChangeRequest, type SystemChangeResult } from "@/api/hooks";
+import { useApplyPower, usePlanPower, usePowerState, type PowerPlan, type PowerState, useApplySystemChange, useFirewall, useSSH, type SSHResponse, type SSHUser, useSecurity, type SecurityResponse, type FirewallResponse, useDiskHealth, useRefreshDiskHealth, type DiskHealthResponse, useLatestSystemChange, useRetryRollback, usePlanSystemChange, usePackageJob, usePreviewPackages, useNodeSystem, useServiceAction, useServiceLogs, useStartPackageJob, type PackagePreview, type ServiceActionName, type SystemChangePlan, type SystemChangeRequest, type SystemChangeResult } from "@/api/hooks";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/auth/AuthContext";
 import { ApiError } from "@/api/client";
 import { Button, Card, CodeBlock, DataTable, Empty, ErrorState, Loading, StatusBadge, fmtBytes, fmtTime } from "@/components/ui";
 import type { BlockDevice, ServiceEntry, SystemInventory } from "./types";
 
-const SECTIONS = ["Storage", "Services", "Updates", "Time and DNS", "Firewall", "SSH", "Security"] as const;
+const SECTIONS = ["Storage", "Services", "Updates", "Time and DNS", "Firewall", "SSH", "Security", "Power"] as const;
 type Section = (typeof SECTIONS)[number];
 
 /** The node's operating system, read live from its agent. Read only for now. */
@@ -44,7 +44,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
         )}
       </Card>
       <nav className="flex gap-1 border-b border-slate-700/60" aria-label="System sections">
-        {SECTIONS.filter((s) => (s !== "Firewall" && s !== "SSH" && s !== "Security") || can("admin")).map((s) => (
+        {SECTIONS.filter((s) => (s !== "Firewall" && s !== "SSH" && s !== "Security" && s !== "Power") || can("admin")).map((s) => (
           <button key={s} type="button" onClick={() => setSection(s)} aria-current={s === section}
             className={clsx("px-3 py-2 text-sm", s === section ? "border-b-2 border-indigo-400 text-slate-100" : "text-slate-400 hover:text-slate-200")}>
             {s}{s === "Updates" && (inv.updates?.length ?? 0) > 0 ? ` (${inv.updates!.length})` : ""}
@@ -57,6 +57,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
       {section === "Firewall" && can("admin") && <FirewallCard nodeId={nodeId} inv={inv} />}
       {section === "SSH" && can("admin") && <SSHCard nodeId={nodeId} />}
       {section === "Security" && can("admin") && <SecurityCard nodeId={nodeId} />}
+      {section === "Power" && can("admin") && <PowerCard nodeId={nodeId} />}
       {section === "Time and DNS" && <><TimeAndDns inv={inv} />{can("admin") && <SystemChanges nodeId={nodeId} inv={inv} />}</>}
     </div>
   );
@@ -1254,5 +1255,78 @@ export function SecurityView({ data }: { data: SecurityResponse }) {
         )}
       </Card>
     </div>
+  );
+}
+
+/** Whether the Reboot/Shut down button may be pressed: warnings are acknowledged, and a shutdown has the node's name typed exactly. */
+export function powerReady(plan: PowerPlan, acknowledged: boolean, typed: string): boolean {
+  if (plan.refused) return false;
+  if (plan.warnings.length > 0 && !acknowledged) return false;
+  if (plan.needs_hostname && (plan.hostname === "" || typed !== plan.hostname)) return false;
+  return true;
+}
+
+const POWER_WORDS: Record<PowerState["state"], string> = {
+  waiting: "Waiting for the node", back: "The node is back", off: "The node is off",
+  not_back: "The node did not come back", still_running: "The node is still running",
+};
+
+/** How the latest reboot or shutdown ended, in words. */
+export function PowerProgress({ state }: { state: PowerState }) {
+  const ok = state.state === "back" || state.state === "off";
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2 text-sm" role="status">
+      <StatusBadge status={ok ? "active" : state.state === "waiting" ? "pending" : "degraded"} label={POWER_WORDS[state.state]} />
+      <span className="text-slate-300">{state.action === "shutdown" ? "Shut down" : "Reboot"} asked {fmtTime(state.started_at)}{state.state === "waiting" ? `, ${state.seconds}s ago` : ""}.{state.detail ? ` ${state.detail}` : ""}</span>
+    </div>
+  );
+}
+
+export function PowerPlanView({ plan, busy, onApply }: { plan: PowerPlan; busy?: boolean; onApply: (req: { confirm_hostname?: string; acknowledge: boolean }) => void }) {
+  const [ack, setAck] = useState(false);
+  const [typed, setTyped] = useState("");
+  const verb = plan.action === "shutdown" ? "Shut down" : "Reboot";
+  return (
+    <div className="mt-3 space-y-2 rounded-lg border border-slate-600 bg-slate-950/60 p-3 text-sm" role="group" aria-label={`Review the ${plan.action}`}>
+      {plan.refused && <p className="text-rose-300">{plan.refused}</p>}
+      {plan.warnings.length > 0
+        ? <><p className="text-slate-500">This node is running:</p><ul className="list-disc pl-5 text-amber-300">{plan.warnings.map((w) => <li key={w}>{w}</li>)}</ul></>
+        : !plan.refused && <p className="text-slate-300">Nothing the node reports would be interrupted.</p>}
+      {plan.action === "shutdown" && <p className={plan.comes_back === "yes" ? "text-slate-300" : "text-amber-300"}>{plan.comes_back_detail || (plan.comes_back === "yes" ? "The node starts again by itself." : "The node may not start again by itself.")}</p>}
+      {!plan.refused && plan.warnings.length > 0 && (
+        <label className="flex items-center gap-2 text-slate-200"><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />I know this will interrupt the above.</label>
+      )}
+      {!plan.refused && plan.needs_hostname && (
+        <label className="block text-slate-200">Type the node&apos;s name ({plan.hostname || "unknown"}) to confirm
+          <input aria-label="Node name" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off"
+            className="mt-1 block w-full rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1.5" /></label>
+      )}
+      <Button disabled={busy || !powerReady(plan, ack, typed)}
+        onClick={() => onApply({ acknowledge: ack, ...(plan.needs_hostname ? { confirm_hostname: typed } : {}) })}>{verb}</Button>
+    </div>
+  );
+}
+
+/** Reboot or shut down the node. Each is reviewed first, with what the node runs; the page then follows the node until it is back or off. */
+export function PowerCard({ nodeId }: { nodeId: number }) {
+  const plan = usePlanPower(nodeId);
+  const apply = useApplyPower(nodeId);
+  const state = usePowerState(nodeId);
+  const [action, setAction] = useState<"reboot" | "shutdown" | null>(null);
+  const ask = (a: "reboot" | "shutdown") => { setAction(a); apply.reset(); plan.mutate(a); };
+  return (
+    <Card title="Power">
+      <p className="text-sm text-slate-300">Restart the node or switch it off. The page shows what the node is running first. A shutdown can leave a node that nobody can start remotely.</p>
+      <div className="mt-3 flex gap-2">
+        <Button disabled={plan.isPending || apply.isPending} onClick={() => ask("reboot")}>Reboot…</Button>
+        <Button disabled={plan.isPending || apply.isPending} onClick={() => ask("shutdown")}>Shut down…</Button>
+      </div>
+      {plan.error && <PlanError error={plan.error} />}
+      {plan.data && action === plan.data.action && !apply.isSuccess && (
+        <PowerPlanView key={plan.data.action} plan={plan.data} busy={apply.isPending} onApply={(r) => apply.mutate({ action: plan.data!.action, ...r })} />
+      )}
+      {apply.error && <ErrorState error={apply.error} />}
+      {state.data && <PowerProgress state={state.data} />}
+    </Card>
   );
 }
