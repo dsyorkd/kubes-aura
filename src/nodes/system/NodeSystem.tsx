@@ -1278,9 +1278,9 @@ export function formatReady(plan: FormatPlan, typed: string): boolean {
   return plan.refusals.length === 0 && typed === plan.name && plan.name !== "";
 }
 
-/** The request for what the person read: the typed name, the serial they were shown and the plan's digest. */
+/** The request for what the person read: the typed name, the serial and world-wide name they were shown and the plan's digest. */
 export function formatRequest(plan: FormatPlan, typed: string): FormatRequest {
-  return { device: plan.device, fstype: plan.fstype, label: plan.label || undefined, confirm_name: typed, serial: plan.serial, plan_digest: plan.digest };
+  return { device: plan.device, fstype: plan.fstype, label: plan.label || undefined, confirm_name: typed, serial: plan.serial, wwn: plan.wwn ?? "", plan_digest: plan.digest };
 }
 
 export function FormatPlanView({ plan, busy, onApply }: { plan: FormatPlan; busy?: boolean; onApply: (req: FormatRequest) => void }) {
@@ -1291,6 +1291,10 @@ export function FormatPlanView({ plan, busy, onApply }: { plan: FormatPlan; busy
       <p className="font-medium text-slate-100">{plan.device}: {plan.model || "unknown model"}, {fmtBytes(plan.size_bytes)}{plan.transport ? `, ${plan.transport}` : ""}</p>
       <p className="text-slate-300"><span className="text-slate-500">Serial number:</span> {plan.serial || "none reported"}{plan.wwn ? ` (wwn ${plan.wwn})` : ""}</p>
       {plan.identity_note && <p className="text-amber-300">{plan.identity_note}</p>}
+      {plan.ids && plan.ids.length > 0 && (
+        <div><p className="text-slate-500">Ids to compare with the disk you mean to erase:</p>
+          <ul className="list-disc pl-5 font-mono text-xs text-slate-300">{plan.ids.map((i) => <li key={i}>{i}</li>)}</ul></div>
+      )}
       <div><p className="text-slate-500">On the disk now, all of it erased:</p>
         <ul className="list-disc pl-5 text-slate-200">{plan.contents.map((c) => <li key={c}>{c}</li>)}</ul></div>
       {plan.refusals.length > 0 && (

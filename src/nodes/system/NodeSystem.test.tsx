@@ -636,8 +636,15 @@ describe("Format a disk", () => {
     expect(t).not.toContain("Type the disk");
   });
   it("sends the name, the serial number shown and the plan's digest", () => {
-    expect(formatRequest(plan, "sdb")).toEqual({ device: "/dev/sdb", fstype: "ext4", label: "data", confirm_name: "sdb", serial: "WD-1234", plan_digest: "abc" });
+    expect(formatRequest(plan, "sdb")).toEqual({ device: "/dev/sdb", fstype: "ext4", label: "data", confirm_name: "sdb", serial: "WD-1234", wwn: "", plan_digest: "abc" });
+    expect(formatRequest({ ...plan, wwn: "0x5000c500aaaa" }, "sdb")).toMatchObject({ wwn: "0x5000c500aaaa" });
     expect(formatRequest({ ...plan, serial: "", label: "" }, "sdb")).toMatchObject({ serial: "", label: undefined });
+  });
+  it("shows the ids a person can compare with the disk they mean to erase", () => {
+    const t = text(<FormatPlanView plan={{ ...plan, ids: ["partition table id aaaa", "sdb1 filesystem id uuid-1"] }} onApply={() => {}} />);
+    expect(t).toContain("Ids to compare");
+    expect(t).toContain("partition table id aaaa");
+    expect(text(<FormatPlanView plan={plan} onApply={() => {}} />)).not.toContain("Ids to compare");
   });
   it("forgets the typed name when the plan changes", () => {
     const saved = { digest: "abc", typed: "sdb" };

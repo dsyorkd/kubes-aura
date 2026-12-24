@@ -484,10 +484,10 @@ export const useFleetMetrics = (seconds: number, enabled: boolean) =>
 export const useNetworkMap = () =>
   useQuery({ queryKey: ["network", "map"], queryFn: () => api.get<NetworkMap>("/network/map"), refetchInterval: 30000 });
 
-export interface FormatRequest { device: string; fstype: string; label?: string; confirm_name?: string; serial?: string; plan_digest?: string }
+export interface FormatRequest { device: string; fstype: string; label?: string; confirm_name?: string; serial?: string; wwn?: string; plan_digest?: string }
 export interface FormatPlan {
   device: string; name: string; type: string; size_bytes: number; model: string; serial: string; wwn?: string; transport?: string; removable: boolean;
-  contents: string[]; refusals: string[]; fstype: string; label: string; available_fstypes: string[]; identity_note?: string; digest: string;
+  contents: string[]; refusals: string[]; fstype: string; label: string; available_fstypes: string[]; identity_note?: string; ids?: string[]; digest: string;
 }
 export interface FormatResult { device: string; fstype: string; label: string; uuid: string; steps: string[] }
 
