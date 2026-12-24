@@ -28,8 +28,10 @@ export const session = {
   get token() { return accessToken; },
   get refreshToken() { return localStorage.getItem(REFRESH_KEY) ?? localStorage.getItem(LEGACY_REFRESH_KEY); },
   set(pair: TokenPair) {
+    signOutNotice.set(false); // a new sign-in; the old warning no longer applies
     accessToken = pair.access_token;
     localStorage.setItem(REFRESH_KEY, pair.refresh_token);
+    localStorage.removeItem(LEGACY_REFRESH_KEY); // an old token must not linger once the new one is saved
   },
   /** The controller could not be reached to refresh; the session is kept and the caller should try again. */
   get retrying() { return retrying; },
@@ -122,6 +124,10 @@ export const api = {
 };
 
 export async function login(username: string, password: string): Promise<User> {
+  // The controller's logout ends every session of the user. A logout still in flight when the user signs in
+  // again must finish first, or it could land after the new session exists and end that one too. It has a hard
+  // timeout (below), so this cannot hang the login.
+  if (pendingLogout) await pendingLogout;
   const res = await send("/auth/login", {
     method: "POST", body: JSON.stringify({ username, password }),
   }, false);
@@ -143,3 +149,66 @@ export function onSignedOutElsewhere(fn: () => void): () => void {
   window.addEventListener("storage", listener);
   return () => window.removeEventListener("storage", listener);
 }
+
+/**
+ * Ends the session on the controller, which invalidates every token of this user
+ * (POST /auth/logout), not just this tab's copy. It reads the tokens it needs
+ * before its first await, so the caller can clear the local session right after
+ * calling it. Best effort: if the controller cannot be reached the local session
+ * is still cleared, and this resolves to false.
+ */
+export function logoutOnServer(): Promise<boolean> {
+  const run = endSessionOnServer();
+  const settled = run.finally(() => { if (pendingLogout === settled) pendingLogout = null; });
+  pendingLogout = settled;
+  return settled;
+}
+
+let pendingLogout: Promise<boolean> | null = null;
+
+/** The whole logout, refresh included, gives up after this, so a sign-in waiting on it is never held up for long. */
+export const LOGOUT_TIMEOUT_MS = 8000;
+
+async function endSessionOnServer(): Promise<boolean> {
+  const access = accessToken;
+  const refresh = session.refreshToken;
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), LOGOUT_TIMEOUT_MS);
+  const post = (path: string, token: string | null, body?: unknown) =>
+    fetch(`${BASE}${path}`, {
+      signal: abort.signal,
+      method: "POST",
+      headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  try {
+    let res = access ? await post("/auth/logout", access) : null;
+    if ((!res || res.status === 401) && refresh) {
+      // The access token had expired: get a fresh one with the saved refresh token, then log out with it.
+      const r = await post("/auth/refresh", null, { refresh_token: refresh });
+      if (r.status === 401 || r.status === 400) return true; // already invalid on the controller
+      if (!r.ok) return false;
+      const pair = (await r.json()) as TokenPair;
+      res = await post("/auth/logout", pair.access_token);
+    }
+    return !res || res.ok || res.status === 401;
+  } catch {
+    return false; // unreachable, or the timeout aborted it
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Set when sign-out could not reach the controller: the user is signed out here,
+// but their session on the controller may still be valid until it expires.
+let signOutWarning = false;
+const warningListeners = new Set<() => void>();
+export const signOutNotice = {
+  get shown() { return signOutWarning; },
+  set(v: boolean) {
+    if (signOutWarning === v) return;
+    signOutWarning = v;
+    warningListeners.forEach((fn) => fn());
+  },
+  subscribe(fn: () => void) { warningListeners.add(fn); return () => void warningListeners.delete(fn); },
+};

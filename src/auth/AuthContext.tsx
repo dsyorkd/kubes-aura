@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { login as apiLogin, onSignedOutElsewhere, refreshSession, session } from "@/api/client";
+import { login as apiLogin, logoutOnServer, onSignedOutElsewhere, refreshSession, session, signOutNotice } from "@/api/client";
 import { clearGeneratedSecrets } from "@/lib/sessionSecrets";
 import type { Role, User } from "@/api/types";
 
@@ -27,14 +27,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
 
   // Drop cached API data too, so the next user never sees the previous user's nodes/GPIO.
-  const logout = useCallback(() => {
+  const endLocally = useCallback(() => {
     session.clear(); queryClient.clear(); clearGeneratedSecrets(); setUser(null);
     setRetrying(false); setLoading(false); // also ends the "can't be reached" screen if this tab was retrying
   }, [queryClient]);
+  // Signing out ends the session on the controller too, so a copied refresh token stops working. The request is
+  // started before the local copy is cleared; a failure (controller unreachable) still signs out here, and the
+  // login page says the session on the controller may still be valid.
+  const logout = useCallback(() => {
+    void logoutOnServer().then((ended) => { if (!ended) signOutNotice.set(true); });
+    endLocally();
+  }, [endLocally]);
 
   useEffect(() => {
-    session.onLost(logout);
-    const stopWatching = onSignedOutElsewhere(logout); // another tab signed out: this one must not keep the session
+    session.onLost(endLocally); // the controller already refused the session: nothing to end there
+    const stopWatching = onSignedOutElsewhere(endLocally); // another tab signed out (and ended it on the controller)
     // Restore a session from the stored refresh token, if any. If the controller
     // cannot be reached (restarting, offline), keep the token and try again with
     // backoff rather than showing the login page.
@@ -55,7 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
     restore(0);
     return () => { cancelled = true; clearTimeout(timer); stopWatching(); };
-  }, [logout]);
+  }, [endLocally]);
 
   const value = useMemo<AuthState>(() => ({
     user, loading, retrying, logout,

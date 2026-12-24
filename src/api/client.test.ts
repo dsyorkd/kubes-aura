@@ -156,6 +156,110 @@ describe("api client", () => {
     });
   });
 
+  it("signing out ends the session on the controller before the local copy goes", async () => {
+    const { logoutOnServer, session } = await import("./client");
+    localStorage.setItem("pi-controller.refresh", "r-0");
+    session.set(pair("1") as never);
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const done = logoutOnServer();
+    session.clear(); // the UI clears right after starting it
+    await expect(done).resolves.toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toContain("/auth/logout");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer a-1");
+  });
+
+  it("signing out with an expired access token refreshes once, then logs out with the fresh one", async () => {
+    const { logoutOnServer } = await import("./client");
+    localStorage.setItem("pi-controller.refresh", "r-0");
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(json(pair("2"))) // no access token held (page just reloaded): goes straight to refresh
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(logoutOnServer()).resolves.toBe(true);
+    const calls = fetchMock.mock.calls as unknown as [string, RequestInit][];
+    expect(calls[0][0]).toContain("/auth/refresh");
+    expect(calls[1][0]).toContain("/auth/logout");
+    expect((calls[1][1].headers as Record<string, string>).Authorization).toBe("Bearer a-2");
+  });
+
+  it("a sign-in waits for a logout that is still in flight, so the logout cannot end the new session", async () => {
+    const { logoutOnServer, login, session } = await import("./client");
+    session.set(pair("1") as never);
+    let finishLogout!: () => void;
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
+      calls.push(url);
+      if (url.includes("/auth/logout")) return new Promise<Response>((r) => { finishLogout = () => r(new Response(null, { status: 204 })); });
+      return Promise.resolve(json(pair("2")));
+    }));
+
+    const loggedOut = logoutOnServer();
+    const loggedIn = login("admin", "pw"); // the user signs in again straight away
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls.filter((u) => u.includes("/auth/login"))).toHaveLength(0); // held back
+
+    finishLogout();
+    await expect(loggedOut).resolves.toBe(true);
+    await expect(loggedIn).resolves.toMatchObject({ username: "admin" });
+    expect(calls.findIndex((u) => u.includes("/auth/logout"))).toBeLessThan(calls.findIndex((u) => u.includes("/auth/login")));
+  });
+
+  it("a logout that never answers gives up after the timeout, so sign-in is not held up for good", async () => {
+    vi.useFakeTimers();
+    try {
+      const { logoutOnServer, login, session, LOGOUT_TIMEOUT_MS } = await import("./client");
+      session.set(pair("1") as never);
+      vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+        if (url.includes("/auth/logout")) {
+          return new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))));
+        }
+        return Promise.resolve(json(pair("2")));
+      }));
+
+      const loggedOut = logoutOnServer();
+      const loggedIn = login("admin", "pw");
+      await vi.advanceTimersByTimeAsync(LOGOUT_TIMEOUT_MS - 1);
+      let signedIn = false;
+      void loggedIn.then(() => { signedIn = true; });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(signedIn).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(2);
+      await expect(loggedOut).resolves.toBe(false);
+      await expect(loggedIn).resolves.toMatchObject({ username: "admin" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("still reports failure, without throwing, when the controller cannot be reached at sign-out", async () => {
+    const { logoutOnServer, session } = await import("./client");
+    session.set(pair("1") as never);
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+    await expect(logoutOnServer()).resolves.toBe(false);
+  });
+
+  it("a new sign-in clears the warning that the last sign-out could not reach the controller", async () => {
+    const { session, signOutNotice } = await import("./client");
+    signOutNotice.set(true);
+    expect(signOutNotice.shown).toBe(true);
+    session.set(pair("1") as never);
+    expect(signOutNotice.shown).toBe(false);
+  });
+
+  it("saving a session drops the legacy refresh key", async () => {
+    const { session } = await import("./client");
+    localStorage.setItem("kubes-aura.refresh", "old");
+    session.set(pair("1") as never);
+    expect(localStorage.getItem("kubes-aura.refresh")).toBeNull();
+    expect(localStorage.getItem("pi-controller.refresh")).toBe("r-1");
+  });
+
   it("surfaces the backend message on errors", async () => {
     const { api } = await import("./client");
     vi.stubGlobal("fetch", vi.fn(async () => json({ error: "Bad Request", message: "name is required" }, 400)));
