@@ -84,6 +84,30 @@ export function usePreviewPackages(nodeId: number) {
   });
 }
 
+export interface SystemChangeRequest {
+  kind: "hostname" | "timezone" | "ntp" | "dns";
+  hostname?: string; timezone?: string; ntp_servers?: string[]; dns_servers?: string[]; dns_search?: string[]; allow_netboot?: boolean;
+}
+export interface SystemChangePlan { summary: string; before: string; after: string; steps: string[]; warnings: string[]; refused?: string }
+export interface SystemChangeResult { change_id: string; kind: string; summary: string; state: string; detail?: string; deadline?: string }
+
+/** Asks the node what a change to its name, time or DNS would do, without doing it (admins only). */
+export function usePlanSystemChange(nodeId: number) {
+  return useMutation({ mutationFn: (req: SystemChangeRequest) => api.post<SystemChangePlan>(`/nodes/${nodeId}/system/changes/plan`, req) });
+}
+
+/**
+ * Applies a change. The node rolls it back by itself unless it is checked and confirmed, which the
+ * controller does once it has read the node again with the new settings in effect.
+ */
+export function useApplySystemChange(nodeId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (req: SystemChangeRequest) => api.post<SystemChangeResult>(`/nodes/${nodeId}/system/changes`, req),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["nodes", nodeId, "system"] }),
+  });
+}
+
 /** Follows a package job: polls until it ends and returns the whole output so far. */
 export function usePackageJob(nodeId: number, jobId: string | null) {
   const qc = useQueryClient();

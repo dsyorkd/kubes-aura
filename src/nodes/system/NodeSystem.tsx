@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import clsx from "clsx";
-import { usePackageJob, usePreviewPackages, useNodeSystem, useServiceAction, useServiceLogs, useStartPackageJob, type PackagePreview, type ServiceActionName } from "@/api/hooks";
+import { useApplySystemChange, usePlanSystemChange, usePackageJob, usePreviewPackages, useNodeSystem, useServiceAction, useServiceLogs, useStartPackageJob, type PackagePreview, type ServiceActionName, type SystemChangePlan, type SystemChangeRequest, type SystemChangeResult } from "@/api/hooks";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/auth/AuthContext";
 import { ApiError } from "@/api/client";
@@ -54,7 +54,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
       {section === "Storage" && <Storage inv={inv} />}
       {section === "Services" && <ServicesWithActions inv={inv} nodeId={nodeId} />}
       {section === "Updates" && <><Updates inv={inv} />{can("admin") && inv.package_manager && <PackageActions nodeId={nodeId} inv={inv} />}</>}
-      {section === "Time and DNS" && <TimeAndDns inv={inv} />}
+      {section === "Time and DNS" && <><TimeAndDns inv={inv} />{can("admin") && <SystemChanges nodeId={nodeId} inv={inv} />}</>}
     </div>
   );
 }
@@ -324,5 +324,102 @@ export function TimeAndDns({ inv }: { inv: SystemInventory }) {
         {rows.map(([k, v]) => <div key={k}><dt className="text-slate-500">{k}</dt><dd className="font-medium break-all">{v}</dd></div>)}
       </dl>
     </Card>
+  );
+}
+
+const CHANGE_KINDS = [
+  { kind: "hostname", label: "Node name" },
+  { kind: "timezone", label: "Time zone" },
+  { kind: "ntp", label: "Time servers" },
+  { kind: "dns", label: "DNS" },
+] as const;
+
+const words = (v: string) => v.split(/[\s,]+/).filter(Boolean);
+
+/** Builds the request for a form's values; null while a required value is missing. */
+export function changeRequest(kind: SystemChangeRequest["kind"], v: { text: string; search: string }, allowNetboot: boolean): SystemChangeRequest | null {
+  const text = v.text.trim();
+  if (!text) return null;
+  switch (kind) {
+    case "hostname": return { kind, hostname: text };
+    case "timezone": return { kind, timezone: text };
+    case "ntp": return { kind, ntp_servers: words(text) };
+    default: return { kind, dns_servers: words(text), dns_search: words(v.search), allow_netboot: allowNetboot || undefined };
+  }
+}
+
+/**
+ * Change the node's name, time zone, time servers or DNS. Every change is first checked by the node and
+ * shown here; once applied, the node rolls it back by itself unless it can still be reached and shows the
+ * new settings, so a typo cannot cut the node off.
+ */
+export function SystemChanges({ nodeId, inv }: { nodeId: number; inv: SystemInventory }) {
+  const [kind, setKind] = useState<SystemChangeRequest["kind"]>("hostname");
+  const [text, setText] = useState("");
+  const [search, setSearch] = useState("");
+  const [allowNetboot, setAllowNetboot] = useState(false);
+  const plan = usePlanSystemChange(nodeId);
+  const apply = useApplySystemChange(nodeId);
+  const req = changeRequest(kind, { text, search }, allowNetboot);
+  const pick = (k: SystemChangeRequest["kind"]) => { setKind(k); setText(""); setSearch(""); plan.reset(); apply.reset(); };
+  const hint: Record<string, string> = {
+    hostname: inv.hostname ?? "pi-04", timezone: inv.time?.timezone || "Europe/Berlin",
+    ntp: (inv.time?.servers ?? []).join(" ") || "192.168.4.1 pool.ntp.org", dns: (inv.dns?.servers ?? []).join(" ") || "192.168.4.1",
+  };
+  return (
+    <Card title="Change settings">
+      <div className="flex flex-wrap gap-2 text-sm" role="tablist" aria-label="What to change">
+        {CHANGE_KINDS.map((k) => (
+          <Button key={k.kind} variant={kind === k.kind ? "default" : "outline"} onClick={() => pick(k.kind)}>{k.label}</Button>
+        ))}
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+        <input aria-label="New value" placeholder={hint[kind]} value={text} onChange={(e) => { setText(e.target.value); plan.reset(); apply.reset(); }}
+          className="min-w-48 flex-1 rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1.5 placeholder:text-slate-500" />
+        {kind === "dns" && (
+          <input aria-label="Search domains" placeholder="search domains (optional)" value={search} onChange={(e) => { setSearch(e.target.value); plan.reset(); apply.reset(); }}
+            className="min-w-48 flex-1 rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1.5 placeholder:text-slate-500" />
+        )}
+        <Button disabled={!req || plan.isPending || apply.isPending} onClick={() => req && plan.mutate(req)}>Review</Button>
+      </div>
+      {kind === "dns" && inv.netboot && (
+        <label className="mt-2 flex items-center gap-2 text-sm text-amber-300">
+          <input type="checkbox" checked={allowNetboot} onChange={(e) => setAllowNetboot(e.target.checked)} />
+          This node boots from the network ({inv.netboot_reason}). I understand a wrong DNS setting can cut it off from its boot server.
+        </label>
+      )}
+      {plan.error && <ErrorState error={plan.error} />}
+      {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => req && apply.mutate(req)} />}
+      <ChangeOutcome result={apply.data} error={apply.error} />
+    </Card>
+  );
+}
+
+/** What the node says a change would do. A refused change cannot be applied. */
+export function ChangePlan({ plan, busy, onApply }: { plan: SystemChangePlan; busy?: boolean; onApply: () => void }) {
+  return (
+    <div className="mt-3 space-y-2 rounded-lg border border-slate-600 bg-slate-950/60 p-3 text-sm" role="group" aria-label="Review the change">
+      <p className="font-medium text-slate-100">{plan.summary}</p>
+      <p className="text-slate-300"><span className="text-slate-500">Now:</span> {plan.before || "–"}<br /><span className="text-slate-500">After:</span> {plan.after || "–"}</p>
+      {plan.steps.length > 0 && <ul className="list-disc pl-5 text-slate-300">{plan.steps.map((s) => <li key={s}>{s}</li>)}</ul>}
+      {plan.warnings.map((w) => <p key={w} className="text-amber-300">{w}</p>)}
+      {plan.refused
+        ? <p className="text-rose-300">{plan.refused}</p>
+        : <p className="text-slate-400">If the node cannot be reached afterwards, or does not show the new setting, it puts the old one back by itself within two minutes.</p>}
+      <Button disabled={busy || !!plan.refused} onClick={onApply}>Apply</Button>
+    </div>
+  );
+}
+
+/** How an applied change ended: confirmed, or left for the node to roll back. */
+export function ChangeOutcome({ result, error }: { result?: SystemChangeResult; error?: unknown }) {
+  if (error) return <div className="mt-3 text-sm text-rose-300" role="alert">{error instanceof Error ? error.message : String(error)}</div>;
+  if (!result) return null;
+  const ok = result.state === "confirmed";
+  return (
+    <div className="mt-3 flex items-center gap-2 text-sm">
+      <StatusBadge status={ok ? "active" : "degraded"} label={result.state.replace(/_/g, " ")} />
+      <span className={ok ? "text-slate-300" : "text-amber-300"}>{ok ? `${result.summary}: the node answered with the new setting, so it was kept.` : result.detail || result.summary}</span>
+    </div>
   );
 }
