@@ -32,7 +32,7 @@ describe("kernel settings", () => {
     const t = html(data);
     expect(t).toContain("vm.swappiness");
     expect(t).toContain("Allowed: 0 to 100");
-    expect(t).toContain("cut the node off");
+    expect(t).toContain("removes static IPv6 addresses too");
     expect(t).toContain("I read the warning above");
     expect(t).toContain("That file wins after a restart");
     expect(t).toContain("90-pi-controller.conf");
