@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/client";
 import type { FirewallFamily } from "@/api/hooks";
-import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, SSHView, SecurityView, SSHControls, SSHKeys, addKeyRequest, removeKeyRequest, keyTextProblem, CloseOldSSHPort, closeOldPortRequest, sshRequest, sshLoginHow, firewallRequest, firewallScope, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, PlanError, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
+import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, SSHView, SecurityView, AutoUpdatesControl, autoUpdatesRequest, SSHControls, SSHKeys, addKeyRequest, removeKeyRequest, keyTextProblem, CloseOldSSHPort, closeOldPortRequest, sshRequest, sshLoginHow, firewallRequest, firewallScope, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, PlanError, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
 import type { SystemInventory } from "./types";
 
 const text = (el: React.ReactElement) => renderToString(el).split("<!-- -->").join("");
@@ -569,5 +569,24 @@ describe("an agent that does not know a change", () => {
     expect(text(<PlanError error={old} />)).toContain("agent is too old for this change");
     expect(text(<ChangeOutcome error={old} />)).toContain("agent is too old for this change");
     expect(text(<ChangeOutcome error={new Error("boom")} />)).toContain("boom");
+  });
+});
+
+describe("automatic security updates control", () => {
+  it("sends yes or no for the one action", () => {
+    expect(autoUpdatesRequest(true)).toEqual({ kind: "security", security_action: "auto_updates", security_enabled: "yes" });
+    expect(autoUpdatesRequest(false)).toEqual({ kind: "security", security_action: "auto_updates", security_enabled: "no" });
+  });
+  it("shows the state and the buttons, or says what to install first", () => {
+    const wrap = (el: React.ReactElement) => text(<QueryClientProvider client={new QueryClient()}>{el}</QueryClientProvider>);
+    const on = wrap(<AutoUpdatesControl nodeId={1} data={{ tool: "unattended-upgrades", installed: true, enabled: true, known: true }} />);
+    expect(on).toContain("Now <strong>on</strong>");
+    expect(on).toContain("Turn off");
+    const none = wrap(<AutoUpdatesControl nodeId={1} data={{ tool: "none", installed: false, known: true }} />);
+    expect(none).toContain("Install unattended-upgrades or dnf-automatic from the Updates section first");
+    expect(none).not.toContain("Turn on");
+    const unknown = wrap(<AutoUpdatesControl nodeId={1} data={{ tool: "dnf-automatic", installed: true, known: false }} />);
+    expect(unknown).toContain("could not say");
+    expect(unknown).not.toContain("Turn on");
   });
 });
