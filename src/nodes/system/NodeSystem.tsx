@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import clsx from "clsx";
-import { useApplyPower, usePlanPower, usePowerState, type PowerPlan, type PowerRequest, type PowerState, useApplySystemChange, useFirewall, useSSH, type SSHResponse, type SSHUser, useSecurity, type SecurityResponse, type FirewallResponse, useDiskHealth, useRefreshDiskHealth, type DiskHealthResponse, useLatestSystemChange, useRetryRollback, usePlanSystemChange, usePackageJob, usePreviewPackages, useNodeSystem, useServiceAction, useServiceLogs, useStartPackageJob, type PackagePreview, type ServiceActionName, type SystemChangePlan, type SystemChangeRequest, type SystemChangeResult } from "@/api/hooks";
+import { useApplyFormat, usePlanFormat, type FormatPlan, type FormatRequest, useApplyPower, usePlanPower, usePowerState, type PowerPlan, type PowerRequest, type PowerState, useApplySystemChange, useFirewall, useSSH, type SSHResponse, type SSHUser, useSecurity, type SecurityResponse, type FirewallResponse, useDiskHealth, useRefreshDiskHealth, type DiskHealthResponse, useLatestSystemChange, useRetryRollback, usePlanSystemChange, usePackageJob, usePreviewPackages, useNodeSystem, useServiceAction, useServiceLogs, useStartPackageJob, type PackagePreview, type ServiceActionName, type SystemChangePlan, type SystemChangeRequest, type SystemChangeResult } from "@/api/hooks";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/auth/AuthContext";
 import { ApiError } from "@/api/client";
@@ -52,7 +52,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
           </button>
         ))}
       </nav>
-      {section === "Storage" && <><DiskHealthCard nodeId={nodeId} /><Storage inv={inv} />{can("admin") && <MountControls nodeId={nodeId} inv={inv} />}</>}
+      {section === "Storage" && <><DiskHealthCard nodeId={nodeId} /><Storage inv={inv} />{can("admin") && <MountControls nodeId={nodeId} inv={inv} />}{can("admin") && <FormatCard nodeId={nodeId} inv={inv} />}</>}
       {section === "Services" && <ServicesWithActions inv={inv} nodeId={nodeId} />}
       {section === "Updates" && <><Updates inv={inv} />{can("admin") && inv.package_manager && <PackageActions nodeId={nodeId} inv={inv} />}</>}
       {section === "Firewall" && can("admin") && <FirewallCard nodeId={nodeId} inv={inv} />}
@@ -1342,6 +1342,102 @@ export function PowerCard({ nodeId }: { nodeId: number }) {
       )}
       {apply.error && <ErrorState error={apply.error} />}
       {state.data && <PowerProgress state={state.data} />}
+    </Card>
+  );
+}
+
+/** Whole disks that can be offered for formatting. The node decides what is allowed; this only leaves out partitions and loop devices. */
+export function formattableDisks(inv: SystemInventory): BlockDevice[] {
+  return (inv.block_devices ?? []).filter((d) => d.path && d.type === "disk");
+}
+
+/** The disk the person is shown, in one line. */
+export function diskLine(d: { name: string; model?: string; size_bytes?: number }): string {
+  return [d.name, d.model, d.size_bytes ? fmtBytes(d.size_bytes) : ""].filter(Boolean).join(" · ");
+}
+
+export interface FormatInput { digest: string; typed: string }
+/** What was typed is for the plan with this digest; another plan starts empty. */
+export function formatInputFor(saved: FormatInput | null, plan: FormatPlan): FormatInput {
+  return saved && saved.digest === plan.digest ? saved : { digest: plan.digest, typed: "" };
+}
+
+/** Whether the Format button may be pressed: nothing refuses it, and the disk's name is typed exactly. */
+export function formatReady(plan: FormatPlan, typed: string): boolean {
+  return plan.refusals.length === 0 && typed === plan.name && plan.name !== "";
+}
+
+/** The request for what the person read: the typed name, the serial and world-wide name they were shown and the plan's digest. */
+export function formatRequest(plan: FormatPlan, typed: string): FormatRequest {
+  return { device: plan.device, fstype: plan.fstype, label: plan.label || undefined, confirm_name: typed, serial: plan.serial, wwn: plan.wwn ?? "", plan_digest: plan.digest };
+}
+
+export function FormatPlanView({ plan, busy, onApply }: { plan: FormatPlan; busy?: boolean; onApply: (req: FormatRequest) => void }) {
+  const [saved, setSaved] = useState<FormatInput | null>(null);
+  const { typed } = formatInputFor(saved, plan);
+  return (
+    <div className="mt-3 space-y-2 rounded-lg border border-rose-500/50 bg-slate-950/60 p-3 text-sm" role="group" aria-label="Review the format">
+      <p className="font-medium text-slate-100">{plan.device}: {plan.model || "unknown model"}, {fmtBytes(plan.size_bytes)}{plan.transport ? `, ${plan.transport}` : ""}</p>
+      <p className="text-slate-300"><span className="text-slate-500">Serial number:</span> {plan.serial || "none reported"}{plan.wwn ? ` (wwn ${plan.wwn})` : ""}</p>
+      {plan.identity_note && <p className="text-amber-300">{plan.identity_note}</p>}
+      {plan.ids && plan.ids.length > 0 && (
+        <div><p className="text-slate-500">Ids to compare with the disk you mean to erase:</p>
+          <ul className="list-disc pl-5 font-mono text-xs text-slate-300">{plan.ids.map((i) => <li key={i}>{i}</li>)}</ul></div>
+      )}
+      <div><p className="text-slate-500">On the disk now, all of it erased:</p>
+        <ul className="list-disc pl-5 text-slate-200">{plan.contents.map((c) => <li key={c}>{c}</li>)}</ul></div>
+      {plan.refusals.length > 0 && (
+        <div className="text-rose-300"><p>This disk is not formatted from here:</p>
+          <ul className="list-disc pl-5">{plan.refusals.map((r) => <li key={r}>{r}</li>)}</ul></div>
+      )}
+      {plan.refusals.length === 0 && (
+        <>
+          <p className="text-amber-300">This erases the whole disk and makes one {plan.fstype} filesystem{plan.label ? ` called ${plan.label}` : ""}. It cannot be undone.</p>
+          <label className="block text-slate-200">Type the disk&apos;s name ({plan.name}) to confirm
+            <input aria-label="Disk name" value={typed} onChange={(e) => setSaved({ digest: plan.digest, typed: e.target.value })} autoComplete="off"
+              className="mt-1 block w-full rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1.5" /></label>
+          <Button variant="danger" disabled={busy || !formatReady(plan, typed)} onClick={() => onApply(formatRequest(plan, typed))}>Erase and format</Button>
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Erase a whole disk and put a new filesystem on it. The node reads the disk first and lists everything that would
+ * be destroyed; a disk that is mounted, swap, holds the system or boot files, belongs to LVM, RAID or ZFS, is
+ * listed in /etc/fstab, holds K3s data or is attached over the network is refused, with the reasons. Nothing can be
+ * put back, so the name is typed and the serial number is checked again by the node right before it writes.
+ */
+export function FormatCard({ nodeId, inv }: { nodeId: number; inv: SystemInventory }) {
+  const disks = formattableDisks(inv);
+  const [device, setDevice] = useState("");
+  const [fstype, setFstype] = useState("ext4");
+  const [label, setLabel] = useState("");
+  const plan = usePlanFormat(nodeId);
+  const apply = useApplyFormat(nodeId);
+  const reset = () => { plan.reset(); apply.reset(); };
+  const field = "rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1.5";
+  return (
+    <Card title="Format a disk">
+      <p className="text-sm text-slate-300">Erases a whole disk and makes a new filesystem on it. Everything on the disk is lost.</p>
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+        <select aria-label="Disk to format" value={device} onChange={(e) => { setDevice(e.target.value); reset(); }} className={field}>
+          <option value="">{disks.length ? "Choose a disk" : "No whole disks found"}</option>
+          {disks.map((d) => <option key={d.path} value={d.path}>{diskLine(d)}</option>)}
+        </select>
+        <select aria-label="Filesystem" value={fstype} onChange={(e) => { setFstype(e.target.value); reset(); }} className={field}>
+          {["ext4", "xfs", "btrfs"].map((f) => <option key={f} value={f}>{f}</option>)}
+        </select>
+        <input aria-label="Label" placeholder="label (optional)" maxLength={12} value={label} onChange={(e) => { setLabel(e.target.value); reset(); }} className={clsx(field, "w-40 placeholder:text-slate-500")} />
+        <Button disabled={!device || plan.isPending || apply.isPending} onClick={() => { apply.reset(); plan.mutate({ device, fstype, label: label || undefined }); }}>Review</Button>
+      </div>
+      {plan.error && <PlanError error={plan.error} />}
+      {plan.data && !apply.isSuccess && <FormatPlanView key={plan.data.digest} plan={plan.data} busy={apply.isPending} onApply={(r) => apply.mutate(r)} />}
+      {apply.error && <ErrorState error={apply.error} />}
+      {apply.data && (
+        <p className="mt-3 text-sm text-emerald-300" role="status">{apply.data.device} now has a new {apply.data.fstype} filesystem{apply.data.label ? ` called ${apply.data.label}` : ""}. It is not mounted; use Mount a disk to use it.</p>
+      )}
     </Card>
   );
 }

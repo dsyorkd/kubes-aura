@@ -196,3 +196,18 @@ describe("who can reach the monitoring apps", () => {
     expect(withoutBindAddress({ web_port: "9090" }, new Error('unknown setting "bind_address" for prometheus'))).toBeNull();
   });
 });
+
+import { isExistingData, withDataChoice } from "./nodeBuild";
+import { ApiError } from "@/api/client";
+describe("data left from an earlier build", () => {
+  it("is recognised by the controller's code, not by its wording", () => {
+    expect(isExistingData(new ApiError(409, "anything", "existing_data"))).toBe(true);
+    expect(isExistingData(new ApiError(409, "existing data: x"))).toBe(false);
+    expect(isExistingData(new Error("x"))).toBe(false);
+    expect(isExistingData(null)).toBe(false);
+  });
+  it("adds the choice to a refused part's settings only", () => {
+    expect(withDataChoice({ password: "p" }, null)).toEqual({ password: "p" });
+    expect(withDataChoice({ password: "p" }, "move_aside")).toEqual({ password: "p", existing_data: "move_aside" });
+  });
+});

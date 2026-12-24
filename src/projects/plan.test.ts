@@ -108,3 +108,21 @@ describe("multi-server (HA) plans", () => {
     expect(progressPercent(plan, [cl("active")], ns([{ cluster_id: 7 }, { cluster_id: 7 }]))).toBe(60);
   });
 });
+
+describe("a cluster that already has the plan's name", () => {
+  const plan: Plan = { name: "homelab", controlPlane: 1, extraServers: [], workers: [2] };
+  const old = { id: 9, name: "homelab", status: "active" } as never;
+  const nodes = [pi(1, 4), pi(2, 2)];
+
+  it("is refused at the review step", () => {
+    expect(planProblems(plan, nodes, preset("pair"), [old]).join(" ")).toMatch(/already exists/);
+    expect(planProblems(plan, nodes, preset("pair"), [])).toEqual([]);
+  });
+  it("is not the cluster this plan built once the created id is remembered", () => {
+    const built = { ...plan, clusterId: 12 };
+    const mine = { id: 12, name: "homelab", status: "active" } as never;
+    expect(nextAction(built, [old, mine], nodes)).toMatchObject({ kind: "join", clusterId: 12 });
+    expect(nextAction(built, [old], nodes)).toEqual({ kind: "create" }); // the remembered one is gone: never join the other
+    expect(planProblems(built, nodes, preset("pair"), [old, mine])).toEqual([]);
+  });
+});
