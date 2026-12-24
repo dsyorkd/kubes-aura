@@ -1,4 +1,5 @@
 import { Link, Navigate, useMatch, useParams } from "react-router-dom";
+import { useAuth } from "@/auth/AuthContext";
 import { useClusters, useNodes } from "@/api/hooks";
 import { Card, ErrorState, LinkButton, Loading } from "@/components/ui";
 import Architecture from "./Architecture";
@@ -7,6 +8,7 @@ import PlacementPicker from "./PlacementPicker";
 
 /** A project's overview: what it is, how it could be laid out, and whether your nodes are enough. */
 export default function ProjectPage() {
+  const { can } = useAuth();
   const { id } = useParams();
   const place = useMatch("/projects/:id/place") !== null;
   const nodesQ = useNodes();
@@ -49,7 +51,7 @@ export default function ProjectPage() {
           );
         })}
       </div>
-      <LinkButton variant="outline" to="/nodes/add">Add a node</LinkButton>
+      {can("admin") && <LinkButton variant="outline" to="/nodes/add">Add a node</LinkButton>}
     </div>
   );
 }

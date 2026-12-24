@@ -7,7 +7,7 @@ import type { HostMetrics, MetricSeries } from "@/api/types";
 import { useAuth } from "@/auth/AuthContext";
 import { AreaChart } from "@/components/AreaChart";
 import { Button, Card, ErrorState, Loading, inputClass } from "@/components/ui";
-import { cleanUrl, loadSaved } from "./integrations";
+import { cleanUrl, forget, loadSaved } from "./integrations";
 import { RANGES, fleetAverage, fleetTotal, fmtPercent, fmtRate, loadTone } from "./metrics";
 
 const TONES = { ok: "text-emerald-400", busy: "text-amber-300", hot: "text-rose-400" };
@@ -26,7 +26,7 @@ export default function LiveMetrics() {
   useEffect(() => {
     if (!sources.isSuccess || url || !can("admin")) return;
     const old = loadSaved().netdata;
-    if (old) mutate({ netdata_url: old });
+    if (old) mutate({ netdata_url: old }, { onSuccess: () => forget("netdata") }); // once moved, so clearing the source stays cleared
   }, [sources.isSuccess, url, can, mutate]);
 
   if (sources.isLoading) return <Loading />;

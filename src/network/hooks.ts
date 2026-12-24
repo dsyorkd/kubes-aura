@@ -7,8 +7,9 @@ const KEY = ["network", "objects"];
 /** The server sends null for an empty list or map; give the UI the empty value instead. */
 export const cleanObject = (o: NetObject): NetObject => ({ ...o, links: o.links ?? [], config: o.config ?? {} });
 
-export const useNetObjects = () =>
-  useQuery({ queryKey: KEY, queryFn: async () => ((await api.get<{ objects: NetObject[] | null }>("/network/objects")).objects ?? []).map(cleanObject) });
+export const fetchNetObjects = async () => ((await api.get<{ objects: NetObject[] | null }>("/network/objects")).objects ?? []).map(cleanObject);
+
+export const useNetObjects = () => useQuery({ queryKey: KEY, queryFn: fetchNetObjects });
 
 export function useNetObjectMutations() {
   const qc = useQueryClient();

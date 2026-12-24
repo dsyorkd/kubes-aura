@@ -55,6 +55,13 @@ export function loadSaved(storage: Pick<Storage, "getItem"> = localStorage): Sav
   }
 }
 
+/** Forgets one tool's saved address, so it is not found and used again later. */
+export function forget(tool: ToolId, storage: Pick<Storage, "getItem" | "setItem"> = localStorage) {
+  const rest = loadSaved(storage);
+  delete rest[tool];
+  storage.setItem(KEY, JSON.stringify(rest));
+}
+
 export function save(saved: Saved, storage: Pick<Storage, "setItem"> = localStorage) {
   storage.setItem(KEY, JSON.stringify(saved));
 }

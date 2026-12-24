@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { useAuth } from "@/auth/AuthContext";
 import { useNodes } from "@/api/hooks";
 import BlinkLed from "@/components/BlinkLed";
 import { Card, ErrorState, LinkButton, Loading } from "@/components/ui";
@@ -6,6 +7,7 @@ import { usableNodes } from "./catalog";
 
 /** Blink an LED: wire it, set up the pin, switch it from the browser. */
 export default function LedProject() {
+  const { can } = useAuth();
   const nodesQ = useNodes();
   if (nodesQ.isLoading) return <Loading />;
   if (nodesQ.error) return <ErrorState error={nodesQ.error} />;
@@ -23,7 +25,7 @@ export default function LedProject() {
       {nodes.length === 0 ? (
         <Card>
           <p className="text-sm">You need a node first. It takes one command to add.</p>
-          <div className="mt-3"><LinkButton to="/nodes/add">Add a node</LinkButton></div>
+          <div className="mt-3">{can("admin") ? <LinkButton to="/nodes/add">Add a node</LinkButton> : <p className="text-sm text-slate-500">Ask an administrator to add one.</p>}</div>
         </Card>
       ) : (
         <Card title="Wire it and switch it"><BlinkLed nodes={nodes} /></Card>

@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { useAuth } from "@/auth/AuthContext";
 import clsx from "clsx";
 import {
   Activity, ArrowRight, Boxes, Clock, Database, FolderOpen, GitBranch, Lightbulb, Network, ShieldCheck, Waypoints, Shuffle, type LucideIcon,
@@ -28,6 +29,7 @@ const SECTIONS: { level: Level; title: string; blurb: string }[] = [
 
 /** Things to build with the nodes you have, grouped by difficulty. */
 export default function Projects() {
+  const { can } = useAuth();
   const nodes = useNodes();
   const clustersQ = useClusters();
   if (nodes.isLoading) return <Loading />;
@@ -43,7 +45,7 @@ export default function Projects() {
         <p className="mt-2 text-slate-600 dark:text-slate-400">
           Each project walks you through it and checks the plan against the nodes you have registered.
           You have <strong>{usable}</strong> usable {usable === 1 ? "node" : "nodes"}.{" "}
-          <Link className="underline" to="/nodes/add">Add another</Link>.
+          {can("admin") && <><Link className="underline" to="/nodes/add">Add another</Link>.</>}
         </p>
       </header>
       {SECTIONS.map((s) => {
