@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/client";
+import type { FirewallFamily } from "@/api/hooks";
 import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
 import type { SystemInventory } from "./types";
 
@@ -211,6 +212,20 @@ describe("a change that did not end well", () => {
   });
 });
 
+describe("trying a rollback again", () => {
+  const failed = { change_id: "1700000000-aabbccddeeff", kind: "network", summary: "Change eth1", state: "failed", detail: "The node may still be on the new setting" };
+  it("offers the button only when the node says it can be tried again", () => {
+    const yes = text(<StuckChange result={{ ...failed, can_retry_rollback: true }} onRetry={() => {}} />);
+    expect(yes).toContain("Try the rollback again");
+    expect(yes).toContain("Put right whatever stopped it first");
+    expect(text(<StuckChange result={failed} onRetry={() => {}} />)).not.toContain("Try the rollback again");
+    expect(text(<StuckChange result={{ ...failed, can_retry_rollback: true }} />)).not.toContain("Try the rollback again");
+  });
+  it("shows why a try was refused", () => {
+    expect(text(<StuckChange result={{ ...failed, can_retry_rollback: true }} onRetry={() => {}} error={new Error("this change is confirmed")} />)).toContain("this change is confirmed");
+  });
+});
+
 describe("mounting a disk", () => {
   const inv = { block_devices: [
     { name: "sda", path: "/dev/sda", type: "disk", children: [
@@ -266,21 +281,52 @@ describe("a disk another machine may use", () => {
 });
 
 describe("firewall view", () => {
-  it("shows what is filtering, the policy, the rules and what listens", () => {
+  const both: FirewallFamily[] = [
+    { family: "ipv4", state: "protected", default_incoming: "deny", layers: ["ufw: active, incoming denied by default"] },
+    { family: "ipv6", state: "protected", default_incoming: "deny" },
+  ];
+  it("is green only when both families deny by default, and says what is filtering", () => {
     const out = text(<FirewallView data={{
-      backend: "ufw", active: true, installed: ["ufw", "iptables"], default_incoming: "deny", default_outgoing: "allow",
-      rules: [{ text: "22/tcp", action: "allow", port: "22", protocol: "tcp", direction: "in" }, { text: "x", action: "deny", port: "5353", protocol: "udp", source: "10.0.0.0/8" }],
+      backend: "ufw", active: true, verdict: "protected", installed: ["ufw", "iptables"], default_incoming: "deny", default_outgoing: "allow",
+      families: both,
+      rules: [{ text: "22/tcp", action: "allow", port: "22", protocol: "tcp", direction: "in", family: "ipv4" }, { text: "x", action: "deny", port: "5353", protocol: "udp", source: "10.0.0.0/8", family: "both" }],
       listening: [{ protocol: "tcp", address: "0.0.0.0", port: 22, process: "sshd" }],
     }} />);
-    expect(out).toContain("ufw is filtering");
+    expect(out).toContain("Protected (ufw)");
     expect(out).toContain("Incoming traffic is blocked");
-    expect(out).toContain("10.0.0.0/8");
+    expect(out).toContain("IPv4 and IPv6");
     expect(out).toContain("sshd");
     expect(out).toContain("Found on the node: ufw, iptables");
   });
+  it("does not call a node protected when one family is open", () => {
+    const out = text(<FirewallView data={{
+      backend: "iptables", active: true, verdict: "partly",
+      families: [both[0], { family: "ipv6", state: "open", detail: "the IPv6 INPUT chain accepts by default" }],
+      warnings: ["IPv6 is open: the IPv6 INPUT chain accepts by default."],
+    }} />);
+    expect(out).toContain("Only partly protected");
+    expect(out).not.toContain("Protected (");
+    expect(out).toContain("IPv6");
+    expect(out).toContain("open");
+  });
+  it("says it could not tell rather than showing green", () => {
+    const out = text(<FirewallView data={{ backend: "iptables", active: false, verdict: "unknown", families: [{ family: "ipv4", state: "unknown", detail: "iptables could not be read" }, both[1]] }} />);
+    expect(out).toContain("Could not tell");
+    expect(out).toContain("could not tell");
+  });
+  it("lists what Docker and Kubernetes publish past the rules", () => {
+    const out = text(<FirewallView data={{
+      backend: "ufw", active: true, verdict: "protected", families: both, hidden_rules: 12,
+      exposed: [{ protocol: "tcp", port: "8080", target: "172.17.0.2:80", via: "docker", family: "ipv4" }, { protocol: "tcp", port: "30080", target: "the Kubernetes service default/web:http", via: "kubernetes", bind: "127.0.0.1/32" }],
+    }} />);
+    expect(out).toContain("Published past the firewall");
+    expect(out).toContain("172.17.0.2:80");
+    expect(out).toContain("default/web:http");
+    expect(out).toContain("12 more rules in other chains");
+  });
   it("says plainly when nothing is filtering", () => {
-    const out = text(<FirewallView data={{ backend: "none", active: false, warnings: ["No firewall tool is installed so every port is reachable"], listening: [] }} />);
-    expect(out).toContain("no firewall");
+    const out = text(<FirewallView data={{ backend: "none", active: false, verdict: "open", warnings: ["No firewall tool is installed so every port is reachable"], listening: [] }} />);
+    expect(out).toContain("No firewall");
     expect(out).toContain("every port is reachable");
     expect(out).toContain("Nothing to list");
   });

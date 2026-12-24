@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import clsx from "clsx";
-import { useApplySystemChange, useFirewall, type FirewallResponse, useDiskHealth, useRefreshDiskHealth, type DiskHealthResponse, useLatestSystemChange, usePlanSystemChange, usePackageJob, usePreviewPackages, useNodeSystem, useServiceAction, useServiceLogs, useStartPackageJob, type PackagePreview, type ServiceActionName, type SystemChangePlan, type SystemChangeRequest, type SystemChangeResult } from "@/api/hooks";
+import { useApplySystemChange, useFirewall, type FirewallResponse, useDiskHealth, useRefreshDiskHealth, type DiskHealthResponse, useLatestSystemChange, useRetryRollback, usePlanSystemChange, usePackageJob, usePreviewPackages, useNodeSystem, useServiceAction, useServiceLogs, useStartPackageJob, type PackagePreview, type ServiceActionName, type SystemChangePlan, type SystemChangeRequest, type SystemChangeResult } from "@/api/hooks";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/auth/AuthContext";
 import { ApiError } from "@/api/client";
@@ -219,7 +219,6 @@ export function MountControls({ nodeId, inv }: { nodeId: number; inv: SystemInve
   const [fstabTicked, setFstabTicked] = useState(false); // ticked for them once; if they untick it, it stays unticked
   const plan = usePlanSystemChange(nodeId);
   const apply = useApplySystemChange(nodeId);
-  const latest = useLatestSystemChange(nodeId);
   const devices = mountableDevices(inv);
   const mounted = unmountable(inv);
   const req = mountRequest({ action, device, mountpoint, persist, readOnly, allowShared });
@@ -260,7 +259,7 @@ export function MountControls({ nodeId, inv }: { nodeId: number; inv: SystemInve
         {action === "mount" && <label className="flex items-center gap-2"><input type="checkbox" checked={readOnly} onChange={(e) => { setReadOnly(e.target.checked); reset(); }} />Read only</label>}
       </div>
       {action === "mount" && <SharedDiskNotice kind={plan.data?.shared_kind} readOnly={readOnly} allow={allowShared} onAllow={(v) => { setAllowShared(v); reset(); }} onReadOnly={() => { setReadOnly(true); setAllowShared(false); reset(); }} />}
-      <StuckChange result={latest.data ?? undefined} />
+      <LatestChange nodeId={nodeId} />
       {plan.error && <ErrorState error={plan.error} />}
       {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => req && apply.mutate(req)} />}
       <ChangeOutcome result={apply.data} error={apply.error} />
@@ -537,7 +536,6 @@ export function SystemChanges({ nodeId, inv }: { nodeId: number; inv: SystemInve
   const pick = (k: SystemChangeRequest["kind"]) => {
     setKind(k); setText(""); setSearch(""); setMethod("dhcp"); setAddress(""); setGateway(""); setAllowPath(false); setAllowNetboot(false); reset();
   };
-  const latest = useLatestSystemChange(nodeId);
   const hint: Record<string, string> = {
     hostname: inv.hostname ?? "pi-04", timezone: inv.time?.timezone || "Europe/Berlin",
     ntp: (inv.time?.servers ?? []).join(" ") || "192.168.4.1 pool.ntp.org", dns: (inv.dns?.servers ?? []).join(" ") || "192.168.4.1",
@@ -584,7 +582,7 @@ export function SystemChanges({ nodeId, inv }: { nodeId: number; inv: SystemInve
           This node boots from the network ({inv.netboot_reason}). I understand a wrong DNS setting can cut it off from its boot server.
         </label>
       )}
-      <StuckChange result={latest.data ?? undefined} />
+      <LatestChange nodeId={nodeId} />
       {plan.error && <ErrorState error={plan.error} />}
       {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => req && apply.mutate(req)} />}
       <ChangeOutcome result={apply.data} error={apply.error} />
@@ -592,11 +590,18 @@ export function SystemChanges({ nodeId, inv }: { nodeId: number; inv: SystemInve
   );
 }
 
+/** The newest change on the node, with a button to try its rollback again when that failed. */
+export function LatestChange({ nodeId }: { nodeId: number }) {
+  const latest = useLatestSystemChange(nodeId);
+  const retry = useRetryRollback(nodeId);
+  return <StuckChange result={latest.data ?? undefined} onRetry={(id) => retry.mutate(id)} busy={retry.isPending} error={retry.error} />;
+}
+
 /**
  * The newest change when it has not ended well: still waiting to be confirmed, being rolled back, or a
  * rollback that could not finish (the node may still be on the new setting).
  */
-export function StuckChange({ result }: { result?: SystemChangeResult }) {
+export function StuckChange({ result, onRetry, busy, error }: { result?: SystemChangeResult; onRetry?: (changeId: string) => void; busy?: boolean; error?: unknown }) {
   if (!result || !["pending_confirm", "reverting", "applying", "failed"].includes(result.state)) return null;
   const failed = result.state === "failed";
   return (
@@ -607,6 +612,13 @@ export function StuckChange({ result }: { result?: SystemChangeResult }) {
       </div>
       {result.detail && <p className={clsx("mt-1", failed ? "text-rose-300" : "text-amber-300")}>{result.detail}</p>}
       {result.state === "reverting" && <p className="mt-1 text-slate-400">The node is putting the old setting back and keeps trying until it works.</p>}
+      {result.can_retry_rollback && onRetry && (
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <Button variant="outline" disabled={busy} onClick={() => onRetry(result.change_id)}>Try the rollback again</Button>
+          <span className="text-xs text-slate-400">Put right whatever stopped it first (NetworkManager running, the link back), then try. Nothing else changes until it ends.</span>
+        </div>
+      )}
+      {!!error && <ErrorState error={error instanceof Error ? error : new Error("The node did not accept that")} />}
     </div>
   );
 }
@@ -651,31 +663,77 @@ export function FirewallCard({ nodeId }: { nodeId: number }) {
 
 const POLICY_LABEL: Record<string, string> = { allow: "allows", deny: "blocks" };
 
+/** Green only when both IPv4 and IPv6 deny incoming traffic by default; everything else says why not. */
+export function firewallBadge(data: FirewallResponse): { status: string; label: string } {
+  switch (data.verdict) {
+    case "protected": return { status: "ready", label: `Protected (${data.backend})` };
+    case "partly": return { status: "degraded", label: "Only partly protected" };
+    case "unknown": return { status: "degraded", label: "Could not tell" };
+    default: return { status: "failed", label: data.backend === "none" ? "No firewall" : "Not protected" };
+  }
+}
+
+const FAMILY_LABEL: Record<string, string> = { ipv4: "IPv4", ipv6: "IPv6" };
+const FAMILY_STATE: Record<string, { status: string; label: string }> = {
+  protected: { status: "ready", label: "denied by default" },
+  open: { status: "failed", label: "open" },
+  not_loaded: { status: "failed", label: "no firewall loaded" },
+  unknown: { status: "degraded", label: "could not tell" },
+};
+
 export function FirewallView({ data }: { data: FirewallResponse }) {
-  const none = data.backend === "none";
   const rules = data.rules ?? [];
   const listening = data.listening ?? [];
+  const exposed = data.exposed ?? [];
+  const badge = firewallBadge(data);
   return (
     <div className="space-y-4">
       <Card title="Firewall">
         <p className="text-sm">
-          <StatusBadge status={data.active ? "ready" : "degraded"} label={none ? "no firewall" : data.active ? `${data.backend} is filtering` : `${data.backend} is off`} />
-          {data.default_incoming && <span className="ml-3 text-slate-300">Incoming traffic is {data.default_incoming === "deny" ? "blocked" : data.default_incoming === "allow" ? "allowed" : data.default_incoming} unless a rule says otherwise.</span>}
+          <StatusBadge status={badge.status} label={badge.label} />
+          {data.default_incoming && <span className="ml-3 text-slate-300">Incoming traffic is {data.default_incoming === "deny" ? "blocked" : "allowed"} unless a rule says otherwise.</span>}
           {data.default_outgoing && <span className="ml-3 text-slate-400">Outgoing {POLICY_LABEL[data.default_outgoing] ?? data.default_outgoing}.</span>}
         </p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          {(data.families ?? []).map((f) => {
+            const st = FAMILY_STATE[f.state] ?? FAMILY_STATE.unknown;
+            return (
+              <div key={f.family} className="rounded border border-slate-700 p-2 text-sm">
+                <div><span className="font-medium">{FAMILY_LABEL[f.family] ?? f.family}</span> <StatusBadge status={st.status} label={st.label} /></div>
+                {f.detail && <p className="mt-1 text-xs text-slate-400">{f.detail}</p>}
+                {(f.layers ?? []).map((l) => <p key={l} className="font-mono text-xs text-slate-500">{l}</p>)}
+              </div>
+            );
+          })}
+        </div>
         {(data.installed?.length ?? 0) > 0 && <p className="mt-2 text-xs text-slate-500">Found on the node: {data.installed!.join(", ")}</p>}
         {(data.warnings ?? []).map((w) => <p key={w} className="mt-2 text-sm text-amber-300">{w}</p>)}
-        {rules.length === 0 ? <Empty>{none ? "Nothing to list." : "No rules of your own."}</Empty> : (
-          <DataTable rows={rules} rowKey={(r) => `${r.action}-${r.port}-${r.protocol}-${r.source}-${r.text}`} columns={[
+        {rules.length === 0 ? <Empty>{data.backend === "none" ? "Nothing to list." : "No rules of your own."}</Empty> : (
+          <DataTable rows={rules} rowKey={(r) => `${r.family}-${r.zone}-${r.action}-${r.port}-${r.protocol}-${r.source}-${r.text}`} columns={[
             { header: "Action", cell: (r) => <StatusBadge status={r.action === "allow" ? "ready" : "failed"} label={r.action} /> },
             { header: "Port", cell: (r) => <span className="font-mono">{r.port || "any"}</span> },
             { header: "Protocol", cell: (r) => r.protocol || "any" },
             { header: "From", cell: (r) => r.source || "anywhere" },
-            { header: "Direction", cell: (r) => r.direction || "–" },
+            { header: "Family", cell: (r) => (r.family === "both" ? "IPv4 and IPv6" : FAMILY_LABEL[r.family ?? ""] ?? "–") },
+            { header: "Zone", cell: (r) => r.zone || "–" },
           ]} />
         )}
+        {(data.hidden_rules ?? 0) > 0 && <p className="mt-2 text-xs text-slate-500">{data.hidden_rules} more rules in other chains are not shown.</p>}
         {data.truncated && <p className="mt-2 text-xs text-slate-500">The list was cut short.</p>}
       </Card>
+      {exposed.length > 0 && (
+        <Card title="Published past the firewall">
+          <p className="mb-2 text-xs text-slate-400">Docker and Kubernetes forward these ports before the rules above are checked, so a rule there does not close them.</p>
+          <DataTable rows={exposed} rowKey={(x) => `${x.via}-${x.family}-${x.protocol}-${x.port}-${x.bind}-${x.target}`} columns={[
+            { header: "Port", cell: (x) => <span className="font-mono">{x.port}</span> },
+            { header: "Protocol", cell: (x) => x.protocol },
+            { header: "Goes to", cell: (x) => x.target || "–" },
+            { header: "Reachable from", cell: (x) => x.source || "anywhere" },
+            { header: "On address", cell: (x) => x.bind || "all addresses" },
+            { header: "By", cell: (x) => x.via || "–" },
+          ]} />
+        </Card>
+      )}
       <Card title="Listening on this node">
         {listening.length === 0 ? <Empty>Nothing reported.</Empty> : (
           <DataTable rows={listening} rowKey={(l) => `${l.protocol}-${l.address}-${l.port}`} columns={[
