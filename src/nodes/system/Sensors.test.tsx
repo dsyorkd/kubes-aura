@@ -28,6 +28,14 @@ describe("sensors", () => {
     expect(readingLevel({ value: 95, high: 80, critical: 90 })).toBe("critical");
     expect(readingLevel(data.readings![1])).toBe("ok");
   });
+  it("shows a reading of exactly zero as a number and only a missing value as unknown", () => {
+    expect(readingText({ kind: "fan", value: 0 })).toBe("0 RPM");
+    expect(readingText({ kind: "fan" })).toBe("–");
+    expect(readingLevel({ value: 0, high: 80, critical: 90 })).toBe("ok");
+    const t = wrap(<SensorsView data={{ readings: [{ source: "hwmon2", name: "fan1", kind: "fan", value: 0 }], supplies: [{ name: "BAT0", type: "Battery", capacity_percent: 0, online: false, online_known: true }, { name: "UPS", capacity_percent: -1, online_known: false }] }} />);
+    expect(t).toContain("0 RPM");
+    expect(t).toContain("0%");
+  });
   it("says the processor speed in words", () => {
     expect(cpuText(data.cpu)).toBe("1500 MHz now (range 600 MHz to 1800 MHz), governor ondemand");
     expect(cpuText({ known: false })).toBe("");
