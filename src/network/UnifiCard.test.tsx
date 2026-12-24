@@ -12,4 +12,9 @@ describe("UnifiCard", () => {
     expect(html).toContain("UniFi rejected the API key");
     expect(html).toContain("Connect");
   });
+  it("does not trust a self-signed certificate until the person chooses to", () => {
+    const html = renderToString(<QueryClientProvider client={new QueryClient()}><UnifiCard /></QueryClientProvider>);
+    expect(html).toMatch(/<input type="checkbox"(?![^>]*checked)[^>]*\/>/);
+    expect(html).toContain("Trust the console&#x27;s own self-signed certificate");
+  });
 });

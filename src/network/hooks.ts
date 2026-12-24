@@ -40,7 +40,7 @@ export function useUnifiMutations() {
   };
   return {
     save: useMutation({
-      mutationFn: (b: { url: string; api_key?: string; insecure_tls: boolean }) => api.put<UnifiStatus>(UNIFI, b),
+      mutationFn: (b: { url: string; api_key?: string; insecure_tls: boolean; forget_pin?: boolean }) => api.put<UnifiStatus>(UNIFI, b),
       onSuccess: refresh,
     }),
     forget: useMutation({ mutationFn: () => api.del<void>(UNIFI), onSuccess: refresh }),
