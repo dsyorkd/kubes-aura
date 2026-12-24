@@ -19,7 +19,7 @@ export default function SignOutEverywhere() {
     }
   }
 
-  if (!asking) return <button onClick={() => setAsking(true)} className="mt-1 block text-xs text-slate-500 hover:text-cyan-300">Sign out everywhere</button>;
+  if (!asking) return <button onClick={() => setAsking(true)} className="mt-1 block py-1 text-xs text-slate-500 hover:text-cyan-300">Sign out everywhere</button>;
   return (
     <div role="group" aria-label="Sign out everywhere" className="mt-1 space-y-1 text-xs text-slate-400">
       <p>End every session of this account, on every device?</p>

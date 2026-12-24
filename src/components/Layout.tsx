@@ -49,7 +49,12 @@ export default function Layout() {
           <span className="flex items-center gap-1.5" title={isLive ? "Receiving live updates" : "Polling for updates"}>
             <span className={clsx("inline-block h-2 w-2 rounded-full", isLive ? "animate-pulse-ring bg-emerald-400" : "bg-slate-500")} />{isLive ? "Live" : "Polling"}
           </span>
-          <span className="font-medium text-slate-300">{user.username}</span>
+          <details className="group">
+            <summary className="cursor-pointer list-none rounded-md px-1 py-2 font-medium text-slate-300 hover:bg-slate-800 [&::-webkit-details-marker]:hidden">{user.username}</summary>
+            <div className="absolute right-3 top-full z-30 mt-1 w-64 rounded-lg border border-slate-700 bg-slate-900 p-3 shadow-xl">
+              <SignOutEverywhere />
+            </div>
+          </details>
           <button onClick={logout} aria-label="Sign out" className="-mr-2 flex h-10 w-10 items-center justify-center rounded-md hover:bg-slate-800"><LogOut size={18} /></button>
         </div>
       </header>
