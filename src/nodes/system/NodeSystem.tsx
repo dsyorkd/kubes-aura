@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import clsx from "clsx";
-import { useApplyPower, usePlanPower, usePowerState, type PowerPlan, type PowerState, useApplySystemChange, useFirewall, useSSH, type SSHResponse, type SSHUser, useSecurity, type SecurityResponse, type FirewallResponse, useDiskHealth, useRefreshDiskHealth, type DiskHealthResponse, useLatestSystemChange, useRetryRollback, usePlanSystemChange, usePackageJob, usePreviewPackages, useNodeSystem, useServiceAction, useServiceLogs, useStartPackageJob, type PackagePreview, type ServiceActionName, type SystemChangePlan, type SystemChangeRequest, type SystemChangeResult } from "@/api/hooks";
+import { useApplyPower, usePlanPower, usePowerState, type PowerPlan, type PowerRequest, type PowerState, useApplySystemChange, useFirewall, useSSH, type SSHResponse, type SSHUser, useSecurity, type SecurityResponse, type FirewallResponse, useDiskHealth, useRefreshDiskHealth, type DiskHealthResponse, useLatestSystemChange, useRetryRollback, usePlanSystemChange, usePackageJob, usePreviewPackages, useNodeSystem, useServiceAction, useServiceLogs, useStartPackageJob, type PackagePreview, type ServiceActionName, type SystemChangePlan, type SystemChangeRequest, type SystemChangeResult } from "@/api/hooks";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/auth/AuthContext";
 import { ApiError } from "@/api/client";
@@ -1266,6 +1266,11 @@ export function powerReady(plan: PowerPlan, acknowledged: boolean, typed: string
   return true;
 }
 
+/** The request for what the person read: the acknowledgement and the typed name go with the plan's digest, so a plan that changed is refused. */
+export function powerRequest(plan: PowerPlan, ack: boolean, typed: string): PowerRequest {
+  return { action: plan.action, acknowledge: ack, plan_digest: plan.digest, ...(plan.needs_hostname ? { confirm_hostname: typed } : {}) };
+}
+
 const POWER_WORDS: Record<PowerState["state"], string> = {
   waiting: "Waiting for the node", back: "The node is back", off: "The node is off",
   not_back: "The node did not come back", still_running: "The node is still running",
@@ -1282,7 +1287,7 @@ export function PowerProgress({ state }: { state: PowerState }) {
   );
 }
 
-export function PowerPlanView({ plan, busy, onApply }: { plan: PowerPlan; busy?: boolean; onApply: (req: { confirm_hostname?: string; acknowledge: boolean }) => void }) {
+export function PowerPlanView({ plan, busy, onApply }: { plan: PowerPlan; busy?: boolean; onApply: (req: PowerRequest) => void }) {
   const [ack, setAck] = useState(false);
   const [typed, setTyped] = useState("");
   const verb = plan.action === "shutdown" ? "Shut down" : "Reboot";
@@ -1302,7 +1307,7 @@ export function PowerPlanView({ plan, busy, onApply }: { plan: PowerPlan; busy?:
             className="mt-1 block w-full rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1.5" /></label>
       )}
       <Button disabled={busy || !powerReady(plan, ack, typed)}
-        onClick={() => onApply({ acknowledge: ack, ...(plan.needs_hostname ? { confirm_hostname: typed } : {}) })}>{verb}</Button>
+        onClick={() => onApply(powerRequest(plan, ack, typed))}>{verb}</Button>
     </div>
   );
 }
@@ -1323,7 +1328,7 @@ export function PowerCard({ nodeId }: { nodeId: number }) {
       </div>
       {plan.error && <PlanError error={plan.error} />}
       {plan.data && action === plan.data.action && !apply.isSuccess && (
-        <PowerPlanView key={plan.data.action} plan={plan.data} busy={apply.isPending} onApply={(r) => apply.mutate({ action: plan.data!.action, ...r })} />
+        <PowerPlanView key={plan.data.action} plan={plan.data} busy={apply.isPending} onApply={(r) => apply.mutate(r)} />
       )}
       {apply.error && <ErrorState error={apply.error} />}
       {state.data && <PowerProgress state={state.data} />}

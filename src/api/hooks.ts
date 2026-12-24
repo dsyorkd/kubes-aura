@@ -484,8 +484,8 @@ export const useFleetMetrics = (seconds: number, enabled: boolean) =>
 export const useNetworkMap = () =>
   useQuery({ queryKey: ["network", "map"], queryFn: () => api.get<NetworkMap>("/network/map"), refetchInterval: 30000 });
 
-export interface PowerPlan { action: "reboot" | "shutdown"; hostname: string; refused?: string; warnings: string[]; comes_back: "yes" | "no" | "unknown"; comes_back_detail: string; needs_hostname: boolean }
-export interface PowerRequest { action: "reboot" | "shutdown"; confirm_hostname?: string; acknowledge?: boolean }
+export interface PowerPlan { action: "reboot" | "shutdown"; hostname: string; refused?: string; warnings: string[]; comes_back: "yes" | "no" | "unknown"; comes_back_detail: string; needs_hostname: boolean; digest: string }
+export interface PowerRequest { action: "reboot" | "shutdown"; confirm_hostname?: string; acknowledge?: boolean; plan_digest?: string }
 export interface PowerState { action: string; state: "waiting" | "back" | "off" | "not_back" | "still_running"; started_at: string; seconds: number; detail?: string }
 
 /** What a reboot or shutdown would interrupt, from the node and from its cluster. Nothing is restarted (admins only). */
