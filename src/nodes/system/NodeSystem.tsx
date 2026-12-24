@@ -51,7 +51,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
           </button>
         ))}
       </nav>
-      {section === "Storage" && <Storage inv={inv} />}
+      {section === "Storage" && <><Storage inv={inv} />{can("admin") && <MountControls nodeId={nodeId} inv={inv} />}</>}
       {section === "Services" && <ServicesWithActions inv={inv} nodeId={nodeId} />}
       {section === "Updates" && <><Updates inv={inv} />{can("admin") && inv.package_manager && <PackageActions nodeId={nodeId} inv={inv} />}</>}
       {section === "Time and DNS" && <><TimeAndDns inv={inv} />{can("admin") && <SystemChanges nodeId={nodeId} inv={inv} />}</>}
@@ -180,6 +180,81 @@ export function AgentTooOld() {
 
 function flatten(devs: BlockDevice[] = [], depth = 0): { d: BlockDevice; depth: number }[] {
   return devs.flatMap((d) => [{ d, depth }, ...flatten(d.children, depth + 1)]);
+}
+
+/** Disks and partitions that hold a filesystem and are not mounted anywhere: what can be mounted. */
+export function mountableDevices(inv: SystemInventory): BlockDevice[] {
+  const skip = new Set(["", "swap", "LVM2_member", "crypto_LUKS", "linux_raid_member", "zfs_member"]);
+  return flatten(inv.block_devices).map((r) => r.d)
+    .filter((d) => d.path && !d.mountpoint && d.type !== "loop" && d.type !== "rom" && d.fstype && !skip.has(d.fstype));
+}
+
+/** Mounts a person may take off: those under /mnt and /media. The node refuses the ones it needs. */
+export function unmountable(inv: SystemInventory): string[] {
+  return (inv.mounts ?? []).map((m) => m.target).filter((t) => t.startsWith("/mnt/") || t.startsWith("/media/"));
+}
+
+export interface MountValues { action: "mount" | "unmount"; device: string; mountpoint: string; persist: boolean; readOnly: boolean }
+
+export function mountRequest(v: MountValues): SystemChangeRequest | null {
+  const mountpoint = v.mountpoint.trim();
+  if (!mountpoint) return null;
+  if (v.action === "unmount") return { kind: "mount", storage_action: "unmount", mountpoint, persist: v.persist || undefined };
+  if (!v.device) return null;
+  return { kind: "mount", storage_action: "mount", device: v.device, mountpoint, persist: v.persist || undefined, read_only: v.readOnly || undefined };
+}
+
+/**
+ * Mount or unmount a disk. The node checks it first and shows what it would do; it is never forced, and
+ * the node puts it back by itself unless it is confirmed.
+ */
+export function MountControls({ nodeId, inv }: { nodeId: number; inv: SystemInventory }) {
+  const [action, setAction] = useState<"mount" | "unmount">("mount");
+  const [device, setDevice] = useState("");
+  const [mountpoint, setMountpoint] = useState("");
+  const [persist, setPersist] = useState(false);
+  const [readOnly, setReadOnly] = useState(false);
+  const plan = usePlanSystemChange(nodeId);
+  const apply = useApplySystemChange(nodeId);
+  const latest = useLatestSystemChange(nodeId);
+  const devices = mountableDevices(inv);
+  const mounted = unmountable(inv);
+  const req = mountRequest({ action, device, mountpoint, persist, readOnly });
+  const reset = () => { plan.reset(); apply.reset(); };
+  const choose = (a: "mount" | "unmount") => { setAction(a); setDevice(""); setMountpoint(""); setPersist(false); setReadOnly(false); reset(); };
+  const field = "rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1.5";
+  return (
+    <Card title="Mount a disk">
+      <div className="flex flex-wrap gap-2 text-sm" role="tablist" aria-label="Mount or unmount">
+        <Button variant={action === "mount" ? "default" : "outline"} onClick={() => choose("mount")}>Mount</Button>
+        <Button variant={action === "unmount" ? "default" : "outline"} onClick={() => choose("unmount")}>Unmount</Button>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+        {action === "mount" ? <>
+          <select aria-label="Disk or partition" value={device} onChange={(e) => { setDevice(e.target.value); reset(); }} className={field}>
+            <option value="">{devices.length ? "Choose a disk or partition" : "Nothing unmounted with a filesystem"}</option>
+            {devices.map((d) => <option key={d.path} value={d.path}>{d.path} · {d.fstype}{d.size_bytes ? ` · ${fmtBytes(d.size_bytes)}` : ""}</option>)}
+          </select>
+          <input aria-label="Mount point" placeholder="/mnt/data" value={mountpoint} onChange={(e) => { setMountpoint(e.target.value); reset(); }} className={clsx(field, "min-w-40 flex-1 placeholder:text-slate-500")} />
+        </> : (
+          <select aria-label="Mounted at" value={mountpoint} onChange={(e) => { setMountpoint(e.target.value); reset(); }} className={field}>
+            <option value="">{mounted.length ? "Choose a mount" : "Nothing under /mnt or /media"}</option>
+            {mounted.map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+        )}
+        <Button disabled={!req || plan.isPending || apply.isPending} onClick={() => req && plan.mutate(req)}>Review</Button>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-4 text-sm text-slate-300">
+        <label className="flex items-center gap-2"><input type="checkbox" checked={persist} onChange={(e) => { setPersist(e.target.checked); reset(); }} />
+          {action === "mount" ? "Keep it mounted after restarts" : "Also stop it being mounted at boot"}</label>
+        {action === "mount" && <label className="flex items-center gap-2"><input type="checkbox" checked={readOnly} onChange={(e) => { setReadOnly(e.target.checked); reset(); }} />Read only</label>}
+      </div>
+      <StuckChange result={latest.data ?? undefined} />
+      {plan.error && <ErrorState error={plan.error} />}
+      {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => req && apply.mutate(req)} />}
+      <ChangeOutcome result={apply.data} error={apply.error} />
+    </Card>
+  );
 }
 
 export function Storage({ inv }: { inv: SystemInventory }) {

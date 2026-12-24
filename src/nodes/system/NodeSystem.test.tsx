@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/client";
-import { changeRequest, StuckChange, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
+import { mountableDevices, mountRequest, unmountable, MountControls, changeRequest, StuckChange, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
 import type { SystemInventory } from "./types";
 
 const text = (el: React.ReactElement) => renderToString(el).split("<!-- -->").join("");
@@ -185,5 +185,37 @@ describe("a change that did not end well", () => {
   it("shows nothing for a change that ended well or no change", () => {
     expect(text(<StuckChange result={{ change_id: "3", kind: "dns", summary: "x", state: "confirmed" }} />)).toBe("");
     expect(text(<StuckChange />)).toBe("");
+  });
+});
+
+describe("mounting a disk", () => {
+  const inv = { block_devices: [
+    { name: "sda", path: "/dev/sda", type: "disk", children: [
+      { name: "sda1", path: "/dev/sda1", type: "part", fstype: "ext4", size_bytes: 400_000_000_000 },
+      { name: "sda2", path: "/dev/sda2", type: "part", fstype: "swap" },
+      { name: "sda3", path: "/dev/sda3", type: "part", fstype: "crypto_LUKS" },
+      { name: "sda4", path: "/dev/sda4", type: "part" },
+      { name: "sda5", path: "/dev/sda5", type: "part", fstype: "ext4", mountpoint: "/mnt/old" }] },
+    { name: "loop0", path: "/dev/loop0", type: "loop", fstype: "squashfs" },
+  ], mounts: [{ source: "/dev/sda5", target: "/mnt/old", fstype: "ext4" }, { source: "/dev/root", target: "/", fstype: "ext4" }, { source: "x", target: "/var/lib/pi-agent", fstype: "ext4" }] } as unknown as SystemInventory;
+  it("offers only unmounted disks that hold a filesystem", () => {
+    expect(mountableDevices(inv).map((d) => d.path)).toEqual(["/dev/sda1"]);
+  });
+  it("offers only mounts under /mnt and /media to take off", () => {
+    expect(unmountable(inv)).toEqual(["/mnt/old"]);
+  });
+  it("builds a request, and needs a disk and a mount point to mount", () => {
+    expect(mountRequest({ action: "mount", device: "/dev/sda1", mountpoint: " /mnt/data ", persist: true, readOnly: false }))
+      .toEqual({ kind: "mount", storage_action: "mount", device: "/dev/sda1", mountpoint: "/mnt/data", persist: true, read_only: undefined });
+    expect(mountRequest({ action: "mount", device: "", mountpoint: "/mnt/data", persist: false, readOnly: false })).toBeNull();
+    expect(mountRequest({ action: "mount", device: "/dev/sda1", mountpoint: " ", persist: false, readOnly: false })).toBeNull();
+    expect(mountRequest({ action: "unmount", device: "", mountpoint: "/mnt/old", persist: false, readOnly: true }))
+      .toEqual({ kind: "mount", storage_action: "unmount", mountpoint: "/mnt/old", persist: undefined });
+  });
+  it("renders the form with the disk list", () => {
+    const out = text(<QueryClientProvider client={new QueryClient()}><MountControls nodeId={1} inv={inv} /></QueryClientProvider>);
+    expect(out).toContain("Mount a disk");
+    expect(out).toContain("/dev/sda1");
+    expect(out).toContain("Keep it mounted after restarts");
   });
 });
