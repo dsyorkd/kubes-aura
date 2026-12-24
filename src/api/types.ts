@@ -141,6 +141,18 @@ export interface JoinRequest {
   remote_addr: string;
   expires_at: string;
   created_at: string;
+  /** Set when approving would take over a node that is already registered with this MAC address. */
+  replaces_node?: ReplacedNode;
+}
+
+/** The registered node a join request would replace. */
+export interface ReplacedNode {
+  id: number;
+  name: string;
+  role: string;
+  cluster_id?: number | null;
+  /** The request offers a different agent certificate than the one pinned for the node. */
+  fingerprint_changed: boolean;
 }
 
 // ---- Inside a cluster (pi-controller docs/cluster-explorer.md) --------------

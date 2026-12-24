@@ -136,7 +136,7 @@ export interface JoinToken {
 
 export const useCreateJoinToken = () =>
   useMutation({
-    mutationFn: (body: { description: string; ttl: string; insecure?: boolean; node_name?: string }) => api.post<JoinToken>("/join-tokens", body),
+    mutationFn: (body: { description: string; ttl: string; insecure?: boolean; node_name?: string; allow_replace?: boolean }) => api.post<JoinToken>("/join-tokens", body),
   });
 
 /** Installs a K3s server on the node and makes it the cluster's control plane (202; poll the cluster). */
@@ -217,8 +217,8 @@ export const useJoinRequests = (enabled: boolean) =>
 export function useDecideJoinRequest() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, decision }: { id: number; decision: "approve" | "deny" }) =>
-      api.post<unknown>(`/join-requests/${id}/${decision}`, {}),
+    mutationFn: ({ id, decision, replace }: { id: number; decision: "approve" | "deny"; replace?: boolean }) =>
+      api.post<{ warning?: string }>(`/join-requests/${id}/${decision}`, replace ? { replace: true } : {}),
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ["join-requests"] });
       qc.invalidateQueries({ queryKey: ["nodes"] });

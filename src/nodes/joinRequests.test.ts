@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addressDiffers, timeLeft } from "./joinRequests";
+import { addressDiffers, replacementNotice, timeLeft } from "./joinRequests";
 
 describe("join requests", () => {
   it("notices when the reported address is not the source address", () => {
@@ -13,5 +13,21 @@ describe("join requests", () => {
     expect(timeLeft("2026-12-15T12:00:09Z", now)).toBe("0:09");
     expect(timeLeft("2026-12-15T11:59:00Z", now)).toBe("expired");
     expect(timeLeft("not a date", now)).toBe("expired");
+  });
+  it("says nothing for a new machine", () => {
+    expect(replacementNotice({})).toBeNull();
+  });
+  it("warns before replacing a node, and mentions a changed certificate", () => {
+    const plain = replacementNotice({ replaces_node: { id: 1, name: "pi-4", role: "worker", fingerprint_changed: false } });
+    expect(plain?.blocked).toBe(false);
+    expect(plain?.text).toContain('"pi-4"');
+    expect(plain?.text).not.toContain("certificate");
+    const changed = replacementNotice({ replaces_node: { id: 1, name: "pi-4", role: "worker", fingerprint_changed: true } });
+    expect(changed?.text).toContain("different certificate");
+  });
+  it("blocks replacing a cluster server", () => {
+    const n = replacementNotice({ replaces_node: { id: 2, name: "pi-1", role: "master", cluster_id: 3, fingerprint_changed: false } });
+    expect(n?.blocked).toBe(true);
+    expect(n?.text).toContain("Remove it from the cluster");
   });
 });
