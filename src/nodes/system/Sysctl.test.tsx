@@ -8,7 +8,7 @@ const data: SysctlResponse = {
   can_change: true,
   keys: [
     { key: "vm.swappiness", description: "How eagerly the kernel swaps", range: "0 to 100", live: "60", saved: "10", present: true, overridden_by: "/etc/sysctl.d/99-custom.conf", overridden_value: "30" },
-    { key: "net.ipv6.conf.all.disable_ipv6", live: "0", present: true, risk: "Turning IPv6 off can cut the node off from anything that reaches it over IPv6." },
+    { key: "net.ipv6.conf.all.disable_ipv6", live: "0", present: true, risk: "Turning IPv6 off removes static IPv6 addresses too, and a roll back does not bring them back by itself." },
     { key: "vm.not_here", present: false },
   ],
   files: [{ path: "/etc/sysctl.d/90-pi-controller.conf", ours: true, settings: ["vm.swappiness = 10"] }],
