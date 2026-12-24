@@ -844,7 +844,98 @@ export function SSHCard({ nodeId }: { nodeId: number }) {
   if (q.isLoading) return <Card title="SSH"><Empty>Reading the SSH setup…</Empty></Card>;
   if (isAgentTooOld(q.error)) return <AgentTooOld />;
   if (q.error || !q.data) return <Card title="SSH"><ErrorState error={q.error ?? new Error("No answer")} /></Card>;
-  return <SSHView data={q.data} />;
+  return (
+    <div className="space-y-4">
+      <SSHView data={q.data} />
+      {q.data.installed && <SSHControls nodeId={nodeId} data={q.data} />}
+      {q.data.installed && (q.data.ports?.length ?? 0) > 1 && <CloseOldSSHPort nodeId={nodeId} ports={q.data.ports!} />}
+    </div>
+  );
+}
+
+/** Stops sshd listening on all but one port. Its own change, made after a login on the kept port from a new connection worked. */
+export function closeOldPortRequest(keep: number | null): SystemChangeRequest | null {
+  if (keep === null || !Number.isInteger(keep) || keep < 1 || keep > 65535) return null;
+  return { kind: "ssh", ssh_action: "close_old_ports", ssh_port: String(keep) };
+}
+
+export function CloseOldSSHPort({ nodeId, ports }: { nodeId: number; ports: number[] }) {
+  const [keep, setKeep] = useState<number | null>(null);
+  const plan = usePlanSystemChange(nodeId);
+  const apply = useApplySystemChange(nodeId);
+  const req = closeOldPortRequest(keep);
+  const reset = () => { plan.reset(); apply.reset(); };
+  return (
+    <Card title="Close the old SSH port">
+      <p className="text-sm text-slate-300">sshd listens on port {ports.join(" and ")}. After you have logged in on the port you want to keep, from a new connection, close the others. Open sessions stay connected. The node refuses while its firewall does not let the kept port in, or while every open session is on a port that would close; the reason is shown when you review.</p>
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+        <select aria-label="Port to keep" value={keep ?? ""} onChange={(e) => { setKeep(e.target.value ? Number(e.target.value) : null); reset(); }} className="rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1.5">
+          <option value="">Choose the port to keep</option>
+          {ports.map((p) => <option key={p} value={p}>Keep {p}</option>)}
+        </select>
+        <Button disabled={!req || plan.isPending || apply.isPending} onClick={() => req && plan.mutate(req)}>Review</Button>
+      </div>
+      {plan.error && <ErrorState error={plan.error} />}
+      {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => req && apply.mutate(req)} />}
+      <ChangeOutcome result={apply.data} error={apply.error} />
+    </Card>
+  );
+}
+
+export interface SSHValues { password: "" | "yes" | "no"; root: "" | "no" | "prohibit-password"; port: string }
+
+/** What to send for an SSH change, or null when nothing is chosen or the port is not a number from 1 to 65535. */
+export function sshRequest(v: SSHValues): SystemChangeRequest | null {
+  const port = v.port.trim();
+  if (port !== "" && !(/^\d{1,5}$/.test(port) && Number(port) >= 1 && Number(port) <= 65535)) return null;
+  if (!v.password && !v.root && !port) return null;
+  const req: SystemChangeRequest = { kind: "ssh", ssh_action: "set" };
+  if (v.password) req.ssh_password_auth = v.password;
+  if (v.root) req.ssh_root_login = v.root;
+  if (port) req.ssh_port = port;
+  return req;
+}
+
+/**
+ * Change password login, root login or the port, in one file of the node's own (your own configuration is not
+ * edited). The node refuses anything that could leave nobody able to log in, tests the file with sshd before it
+ * loads it, keeps open sessions, and puts everything back by itself unless it answers on a new connection.
+ */
+export function SSHControls({ nodeId, data }: { nodeId: number; data: SSHResponse }) {
+  const [password, setPassword] = useState<SSHValues["password"]>("");
+  const [root, setRoot] = useState<SSHValues["root"]>("");
+  const [port, setPort] = useState("");
+  const plan = usePlanSystemChange(nodeId);
+  const apply = useApplySystemChange(nodeId);
+  const req = sshRequest({ password, root, port });
+  const reset = () => { plan.reset(); apply.reset(); };
+  const field = "rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1.5";
+  const current = (name: string) => (data.settings ?? []).find((s) => s.name === name)?.value ?? "unknown";
+  return (
+    <Card title="Change SSH settings">
+      <div className="grid gap-3 text-sm sm:grid-cols-3">
+        <label className="block">Password login <span className="text-slate-500">(now {current("passwordauthentication")})</span>
+          <select aria-label="Password login" value={password} onChange={(e) => { setPassword(e.target.value as SSHValues["password"]); reset(); }} className={clsx(field, "mt-1 block w-full")}>
+            <option value="">Leave as it is</option><option value="no">Turn off (keys only)</option><option value="yes">Allow</option>
+          </select>
+        </label>
+        <label className="block">Root login <span className="text-slate-500">(now {current("permitrootlogin")})</span>
+          <select aria-label="Root login" value={root} onChange={(e) => { setRoot(e.target.value as SSHValues["root"]); reset(); }} className={clsx(field, "mt-1 block w-full")}>
+            <option value="">Leave as it is</option><option value="no">Never</option><option value="prohibit-password">Only with a key</option>
+          </select>
+        </label>
+        <label className="block">Port <span className="text-slate-500">(now {(data.ports ?? []).join(", ") || "unknown"})</span>
+          <input aria-label="Port" inputMode="numeric" placeholder="leave empty to keep" value={port} onChange={(e) => { setPort(e.target.value); reset(); }} className={clsx(field, "mt-1 block w-full placeholder:text-slate-500")} />
+        </label>
+      </div>
+      <div className="mt-3"><Button disabled={!req || plan.isPending || apply.isPending} onClick={() => req && plan.mutate(req)}>Review</Button></div>
+      <p className="mt-2 text-xs text-slate-500">Open sessions stay connected. A new port is opened in the node's firewall first, and the old port stays open until you close it as its own change.</p>
+      <LatestChange nodeId={nodeId} />
+      {plan.error && <ErrorState error={plan.error} />}
+      {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => req && apply.mutate(req)} />}
+      <ChangeOutcome result={apply.data} error={apply.error} />
+    </Card>
+  );
 }
 
 /**
