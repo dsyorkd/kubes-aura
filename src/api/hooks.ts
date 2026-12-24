@@ -36,6 +36,22 @@ export const useNodeSystem = (id: number) =>
     retry: false,
   });
 
+export interface DiskHealthRow {
+  device: string; model?: string; protocol?: string; verdict: "ok" | "warning" | "failing" | "asleep" | "unknown";
+  temperature_c?: number; power_on_hours?: number; percent_used?: number; notes?: string[];
+}
+export interface DiskHealthResponse { disks?: DiskHealthRow[]; smartctl_installed: boolean; message?: string }
+
+/** What each disk's own SMART data says. It reads only, and never wakes a sleeping disk. */
+export const useDiskHealth = (nodeId: number) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "disk-health"],
+    queryFn: () => api.get<DiskHealthResponse>(`/nodes/${nodeId}/system/disks/health`),
+    enabled: valid(nodeId),
+    refetchInterval: 5 * 60_000,
+    retry: false,
+  });
+
 export type ServiceActionName = "start" | "stop" | "restart" | "enable" | "disable";
 
 /** Change a service on a node (admins only; the controller records every attempt). */

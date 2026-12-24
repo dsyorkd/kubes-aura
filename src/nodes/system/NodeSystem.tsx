@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import clsx from "clsx";
-import { useApplySystemChange, usePlanSystemChange, usePackageJob, usePreviewPackages, useNodeSystem, useServiceAction, useServiceLogs, useStartPackageJob, type PackagePreview, type ServiceActionName, type SystemChangePlan, type SystemChangeRequest, type SystemChangeResult } from "@/api/hooks";
+import { useApplySystemChange, useDiskHealth, type DiskHealthResponse, usePlanSystemChange, usePackageJob, usePreviewPackages, useNodeSystem, useServiceAction, useServiceLogs, useStartPackageJob, type PackagePreview, type ServiceActionName, type SystemChangePlan, type SystemChangeRequest, type SystemChangeResult } from "@/api/hooks";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/auth/AuthContext";
 import { ApiError } from "@/api/client";
@@ -51,7 +51,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
           </button>
         ))}
       </nav>
-      {section === "Storage" && <Storage inv={inv} />}
+      {section === "Storage" && <><DiskHealthCard nodeId={nodeId} /><Storage inv={inv} /></>}
       {section === "Services" && <ServicesWithActions inv={inv} nodeId={nodeId} />}
       {section === "Updates" && <><Updates inv={inv} />{can("admin") && inv.package_manager && <PackageActions nodeId={nodeId} inv={inv} />}</>}
       {section === "Time and DNS" && <><TimeAndDns inv={inv} />{can("admin") && <SystemChanges nodeId={nodeId} inv={inv} />}</>}
@@ -211,6 +211,35 @@ export function Storage({ inv }: { inv: SystemInventory }) {
         )}
       </Card>
     </div>
+  );
+}
+
+/** Disk health from the disks' own SMART data. */
+export function DiskHealthCard({ nodeId }: { nodeId: number }) {
+  const q = useDiskHealth(nodeId);
+  if (q.isLoading) return <Card title="Disk health"><Empty>Reading the disks…</Empty></Card>;
+  if (q.error || !q.data) return <Card title="Disk health"><ErrorState error={q.error ?? new Error("No answer")} /></Card>;
+  return <DiskHealthView data={q.data} />;
+}
+
+const VERDICT_TONE = { ok: "active", warning: "degraded", failing: "failed", asleep: "pending", unknown: "pending" } as const;
+
+export function DiskHealthView({ data }: { data: DiskHealthResponse }) {
+  const disks = data.disks ?? [];
+  return (
+    <Card title="Disk health">
+      {data.message && <p className="mb-2 text-sm text-amber-300">{data.message}</p>}
+      {disks.length === 0 ? (data.message ? null : <Empty>No disks to check.</Empty>) : (
+        <DataTable rows={disks} rowKey={(d) => d.device} columns={[
+          { header: "Disk", cell: (d) => <><span className="font-mono">{d.device}</span>{d.model && <span className="ml-2 text-slate-400">{d.model}</span>}</> },
+          { header: "Health", cell: (d) => <StatusBadge status={VERDICT_TONE[d.verdict] ?? "pending"} label={d.verdict} /> },
+          { header: "Temperature", cell: (d) => (d.temperature_c ? `${d.temperature_c} °C` : "–") },
+          { header: "Powered on", cell: (d) => (d.power_on_hours ? `${Math.round(d.power_on_hours / 24)} days` : "–") },
+          { header: "Wear", cell: (d) => (d.percent_used != null && d.percent_used >= 0 ? `${d.percent_used}% used` : "–") },
+          { header: "Notes", cell: (d) => (d.notes ?? []).join("; ") || "–" },
+        ]} />
+      )}
+    </Card>
   );
 }
 
