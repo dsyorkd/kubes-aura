@@ -124,6 +124,10 @@ export const api = {
 };
 
 export async function login(username: string, password: string): Promise<User> {
+  // The controller's logout ends every session of the user. A logout still in flight when the user signs in
+  // again must finish first, or it could land after the new session exists and end that one too. It has a hard
+  // timeout (below), so this cannot hang the login.
+  if (pendingLogout) await pendingLogout;
   const res = await send("/auth/login", {
     method: "POST", body: JSON.stringify({ username, password }),
   }, false);
@@ -153,11 +157,26 @@ export function onSignedOutElsewhere(fn: () => void): () => void {
  * calling it. Best effort: if the controller cannot be reached the local session
  * is still cleared, and this resolves to false.
  */
-export async function logoutOnServer(): Promise<boolean> {
+export function logoutOnServer(): Promise<boolean> {
+  const run = endSessionOnServer();
+  const settled = run.finally(() => { if (pendingLogout === settled) pendingLogout = null; });
+  pendingLogout = settled;
+  return settled;
+}
+
+let pendingLogout: Promise<boolean> | null = null;
+
+/** The whole logout, refresh included, gives up after this, so a sign-in waiting on it is never held up for long. */
+export const LOGOUT_TIMEOUT_MS = 8000;
+
+async function endSessionOnServer(): Promise<boolean> {
   const access = accessToken;
   const refresh = session.refreshToken;
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), LOGOUT_TIMEOUT_MS);
   const post = (path: string, token: string | null, body?: unknown) =>
     fetch(`${BASE}${path}`, {
+      signal: abort.signal,
       method: "POST",
       headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { "Content-Type": "application/json" } : {}) },
       body: body ? JSON.stringify(body) : undefined,
@@ -174,7 +193,9 @@ export async function logoutOnServer(): Promise<boolean> {
     }
     return !res || res.ok || res.status === 401;
   } catch {
-    return false;
+    return false; // unreachable, or the timeout aborted it
+  } finally {
+    clearTimeout(timer);
   }
 }
 

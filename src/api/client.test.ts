@@ -187,6 +187,56 @@ describe("api client", () => {
     expect((calls[1][1].headers as Record<string, string>).Authorization).toBe("Bearer a-2");
   });
 
+  it("a sign-in waits for a logout that is still in flight, so the logout cannot end the new session", async () => {
+    const { logoutOnServer, login, session } = await import("./client");
+    session.set(pair("1") as never);
+    let finishLogout!: () => void;
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
+      calls.push(url);
+      if (url.includes("/auth/logout")) return new Promise<Response>((r) => { finishLogout = () => r(new Response(null, { status: 204 })); });
+      return Promise.resolve(json(pair("2")));
+    }));
+
+    const loggedOut = logoutOnServer();
+    const loggedIn = login("admin", "pw"); // the user signs in again straight away
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls.filter((u) => u.includes("/auth/login"))).toHaveLength(0); // held back
+
+    finishLogout();
+    await expect(loggedOut).resolves.toBe(true);
+    await expect(loggedIn).resolves.toMatchObject({ username: "admin" });
+    expect(calls.findIndex((u) => u.includes("/auth/logout"))).toBeLessThan(calls.findIndex((u) => u.includes("/auth/login")));
+  });
+
+  it("a logout that never answers gives up after the timeout, so sign-in is not held up for good", async () => {
+    vi.useFakeTimers();
+    try {
+      const { logoutOnServer, login, session, LOGOUT_TIMEOUT_MS } = await import("./client");
+      session.set(pair("1") as never);
+      vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+        if (url.includes("/auth/logout")) {
+          return new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))));
+        }
+        return Promise.resolve(json(pair("2")));
+      }));
+
+      const loggedOut = logoutOnServer();
+      const loggedIn = login("admin", "pw");
+      await vi.advanceTimersByTimeAsync(LOGOUT_TIMEOUT_MS - 1);
+      let signedIn = false;
+      void loggedIn.then(() => { signedIn = true; });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(signedIn).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(2);
+      await expect(loggedOut).resolves.toBe(false);
+      await expect(loggedIn).resolves.toMatchObject({ username: "admin" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("still reports failure, without throwing, when the controller cannot be reached at sign-out", async () => {
     const { logoutOnServer, session } = await import("./client");
     session.set(pair("1") as never);
