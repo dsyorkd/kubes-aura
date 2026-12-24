@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import clsx from "clsx";
-import { useApplySystemChange, useDiskHealth, useRefreshDiskHealth, type DiskHealthResponse, useLatestSystemChange, useRetryRollback, usePlanSystemChange, usePackageJob, usePreviewPackages, useNodeSystem, useServiceAction, useServiceLogs, useStartPackageJob, type PackagePreview, type ServiceActionName, type SystemChangePlan, type SystemChangeRequest, type SystemChangeResult } from "@/api/hooks";
+import { useApplySystemChange, useFirewall, type FirewallResponse, useDiskHealth, useRefreshDiskHealth, type DiskHealthResponse, useLatestSystemChange, useRetryRollback, usePlanSystemChange, usePackageJob, usePreviewPackages, useNodeSystem, useServiceAction, useServiceLogs, useStartPackageJob, type PackagePreview, type ServiceActionName, type SystemChangePlan, type SystemChangeRequest, type SystemChangeResult } from "@/api/hooks";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/auth/AuthContext";
 import { ApiError } from "@/api/client";
 import { Button, Card, CodeBlock, DataTable, Empty, ErrorState, Loading, StatusBadge, fmtBytes, fmtTime } from "@/components/ui";
 import type { BlockDevice, ServiceEntry, SystemInventory } from "./types";
 
-const SECTIONS = ["Storage", "Services", "Updates", "Time and DNS"] as const;
+const SECTIONS = ["Storage", "Services", "Updates", "Time and DNS", "Firewall"] as const;
 type Section = (typeof SECTIONS)[number];
 
 /** The node's operating system, read live from its agent. Read only for now. */
@@ -44,7 +44,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
         )}
       </Card>
       <nav className="flex gap-1 border-b border-slate-700/60" aria-label="System sections">
-        {SECTIONS.map((s) => (
+        {SECTIONS.filter((s) => s !== "Firewall" || can("admin")).map((s) => (
           <button key={s} type="button" onClick={() => setSection(s)} aria-current={s === section}
             className={clsx("px-3 py-2 text-sm", s === section ? "border-b-2 border-indigo-400 text-slate-100" : "text-slate-400 hover:text-slate-200")}>
             {s}{s === "Updates" && (inv.updates?.length ?? 0) > 0 ? ` (${inv.updates!.length})` : ""}
@@ -54,6 +54,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
       {section === "Storage" && <><DiskHealthCard nodeId={nodeId} /><Storage inv={inv} />{can("admin") && <MountControls nodeId={nodeId} inv={inv} />}</>}
       {section === "Services" && <ServicesWithActions inv={inv} nodeId={nodeId} />}
       {section === "Updates" && <><Updates inv={inv} />{can("admin") && inv.package_manager && <PackageActions nodeId={nodeId} inv={inv} />}</>}
+      {section === "Firewall" && can("admin") && <FirewallCard nodeId={nodeId} />}
       {section === "Time and DNS" && <><TimeAndDns inv={inv} />{can("admin") && <SystemChanges nodeId={nodeId} inv={inv} />}</>}
     </div>
   );
@@ -647,6 +648,102 @@ export function ChangeOutcome({ result, error }: { result?: SystemChangeResult; 
     <div className="mt-3 flex items-center gap-2 text-sm">
       <StatusBadge status={ok ? "active" : "degraded"} label={result.state.replace(/_/g, " ")} />
       <span className={ok ? "text-slate-300" : "text-amber-300"}>{ok ? `${result.summary}: the node answered with the new setting, so it was kept.` : result.detail || result.summary}</span>
+    </div>
+  );
+}
+
+
+/** The node's firewall: what is in control, its policy and rules, and what is listening. Read only. */
+export function FirewallCard({ nodeId }: { nodeId: number }) {
+  const q = useFirewall(nodeId);
+  if (q.isLoading) return <Card title="Firewall"><Empty>Reading the firewall…</Empty></Card>;
+  if (q.error || !q.data) return <Card title="Firewall"><ErrorState error={q.error ?? new Error("No answer")} /></Card>;
+  return <FirewallView data={q.data} />;
+}
+
+const POLICY_LABEL: Record<string, string> = { allow: "allows", deny: "blocks" };
+
+/** Green only when both IPv4 and IPv6 deny incoming traffic by default; everything else says why not. */
+export function firewallBadge(data: FirewallResponse): { status: string; label: string } {
+  switch (data.verdict) {
+    case "protected": return { status: "ready", label: `Protected (${data.backend})` };
+    case "partly": return { status: "degraded", label: "Only partly protected" };
+    case "unknown": return { status: "degraded", label: "Could not tell" };
+    default: return { status: "failed", label: data.backend === "none" ? "No firewall" : "Not protected" };
+  }
+}
+
+const FAMILY_LABEL: Record<string, string> = { ipv4: "IPv4", ipv6: "IPv6" };
+const FAMILY_STATE: Record<string, { status: string; label: string }> = {
+  protected: { status: "ready", label: "denied by default" },
+  open: { status: "failed", label: "open" },
+  not_loaded: { status: "failed", label: "no firewall loaded" },
+  unknown: { status: "degraded", label: "could not tell" },
+};
+
+export function FirewallView({ data }: { data: FirewallResponse }) {
+  const rules = data.rules ?? [];
+  const listening = data.listening ?? [];
+  const exposed = data.exposed ?? [];
+  const badge = firewallBadge(data);
+  return (
+    <div className="space-y-4">
+      <Card title="Firewall">
+        <p className="text-sm">
+          <StatusBadge status={badge.status} label={badge.label} />
+          {data.default_incoming && <span className="ml-3 text-slate-300">Incoming traffic is {data.default_incoming === "deny" ? "blocked" : "allowed"} unless a rule says otherwise.</span>}
+          {data.default_outgoing && <span className="ml-3 text-slate-400">Outgoing {POLICY_LABEL[data.default_outgoing] ?? data.default_outgoing}.</span>}
+        </p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          {(data.families ?? []).map((f) => {
+            const st = FAMILY_STATE[f.state] ?? FAMILY_STATE.unknown;
+            return (
+              <div key={f.family} className="rounded border border-slate-700 p-2 text-sm">
+                <div><span className="font-medium">{FAMILY_LABEL[f.family] ?? f.family}</span> <StatusBadge status={st.status} label={st.label} /></div>
+                {f.detail && <p className="mt-1 text-xs text-slate-400">{f.detail}</p>}
+                {(f.layers ?? []).map((l) => <p key={l} className="font-mono text-xs text-slate-500">{l}</p>)}
+              </div>
+            );
+          })}
+        </div>
+        {(data.installed?.length ?? 0) > 0 && <p className="mt-2 text-xs text-slate-500">Found on the node: {data.installed!.join(", ")}</p>}
+        {(data.warnings ?? []).map((w) => <p key={w} className="mt-2 text-sm text-amber-300">{w}</p>)}
+        {rules.length === 0 ? <Empty>{data.backend === "none" ? "Nothing to list." : "No rules of your own."}</Empty> : (
+          <DataTable rows={rules} rowKey={(r) => `${r.family}-${r.zone}-${r.action}-${r.port}-${r.protocol}-${r.source}-${r.text}`} columns={[
+            { header: "Action", cell: (r) => <StatusBadge status={r.action === "allow" ? "ready" : "failed"} label={r.action} /> },
+            { header: "Port", cell: (r) => <span className="font-mono">{r.port || "any"}</span> },
+            { header: "Protocol", cell: (r) => r.protocol || "any" },
+            { header: "From", cell: (r) => r.source || "anywhere" },
+            { header: "Family", cell: (r) => (r.family === "both" ? "IPv4 and IPv6" : FAMILY_LABEL[r.family ?? ""] ?? "–") },
+            { header: "Zone", cell: (r) => r.zone || "–" },
+          ]} />
+        )}
+        {(data.hidden_rules ?? 0) > 0 && <p className="mt-2 text-xs text-slate-500">{data.hidden_rules} more rules in other chains are not shown.</p>}
+        {data.truncated && <p className="mt-2 text-xs text-slate-500">The list was cut short.</p>}
+      </Card>
+      {exposed.length > 0 && (
+        <Card title="Published past the firewall">
+          <p className="mb-2 text-xs text-slate-400">Docker and Kubernetes forward these ports before the rules above are checked, so a rule there does not close them.</p>
+          <DataTable rows={exposed} rowKey={(x) => `${x.via}-${x.family}-${x.protocol}-${x.port}-${x.bind}-${x.target}`} columns={[
+            { header: "Port", cell: (x) => <span className="font-mono">{x.port}</span> },
+            { header: "Protocol", cell: (x) => x.protocol },
+            { header: "Goes to", cell: (x) => x.target || "–" },
+            { header: "Reachable from", cell: (x) => x.source || "anywhere" },
+            { header: "On address", cell: (x) => x.bind || "all addresses" },
+            { header: "By", cell: (x) => x.via || "–" },
+          ]} />
+        </Card>
+      )}
+      <Card title="Listening on this node">
+        {listening.length === 0 ? <Empty>Nothing reported.</Empty> : (
+          <DataTable rows={listening} rowKey={(l) => `${l.protocol}-${l.address}-${l.port}`} columns={[
+            { header: "Port", cell: (l) => <span className="font-mono">{l.port}</span> },
+            { header: "Protocol", cell: (l) => l.protocol },
+            { header: "Address", cell: (l) => <span className="font-mono">{l.address}</span> },
+            { header: "Program", cell: (l) => l.process || "–" },
+          ]} />
+        )}
+      </Card>
     </div>
   );
 }
