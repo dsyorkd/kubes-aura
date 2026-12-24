@@ -6,10 +6,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/auth/AuthContext";
 import { ApiError } from "@/api/client";
 import { Button, Card, CodeBlock, DataTable, Empty, ErrorState, Loading, StatusBadge, fmtBytes, fmtTime } from "@/components/ui";
+import { BootLineCard } from "./BootLine";
 import { SysctlCard } from "./Sysctl";
 import type { BlockDevice, ServiceEntry, SystemInventory } from "./types";
 
-const SECTIONS = ["Storage", "Services", "Updates", "Time and DNS", "Firewall", "SSH", "Security", "Kernel", "Power"] as const;
+const SECTIONS = ["Storage", "Services", "Updates", "Time and DNS", "Firewall", "SSH", "Security", "Kernel", "Boot", "Power"] as const;
 type Section = (typeof SECTIONS)[number];
 
 /** The node's operating system, read live from its agent. Read only for now. */
@@ -45,7 +46,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
         )}
       </Card>
       <nav className="flex gap-1 border-b border-slate-700/60" aria-label="System sections">
-        {SECTIONS.filter((s) => (s !== "Firewall" && s !== "SSH" && s !== "Security" && s !== "Kernel" && s !== "Power") || can("admin")).map((s) => (
+        {SECTIONS.filter((s) => (s !== "Firewall" && s !== "SSH" && s !== "Security" && s !== "Kernel" && s !== "Boot" && s !== "Power") || can("admin")).map((s) => (
           <button key={s} type="button" onClick={() => setSection(s)} aria-current={s === section}
             className={clsx("px-3 py-2 text-sm", s === section ? "border-b-2 border-indigo-400 text-slate-100" : "text-slate-400 hover:text-slate-200")}>
             {s}{s === "Updates" && (inv.updates?.length ?? 0) > 0 ? ` (${inv.updates!.length})` : ""}
@@ -59,6 +60,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
       {section === "SSH" && can("admin") && <SSHCard nodeId={nodeId} />}
       {section === "Security" && can("admin") && <SecurityCard nodeId={nodeId} />}
       {section === "Kernel" && can("admin") && <SysctlCard nodeId={nodeId} />}
+      {section === "Boot" && can("admin") && <BootLineCard nodeId={nodeId} />}
       {section === "Power" && can("admin") && <PowerCard nodeId={nodeId} />}
       {section === "Time and DNS" && <><TimeAndDns inv={inv} />{can("admin") && <SystemChanges nodeId={nodeId} inv={inv} />}</>}
     </div>
@@ -1270,7 +1272,7 @@ export function powerReady(plan: PowerPlan, acknowledged: boolean, typed: string
 
 /** The request for what the person read: the acknowledgement and the typed name go with the plan's digest, so a plan that changed is refused. */
 export function powerRequest(plan: PowerPlan, ack: boolean, typed: string): PowerRequest {
-  return { action: plan.action, acknowledge: ack, plan_digest: plan.digest, ...(plan.needs_hostname ? { confirm_hostname: typed } : {}) };
+  return { action: plan.action, acknowledge: ack, plan_digest: plan.digest, ...(plan.needs_hostname ? { confirm_hostname: typed } : {}), ...(plan.trial ? { trial: true } : {}) };
 }
 
 const POWER_WORDS: Record<PowerState["state"], string> = {
@@ -1300,7 +1302,7 @@ export function PowerPlanView({ plan, busy, onApply }: { plan: PowerPlan; busy?:
   const { ack, typed } = powerInputFor(saved, plan);
   const setAck = (v: boolean) => setSaved({ digest: plan.digest, ack: v, typed });
   const setTyped = (v: string) => setSaved({ digest: plan.digest, ack, typed: v });
-  const verb = plan.action === "shutdown" ? "Shut down" : "Reboot";
+  const verb = plan.action === "shutdown" ? "Shut down" : plan.trial ? "Reboot once to try the new line" : "Reboot";
   return (
     <div className="mt-3 space-y-2 rounded-lg border border-slate-600 bg-slate-950/60 p-3 text-sm" role="group" aria-label={`Review the ${plan.action}`}>
       {plan.refused && <p className="text-rose-300">{plan.refused}</p>}
