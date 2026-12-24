@@ -50,7 +50,7 @@ export function piholeObjects(d: PiholeDeploy): object[] {
           spec: {
             ...(d.node ? { nodeSelector: { "kubernetes.io/hostname": d.node } } : {}),
             containers: [{
-              name: "pihole", image: "pihole/pihole:latest",
+              name: "pihole", image: "pihole/pihole:latest@sha256:dfc42061ef48df869b8ac128ff7a5d4af021d113419ac1458995f100f870d026",
               ports: [{ containerPort: 53, protocol: "UDP" }, { containerPort: 53, protocol: "TCP" }, { containerPort: 80 }],
               env: [
                 { name: "TZ", value: d.timezone },
