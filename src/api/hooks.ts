@@ -85,8 +85,9 @@ export function usePreviewPackages(nodeId: number) {
 }
 
 export interface SystemChangeRequest {
-  kind: "hostname" | "timezone" | "ntp" | "dns";
+  kind: "hostname" | "timezone" | "ntp" | "dns" | "network";
   hostname?: string; timezone?: string; ntp_servers?: string[]; dns_servers?: string[]; dns_search?: string[]; allow_netboot?: boolean;
+  interface?: string; ipv4_method?: "dhcp" | "static"; ipv4_address?: string; ipv4_gateway?: string; allow_path?: boolean;
 }
 export interface SystemChangePlan { summary: string; before: string; after: string; steps: string[]; warnings: string[]; refused?: string }
 export interface SystemChangeResult { change_id: string; kind: string; summary: string; state: string; detail?: string; deadline?: string }
@@ -105,6 +106,23 @@ export function useApplySystemChange(nodeId: number) {
   return useMutation({
     mutationFn: (req: SystemChangeRequest) => api.post<SystemChangeResult>(`/nodes/${nodeId}/system/changes`, req),
     onSettled: () => qc.invalidateQueries({ queryKey: ["nodes", nodeId, "system"] }),
+  });
+}
+
+/** The newest change on the node, so one that is waiting, rolling back or stuck stays visible. */
+export function useLatestSystemChange(nodeId: number) {
+  return useQuery({
+    queryKey: ["nodes", nodeId, "system", "latest-change"],
+    queryFn: async () => {
+      try {
+        return await api.get<SystemChangeResult>(`/nodes/${nodeId}/system/changes/latest`);
+      } catch {
+        return null; // no change has been made on this node yet
+      }
+    },
+    enabled: valid(nodeId),
+    refetchInterval: (q) => (["pending_confirm", "reverting", "applying"].includes(q.state.data?.state ?? "") ? 5_000 : 60_000),
+    retry: false,
   });
 }
 
