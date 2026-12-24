@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/client";
-import { AgentTooOld, PackageActions, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
+import { AgentTooOld, JobStatus, PackageActions, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
 import type { SystemInventory } from "./types";
 
 const text = (el: React.ReactElement) => renderToString(el).split("<!-- -->").join("");
@@ -83,5 +83,23 @@ describe("PackageActions", () => {
     for (const w of ["Install", "Remove", "Refresh lists", "Upgrade all", "package names"]) expect(out).toContain(w);
     expect(out).toMatch(/<button disabled=""[^>]*>Install/);
     expect(out).not.toMatch(/<button disabled=""[^>]*>Upgrade all/);
+  });
+});
+
+describe("JobStatus", () => {
+  it("shows only a succeeded job as green", () => {
+    expect(text(<JobStatus state="succeeded" />)).toContain("emerald");
+    for (const state of ["interrupted", "unknown", "something-new"]) {
+      const out = text(<JobStatus state={state} />);
+      expect(out, state).not.toContain("emerald");
+      expect(out, state).toContain("amber");
+    }
+  });
+  it("shows an interrupted job's explanation", () => {
+    const out = text(<JobStatus state="interrupted" error="the package job was lost, probably because the agent restarted" />);
+    expect(out).toContain("interrupted");
+    expect(out).toContain("was lost");
+    expect(text(<JobStatus state="something-new" />)).toContain("does not know");
+    expect(text(<JobStatus state="failed" error="exited with code 100" />)).toContain("rose");
   });
 });

@@ -57,7 +57,7 @@ export const useServiceLogs = (nodeId: number, unit: string | null) =>
   });
 
 export interface PackageJob {
-  job_id: string; action: string; packages: string[]; state: "running" | "succeeded" | "failed";
+  job_id: string; action: string; packages: string[]; state: "running" | "succeeded" | "failed" | "interrupted" | "unknown" | (string & {});
   exit_code: number; error?: string; lines: string[]; next_line: number;
 }
 

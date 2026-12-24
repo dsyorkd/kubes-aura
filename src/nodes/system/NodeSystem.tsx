@@ -74,7 +74,7 @@ export function PackageActions({ nodeId, inv }: { nodeId: number; inv: SystemInv
       allow = !!inv.netboot && confirm(`This node boots from the network (${inv.netboot_reason}). A kernel upgrade can leave it unable to boot. Upgrade anyway?`);
       if (inv.netboot && !allow) return;
     }
-    if (action === "remove" && !confirm(`Remove ${packages?.join(", ")} from this node?`)) return;
+    if (action === "remove" && !confirm(`Remove ${packages?.join(", ")} from this node? ${inv.package_manager ?? "The package manager"} will also remove anything that depends on them.`)) return;
     start.mutate({ action, packages, allow_netboot: allow }, {
       onSuccess: (r) => { setJobId(r.job_id); qc.removeQueries({ queryKey: ["nodes", nodeId, "system", "job"] }); },
     });
@@ -97,14 +97,31 @@ export function PackageActions({ nodeId, inv }: { nodeId: number; inv: SystemInv
       {job.data && (
         <div className="mt-3 space-y-2">
           <div className="flex items-center gap-2 text-sm">
-            <StatusBadge status={job.data.state === "failed" ? "failed" : job.data.state === "running" ? "provisioning" : "active"} label={job.data.state} />
-            {job.data.state === "failed" && <span className="text-rose-300">{job.data.error}</span>}
+            <JobStatus state={job.data.state} error={job.data.error} />
           </div>
           <CodeBlock label="Package output" text={job.data.lines.join("\n")} maxHeight />
         </div>
       )}
       {job.error && <ErrorState error={job.error} />}
     </Card>
+  );
+}
+
+/**
+ * How a package job ended. Only "succeeded" is green: "interrupted" (the job was lost when the agent
+ * or node restarted) and "unknown" are amber with the agent's explanation, and any state this
+ * version does not know is shown as a warning, never as a success.
+ */
+export function JobStatus({ state, error }: { state: string; error?: string }) {
+  const tone = state === "succeeded" ? "active" : state === "running" ? "provisioning" : state === "failed" ? "failed" : "degraded";
+  const known = ["running", "succeeded", "failed", "interrupted", "unknown"].includes(state);
+  return (
+    <>
+      <StatusBadge status={tone} label={state} />
+      {state !== "succeeded" && state !== "running" && (error || !known) && (
+        <span className={state === "failed" ? "text-rose-300" : "text-amber-300"}>{error || `The job ended in a state this page does not know (${state}); check the node before trying again.`}</span>
+      )}
+    </>
   );
 }
 
