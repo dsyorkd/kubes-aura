@@ -124,7 +124,8 @@ function ServicesWithActions({ inv, nodeId }: { inv: SystemInventory; nodeId: nu
   return (
     <div className="space-y-4">
       {act.error && <ErrorState error={act.error} />}
-      <Services inv={inv} onLogs={setLogUnit} onAction={can("admin") ? run : undefined} busy={act.isPending} />
+      {/* Logs often hold tokens and passwords, so the controller shows them to admins only. */}
+      <Services inv={inv} onLogs={can("admin") ? setLogUnit : undefined} onAction={can("admin") ? run : undefined} busy={act.isPending} />
       {logUnit && (
         <Card title={`Log: ${logUnit}`} action={<Button variant="outline" onClick={() => setLogUnit(null)}>Close</Button>}>
           {logs.isLoading ? <Loading /> : logs.error ? <ErrorState error={logs.error} /> :
