@@ -1,7 +1,8 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/client";
-import { AgentTooOld, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
+import { AgentTooOld, PackageActions, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
 import type { SystemInventory } from "./types";
 
 const text = (el: React.ReactElement) => renderToString(el).split("<!-- -->").join("");
@@ -73,5 +74,14 @@ describe("NodeSystem with an old agent", () => {
     expect(isAgentTooOld(new ApiError(502, "x"))).toBe(false);
     expect(isAgentTooOld(new Error("x"))).toBe(false);
     expect(text(<AgentTooOld />)).toContain("agent is too old");
+  });
+});
+
+describe("PackageActions", () => {
+  it("offers install, remove, refresh and upgrade, with install and remove off until a name is typed", () => {
+    const out = text(<QueryClientProvider client={new QueryClient()}><PackageActions nodeId={1} inv={arm} /></QueryClientProvider>);
+    for (const w of ["Install", "Remove", "Refresh lists", "Upgrade all", "package names"]) expect(out).toContain(w);
+    expect(out).toMatch(/<button disabled=""[^>]*>Install/);
+    expect(out).not.toMatch(/<button disabled=""[^>]*>Upgrade all/);
   });
 });

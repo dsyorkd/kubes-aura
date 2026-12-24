@@ -56,6 +56,36 @@ export const useServiceLogs = (nodeId: number, unit: string | null) =>
     retry: false,
   });
 
+export interface PackageJob {
+  job_id: string; action: string; packages: string[]; state: "running" | "succeeded" | "failed";
+  exit_code: number; error?: string; lines: string[]; next_line: number;
+}
+
+/** Start install, remove, refresh or upgrade_all with the node's own package manager (admins only). */
+export function useStartPackageJob(nodeId: number) {
+  return useMutation({
+    mutationFn: (req: { action: "refresh" | "install" | "remove" | "upgrade_all"; packages?: string[]; allow_netboot?: boolean }) =>
+      api.post<{ job_id: string }>(`/nodes/${nodeId}/system/packages/jobs`, req),
+  });
+}
+
+/** Follows a package job: polls until it ends and returns the whole output so far. */
+export function usePackageJob(nodeId: number, jobId: string | null) {
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: ["nodes", nodeId, "system", "job", jobId],
+    queryFn: async () => {
+      const prev = qc.getQueryData<PackageJob>(["nodes", nodeId, "system", "job", jobId]);
+      const from = prev && prev.job_id === jobId ? prev.next_line : 0;
+      const next = await api.get<PackageJob>(`/nodes/${nodeId}/system/packages/jobs/${encodeURIComponent(jobId ?? "")}?from=${from}`);
+      return { ...next, lines: [...(from > 0 && prev ? prev.lines : []), ...next.lines] };
+    },
+    enabled: valid(nodeId) && !!jobId,
+    refetchInterval: (q) => (q.state.data?.state === "running" || !q.state.data ? 1500 : false),
+    retry: false,
+  });
+}
+
 export const useClusters = () =>
   useQuery({
     queryKey: ["clusters"],
