@@ -1287,9 +1287,17 @@ export function PowerProgress({ state }: { state: PowerState }) {
   );
 }
 
+/** What the person ticked and typed, for the plan with this digest. A plan with another digest starts empty: an old tick never covers it. */
+export interface PowerInput { digest: string; ack: boolean; typed: string }
+export function powerInputFor(saved: PowerInput | null, plan: PowerPlan): PowerInput {
+  return saved && saved.digest === plan.digest ? saved : { digest: plan.digest, ack: false, typed: "" };
+}
+
 export function PowerPlanView({ plan, busy, onApply }: { plan: PowerPlan; busy?: boolean; onApply: (req: PowerRequest) => void }) {
-  const [ack, setAck] = useState(false);
-  const [typed, setTyped] = useState("");
+  const [saved, setSaved] = useState<PowerInput | null>(null);
+  const { ack, typed } = powerInputFor(saved, plan);
+  const setAck = (v: boolean) => setSaved({ digest: plan.digest, ack: v, typed });
+  const setTyped = (v: string) => setSaved({ digest: plan.digest, ack, typed: v });
   const verb = plan.action === "shutdown" ? "Shut down" : "Reboot";
   return (
     <div className="mt-3 space-y-2 rounded-lg border border-slate-600 bg-slate-950/60 p-3 text-sm" role="group" aria-label={`Review the ${plan.action}`}>

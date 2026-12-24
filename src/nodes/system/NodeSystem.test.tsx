@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/client";
 import type { FirewallFamily } from "@/api/hooks";
-import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, SSHView, SecurityView, AutoUpdatesControl, autoUpdatesRequest, updateScopeText, SSHControls, SSHKeys, addKeyRequest, removeKeyRequest, keyTextProblem, CloseOldSSHPort, closeOldPortRequest, sshRequest, sshLoginHow, firewallRequest, firewallScope, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, PlanError, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates, PowerPlanView, PowerProgress, powerReady, powerRequest } from "./NodeSystem";
+import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, SSHView, SecurityView, AutoUpdatesControl, autoUpdatesRequest, updateScopeText, SSHControls, SSHKeys, addKeyRequest, removeKeyRequest, keyTextProblem, CloseOldSSHPort, closeOldPortRequest, sshRequest, sshLoginHow, firewallRequest, firewallScope, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, PlanError, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates, PowerPlanView, PowerProgress, powerReady, powerRequest, powerInputFor } from "./NodeSystem";
 import type { SystemInventory } from "./types";
 
 const text = (el: React.ReactElement) => renderToString(el).split("<!-- -->").join("");
@@ -631,6 +631,14 @@ describe("Power", () => {
   it("sends the digest of the plan that was read with the acknowledgement and the typed name", () => {
     expect(powerRequest(plan, true, "")).toEqual({ action: "reboot", acknowledge: true, plan_digest: "abc:def" });
     expect(powerRequest({ ...plan, action: "shutdown", needs_hostname: true }, true, "pi-04")).toEqual({ action: "shutdown", acknowledge: true, plan_digest: "abc:def", confirm_hostname: "pi-04" });
+  });
+  it("forgets the tick and the typed name when the plan changes", () => {
+    const read = { digest: "abc:def", ack: true, typed: "pi-04" };
+    expect(powerInputFor(read, plan)).toEqual(read);
+    const changed = { ...plan, digest: "abc:other", warnings: [...plan.warnings, "A K3s server runs here."] };
+    expect(powerInputFor(read, changed)).toEqual({ digest: "abc:other", ack: false, typed: "" });
+    expect(powerInputFor(null, plan)).toEqual({ digest: "abc:def", ack: false, typed: "" });
+    expect(powerReady(changed, powerInputFor(read, changed).ack, powerInputFor(read, changed).typed)).toBe(false);
   });
   it("shows a refusal with no button to press and the outcome in words", () => {
     expect(powerReady({ ...plan, refused: "A change is waiting." }, true, "")).toBe(false);
