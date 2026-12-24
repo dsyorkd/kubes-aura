@@ -1,4 +1,4 @@
-import { StrictMode } from "react";
+import { StrictMode, lazy } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
@@ -11,21 +11,26 @@ import Nodes from "@/pages/Nodes";
 import NodeDetail from "@/pages/NodeDetail";
 import Clusters from "@/pages/Clusters";
 import ClusterDetail from "@/pages/ClusterDetail";
-import ClusterExplorer from "@/explorer/ClusterExplorer";
 import NewCluster from "@/pages/NewCluster";
 import NewNode from "@/pages/NewNode";
 import AddNode from "@/pages/AddNode";
 import FleetDns from "@/pages/FleetDns";
 import Certificates from "@/pages/Certificates";
-import Projects from "@/projects/Projects";
-import KubernetesProject from "@/projects/KubernetesProject";
-import LedProject from "@/projects/LedProject";
-import PiholeProject from "@/projects/PiholeProject";
-import IstioProject from "@/projects/IstioProject";
-import Observability from "@/observability/Observability";
-import NetworkMapPage from "@/pages/NetworkMapPage";
-import ProjectPage from "@/projects/ProjectPage";
 import "./index.css";
+
+// The big areas load when they are opened, so the first page is small.
+const lazyPages = {
+  ClusterExplorer: lazy(() => import("@/explorer/ClusterExplorer")),
+  KubernetesProject: lazy(() => import("@/projects/KubernetesProject")),
+  LedProject: lazy(() => import("@/projects/LedProject")),
+  PiholeProject: lazy(() => import("@/projects/PiholeProject")),
+  IstioProject: lazy(() => import("@/projects/IstioProject")),
+  Observability: lazy(() => import("@/observability/Observability")),
+  NetworkMapPage: lazy(() => import("@/pages/NetworkMapPage")),
+  ProjectPage: lazy(() => import("@/projects/ProjectPage")),
+  Projects: lazy(() => import("@/projects/Projects")),
+};
+const { ClusterExplorer, KubernetesProject, LedProject, PiholeProject, IstioProject, Observability, NetworkMapPage, ProjectPage, Projects } = lazyPages;
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },

@@ -51,7 +51,7 @@ export default function PendingJoinRequests({ initialNotice = "" }: { initialNot
                 <span aria-label="Code to match" className="rounded-md bg-indigo-50 px-2 py-0.5 font-mono text-lg font-semibold tracking-widest text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">{r.code}</span>
               </div>
               <div className="text-xs text-slate-500">
-                <span className="font-mono">{r.remote_addr}</span> · {r.model || "unknown model"} · {r.architecture || "?"} · {r.memory ? fmtBytes(r.memory) : "memory unknown"} · expires in {timeLeft(r.expires_at, now)}
+                <span className="font-mono">{r.remote_addr}</span> · MAC <span className="font-mono">{r.mac_address || "unknown"}</span> · {r.model || "unknown model"} · {r.architecture || "?"} · {r.memory ? fmtBytes(r.memory) : "memory unknown"} · expires in {timeLeft(r.expires_at, now)}
               </div>
               {addressDiffers(r) && (
                 <div role="note" className="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400">

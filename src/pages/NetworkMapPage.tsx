@@ -8,6 +8,7 @@ import { Button, Card, ErrorState, Loading } from "@/components/ui";
 import { layoutNetwork } from "@/network/layout";
 import { DevicePanel, deviceTitle, NodePanel, primaryAddress, SegmentPanel, segmentLabel } from "@/network/panels";
 import { fetchNetObjects, useNetObjectMutations, useNetObjects } from "@/network/hooks";
+import { keyPick } from "@/network/keyPick";
 import ObjectModal, { applyEdit, diffEdit, type ModalResult, type ModalTarget } from "@/network/ObjectModal";
 import { hitGroup, isGroup, KINDS, proposedCount, summary, type ToolItem } from "@/network/objects";
 import Toolbox, { DRAG_TYPE } from "@/network/Toolbox";
@@ -155,7 +156,7 @@ export default function NetworkMapPage() {
         {editing && <Card title="Toolbox" className="max-h-[80vh] overflow-y-auto"><Toolbox onPick={(i) => startAdd(i)} /></Card>}
         <Card className="overflow-x-auto">
           <div onDragOver={(e) => editing && e.preventDefault()} onDrop={onDrop}>
-            <svg ref={svgRef} viewBox={`0 0 ${layout.width} ${bottom}`} className="w-full min-w-[640px] touch-none select-none" role="img" aria-label="Network map"
+            <svg ref={svgRef} viewBox={`0 0 ${layout.width} ${bottom}`} className="w-full min-w-[640px] touch-none select-none" role="group" aria-label="Network map"
               onPointerMove={pointerMove} onPointerUp={pointerUp}
               onClick={() => { if (swallowClick.current) { swallowClick.current = false; return; } setSel(null); }}>
               {Object.entries(layout.segments).map(([id, b]) => {
@@ -163,7 +164,7 @@ export default function NetworkMapPage() {
                 const vlan = seg?.kind === "vlan";
                 const colour = vlan ? "#a78bfa" : id === "__unplaced" ? "#64748b" : "#38bdf8";
                 return (
-                  <g key={id} onClick={(e) => { e.stopPropagation(); if (seg) setSel({ type: "segment", id }); }} className={seg ? "cursor-pointer" : ""}>
+                  <g key={id} onClick={(e) => { e.stopPropagation(); if (seg) setSel({ type: "segment", id }); }} {...(seg ? keyPick(() => setSel({ type: "segment", id }), segmentLabel(seg)) : {})} className={seg ? "cursor-pointer" : ""}>
                     <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={12} fill={colour} fillOpacity={sel?.type === "segment" && sel.id === id ? 0.14 : 0.06} stroke={colour} strokeOpacity={0.6} strokeDasharray={vlan ? "6 4" : undefined} />
                     <text x={b.x + 14} y={b.y + 22} fill={colour} fontSize={12}>{seg ? segmentLabel(seg) : "Not reporting"}</text>
                   </g>
@@ -174,7 +175,7 @@ export default function NetworkMapPage() {
                 const k = KINDS[o.kind];
                 const picked = sel?.type === "object" && sel.id === o.id;
                 return (
-                  <g key={o.id} onPointerDown={(e) => objectDown(e, o0, "move")} onClick={(e) => e.stopPropagation()} className={editing ? "cursor-move" : "cursor-pointer"}>
+                  <g key={o.id} onPointerDown={(e) => objectDown(e, o0, "move")} onClick={(e) => e.stopPropagation()} {...keyPick(() => setSel({ type: "object", id: o.id }), o.name)} className={editing ? "cursor-move" : "cursor-pointer"}>
                     <rect x={o.x} y={o.y} width={o.w} height={o.h} rx={12} fill={k.colour} fillOpacity={picked ? 0.16 : 0.08} stroke={k.colour} strokeWidth={picked ? 2 : 1.5} strokeDasharray={o.proposed ? "7 5" : undefined} />
                     <text x={o.x + 14} y={o.y + 22} fill={k.colour} fontSize={12}>{o.proposed ? "NEW · " : ""}{k.glyph} {o.name}</text>
                     <text x={o.x + 14} y={o.y + 38} fill="#8089b0" fontSize={11}>{summary(o)}</text>
@@ -192,7 +193,7 @@ export default function NetworkMapPage() {
                 return <line key={`l${o.id}`} x1={o.x + o.w / 2} y1={o.y + o.h / 2} x2={nb.x + nb.w / 2} y2={nb.y + nb.h / 2} stroke="#34d399" strokeOpacity={0.6} strokeDasharray="4 4" />;
               })}
               {layout.guests.map((g) => (
-                <g key={g.key} onClick={(e) => { e.stopPropagation(); setSel({ type: "node", id: g.nodeId }); }} className="cursor-pointer">
+                <g key={g.key} onClick={(e) => { e.stopPropagation(); setSel({ type: "node", id: g.nodeId }); }} {...keyPick(() => setSel({ type: "node", id: g.nodeId }), g.label)} className="cursor-pointer">
                   <rect x={g.box.x} y={g.box.y} width={g.box.w} height={g.box.h} rx={8} fill="#a78bfa" fillOpacity={0.12} stroke="#a78bfa" strokeOpacity={0.6} />
                   <text x={g.box.x + 10} y={g.box.y + 19} fill="#ddd6fe" fontSize={11}>{g.label}</text>
                 </g>
@@ -200,7 +201,7 @@ export default function NetworkMapPage() {
               {data.devices.map((d) => {
                 const b = layout.devices[d.id];
                 return (
-                  <g key={d.id} onClick={(e) => { e.stopPropagation(); setSel({ type: "device", id: d.id }); }} className="cursor-pointer">
+                  <g key={d.id} onClick={(e) => { e.stopPropagation(); setSel({ type: "device", id: d.id }); }} {...keyPick(() => setSel({ type: "device", id: d.id }), deviceTitle(d))} className="cursor-pointer">
                     <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={10} fill="#0f1226" stroke={sel?.type === "device" && sel.id === d.id ? "#22d3ee" : "#2a3050"} />
                     <text x={b.x + b.w / 2} y={b.y + 22} textAnchor="middle" fill="#e4e8fb" fontSize={13}>{deviceTitle(d).length > 22 ? `${deviceTitle(d).slice(0, 21)}…` : deviceTitle(d)}</text>
                     <text x={b.x + b.w / 2} y={b.y + 38} textAnchor="middle" fill={d.state && d.state.toUpperCase() !== "ONLINE" ? "#fbbf24" : "#8089b0"} fontSize={11}>{d.ip}{d.source === "unifi" ? " · UniFi" : ""}</text>
@@ -211,7 +212,7 @@ export default function NetworkMapPage() {
                 const b = layout.nodes[n.id];
                 const picked = sel?.type === "node" && sel.id === n.id;
                 return (
-                  <g key={n.id} onClick={(e) => { e.stopPropagation(); setSel({ type: "node", id: n.id }); }} className="cursor-pointer" opacity={n.reachable ? 1 : 0.55}>
+                  <g key={n.id} onClick={(e) => { e.stopPropagation(); setSel({ type: "node", id: n.id }); }} {...keyPick(() => setSel({ type: "node", id: n.id }), n.name)} className="cursor-pointer" opacity={n.reachable ? 1 : 0.55}>
                     <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={10} fill="#0f1226" stroke={picked ? "#22d3ee" : "#2a3050"} strokeWidth={picked ? 2 : 1} />
                     <circle cx={b.x + 14} cy={b.y + 18} r={4} fill={n.reachable ? "#34d399" : "#64748b"} />
                     <text x={b.x + 26} y={b.y + 22} fill="#e4e8fb" fontSize={13}>{n.name}</text>
@@ -224,7 +225,7 @@ export default function NetworkMapPage() {
                 const k = KINDS[o.kind];
                 const picked = sel?.type === "object" && sel.id === o.id;
                 return (
-                  <g key={o.id} onPointerDown={(e) => objectDown(e, o0, "move")} onClick={(e) => e.stopPropagation()} className={editing ? "cursor-move" : "cursor-pointer"}>
+                  <g key={o.id} onPointerDown={(e) => objectDown(e, o0, "move")} onClick={(e) => e.stopPropagation()} {...keyPick(() => setSel({ type: "object", id: o.id }), o.name)} className={editing ? "cursor-move" : "cursor-pointer"}>
                     <rect x={o.x} y={o.y} width={o.w} height={o.h} rx={10} fill={o.proposed ? "#1a1233" : "#0f1226"} stroke={picked ? "#22d3ee" : k.colour} strokeWidth={picked ? 2 : 1.2} strokeDasharray={o.proposed ? "6 4" : undefined} />
                     <text x={o.x + 10} y={o.y + 19} fill="#e4e8fb" fontSize={12}><tspan fill={k.colour}>{k.glyph}</tspan> {o.name.length > 20 ? `${o.name.slice(0, 19)}…` : o.name}</text>
                     <text x={o.x + 10} y={o.y + 34} fill="#8089b0" fontSize={10}>{o.proposed ? "proposed · " : ""}{summary(o)}</text>

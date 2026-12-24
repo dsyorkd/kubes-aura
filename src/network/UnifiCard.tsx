@@ -12,7 +12,8 @@ export default function UnifiCard({ error }: { error?: string }) {
   const m = useUnifiMutations();
   const [url, setUrl] = useState("");
   const [key, setKey] = useState("");
-  const [insecure, setInsecure] = useState(true);
+  const [insecure, setInsecure] = useState(false); // a self-signed console is a choice the person makes, not the default
+  const [forgetPin, setForgetPin] = useState(false);
 
   useEffect(() => {
     if (status) {
@@ -23,7 +24,7 @@ export default function UnifiCard({ error }: { error?: string }) {
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    m.save.mutate({ url, insecure_tls: insecure, ...(key ? { api_key: key } : {}) }, { onSuccess: () => { setKey(""); m.test.mutate(); } });
+    m.save.mutate({ url, insecure_tls: insecure, ...(forgetPin ? { forget_pin: true } : {}), ...(key ? { api_key: key } : {}) }, { onSuccess: () => { setKey(""); setForgetPin(false); m.test.mutate(); } });
   }
 
   const tested = m.test.data;
@@ -43,8 +44,18 @@ export default function UnifiCard({ error }: { error?: string }) {
         </div>
         <label className="flex items-center gap-2 text-slate-300 md:col-span-3">
           <input type="checkbox" checked={insecure} onChange={(e) => setInsecure(e.target.checked)} />
-          Allow the console's self-signed certificate (most UniFi gateways use one)
+          Trust the console's own self-signed certificate (most UniFi gateways use one). The first connection remembers it and later ones must match.
         </label>
+        {insecure && status?.pinned && (
+          <div className="space-y-1 md:col-span-3">
+            <p className="text-slate-400">Remembered certificate (SHA-256): <span className="break-all font-mono text-xs">{status.fingerprint}</span></p>
+            <label className="flex items-center gap-2 text-slate-300">
+              <input type="checkbox" checked={forgetPin} onChange={(e) => setForgetPin(e.target.checked)} />
+              The console's certificate was replaced on purpose: remember the new one
+            </label>
+          </div>
+        )}
+        {status?.warning && <p role="note" className="text-amber-300 md:col-span-3">{status.warning}</p>}
       </form>
       <div role="status" className="mt-3 space-y-1 text-sm">
         {tested?.ok && <p className="flex items-center gap-2 text-emerald-300"><CheckCircle2 className="h-4 w-4" /> Connected to site {tested.site}: {tested.devices} devices, {tested.networks} networks.</p>}
