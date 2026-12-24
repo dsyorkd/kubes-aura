@@ -36,6 +36,35 @@ export const useNodeSystem = (id: number) =>
     retry: false,
   });
 
+export interface DiskHealthRow {
+  device: string; model?: string; protocol?: string; verdict: "ok" | "warning" | "failing" | "asleep" | "unknown";
+  temperature_c?: number; power_on_hours?: number; percent_used?: number; notes?: string[];
+}
+export interface DiskHealthResponse { disks?: DiskHealthRow[]; smartctl_installed: boolean; message?: string; age_seconds?: number }
+
+/**
+ * What each disk's own SMART data says. The node keeps a reading for ten minutes and says how old it is, so
+ * opening the page, focusing the window and polling cost nothing; Refresh asks for a new one (at most once a
+ * minute on the node's side).
+ */
+export const useDiskHealth = (nodeId: number) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "disk-health"],
+    queryFn: () => api.get<DiskHealthResponse>(`/nodes/${nodeId}/system/disks/health`),
+    enabled: valid(nodeId),
+    refetchInterval: 5 * 60_000,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+
+export function useRefreshDiskHealth(nodeId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.get<DiskHealthResponse>(`/nodes/${nodeId}/system/disks/health?refresh=1`),
+    onSuccess: (data) => qc.setQueryData(["nodes", nodeId, "system", "disk-health"], data),
+  });
+}
+
 export type ServiceActionName = "start" | "stop" | "restart" | "enable" | "disable";
 
 /** Change a service on a node (admins only; the controller records every attempt). */
