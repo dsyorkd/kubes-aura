@@ -101,12 +101,25 @@ export interface BuildSettings {
   exporterPort?: string;
   promPort?: string;
   grafanaPort?: string;
+  /**
+   * Who can reach the monitoring apps. Left out (or "auto") the agent listens on
+   * each node's own address only; "all" listens on every network interface, as
+   * these apps did before. Nothing is sent for "auto", so an agent that is older
+   * than the setting still accepts the request.
+   */
+  reach?: "auto" | "all";
   /** Grafana dashboard as JSON text. */
   dashboard?: string;
 }
 
 /** The settings the agent needs to deploy one part. */
 export function settingsFor(part: NodePart, all: NodePart[], s: BuildSettings): Record<string, string> {
+  const out = baseSettingsFor(part, all, s);
+  if (s.reach === "all" && (part.app === "nodeexporter" || part.app === "prometheus" || part.app === "grafana")) out.bind_address = "all";
+  return out;
+}
+
+function baseSettingsFor(part: NodePart, all: NodePart[], s: BuildSettings): Record<string, string> {
   if (part.app === "mariadb") {
     const dbs = all.filter((p) => p.app === "mariadb");
     if (dbs.length < 2) return { database: s.database, user: s.user, password: s.password };
