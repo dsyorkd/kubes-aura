@@ -7,7 +7,7 @@ import { useAuth } from "@/auth/AuthContext";
 import { Button, Field, StatusBadge, inputClass } from "@/components/ui";
 import { makePassword } from "./k8sdeploy";
 import {
-  APPS_OF, buildProblems, isExistingData, kindOf, labelOfApp, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, removalOrder, settingsFor, siteUrl, withoutBindAddress,
+  APPS_OF, buildProblems, isExistingData, kindOf, labelOfApp, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, removalOrder, settingsFor, siteUrl, withoutBindAddress, withoutSetupSettings,
   withDataChoice, type BuildSettings, type NodePart, type PartApp, type Phases,
 } from "./nodeBuild";
 import { usableNodes } from "./catalog";
@@ -34,7 +34,7 @@ const olderAgents = new Set<string>();
 export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan; nodes: PiNode[]; projectId: string }) {
   const kind = kindOf(projectId);
   const build = buildOf(projectId);
-  const { pending, shownPassword } = build;
+  const { pending, shownPassword, shownAdminPassword } = build;
   const APPS: PartApp[] = APPS_OF[kind];
   const monitoring = kind === "monitoring";
   const { can } = useAuth();
@@ -78,6 +78,12 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
           redraw((n) => n + 1);
           return;
         }
+        const noSetup = withoutSetupSettings(settings, error); // an agent from before WordPress setup was finished on deploy
+        if (noSetup) {
+          build.setupDone = false;
+          redraw((n) => n + 1);
+          return deploy.mutateAsync({ nodeId: part.node.id, app: part.app, settings: noSetup }).catch(named);
+        }
         const older = withoutBindAddress(settings, error); // an agent from before the bind_address setting
         if (!older) return named(error);
         olderAgents.add(part.node.name);
@@ -103,12 +109,15 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
     const password = makePassword();
     const replPassword = makePassword();
     build.shownPassword = password;
+    const adminPassword = kind === "web" ? makePassword() : null;
+    build.shownAdminPassword = adminPassword;
+    build.setupDone = adminPassword !== null;
     requested.current = new Set();
     olderAgents.clear();
     build.refused = new Set();
     build.dataChoice = null;
     setFailures([]);
-    build.pending = { parts: wanted.parts, settings: { ...form, password, replPassword, dashboard: monitoring ? JSON.stringify(NODE_DASHBOARD) : undefined } };
+    build.pending = { parts: wanted.parts, settings: { ...form, password, replPassword, adminPassword: adminPassword ?? undefined, dashboard: monitoring ? JSON.stringify(NODE_DASHBOARD) : undefined } };
     redraw((n) => n + 1);
   }
   function chooseData(choice: "reuse" | "move_aside", password?: string) {
@@ -116,6 +125,10 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
       // The data opens only with its own password, so the whole build uses it (the web servers need it too).
       build.pending = { ...build.pending, settings: { ...build.pending.settings, password } };
       build.shownPassword = null;
+      // Reused data already has its administrator, so WordPress's setup is not ours to finish.
+      build.shownAdminPassword = null;
+      build.setupDone = false;
+      build.pending = { ...build.pending, settings: { ...build.pending.settings, adminPassword: undefined } };
     }
     build.dataChoice = choice;
     build.refused.forEach((key) => requested.current.delete(key));
@@ -199,6 +212,8 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
 
   const url = siteUrl(parts, (p) => statusOf(p.node, p.app));
   const allRunning = parts.length > 0 && parts.every((p) => statusOf(p.node, p.app)?.phase === "running");
+  // A node that could not finish WordPress's setup says so in its status, and the person has to do it right away.
+  const setupProblem = parts.filter((p) => p.app === "wordpress").map((p) => statusOf(p.node, p.app)?.message ?? "").find((m) => /first-time setup was not finished|already set up by someone else/i.test(m));
   const busy = parts.some((p) => ["deploying", "removing"].includes(statusOf(p.node, p.app)?.phase ?? ""));
   const failed = parts.map((p) => ({ p, s: statusOf(p.node, p.app) })).filter((x) => x.s?.phase === "failed");
 
@@ -246,11 +261,19 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
           <p>The build stops here. Remove everything and try again once that is fixed.</p>
         </div>
       ))}
-      {allRunning && url && !monitoring && <FirstOpenerWarning />}
+      {setupProblem && <p role="alert" className="rounded border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-800 dark:text-red-300">{setupProblem}</p>}
+      {allRunning && url && !monitoring && !build.setupDone && <FirstOpenerWarning />}
       {allRunning && url && (
         <a className="inline-flex items-center gap-1 text-sm text-indigo-600 hover:underline dark:text-indigo-400" href={url} target="_blank" rel="noreferrer">
-          {monitoring ? "Open Grafana" : "Open the site and finish WordPress setup"} <ExternalLink size={14} aria-hidden />
+          {monitoring ? "Open Grafana" : build.setupDone ? "Open the site" : "Open the site and finish WordPress setup"} <ExternalLink size={14} aria-hidden />
         </a>
+      )}
+      {shownAdminPassword && (
+        <div className="space-y-2 rounded-md bg-slate-100 p-3 text-sm dark:bg-slate-800">
+          <p>WordPress administrator password. Sign in as <strong>admin</strong>. Write it down: it is shown only here and is gone once you reload or leave this page.</p>
+          <p className="select-all font-mono">{shownAdminPassword}</p>
+          <Button variant="outline" onClick={() => { build.shownAdminPassword = null; redraw((n) => n + 1); }}>I have saved it</Button>
+        </div>
       )}
       {shownPassword && (
         <div className="space-y-2 rounded-md bg-slate-100 p-3 text-sm dark:bg-slate-800">
