@@ -6,6 +6,7 @@ import { useAuth } from "@/auth/AuthContext";
 import { useApplyManifest, useKubeServices, usePods, useRemoveProjectNamespace, useWorkloads } from "@/explorer/hooks";
 import { Button, ErrorState, Field, Loading, StatusBadge, inputClass } from "@/components/ui";
 import { deployView } from "./deployState";
+import { FirstOpenerWarning } from "./FirstOpenerWarning";
 import type { Component, Project } from "./catalog";
 import { monitoringObjects, monitoringProblems, type MonitoringDeploy } from "./k8smonitoring";
 import { piholeObjects, piholeProblems, type PiholeDeploy } from "./k8spihole";
@@ -174,6 +175,7 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
         </p>
       )}
       {!allRunning && !statuses.some((s) => s.state === "failed") && <p className="text-sm text-slate-500">Starting. The first time can take a few minutes while images download.</p>}
+      {site && copy.service === "wordpress" && <FirstOpenerWarning />}
       {site && (
         <a className="inline-flex items-center gap-1 text-sm text-indigo-600 hover:underline dark:text-indigo-400" href={site} target="_blank" rel="noreferrer">
           {copy.open} <ExternalLink size={14} aria-hidden />

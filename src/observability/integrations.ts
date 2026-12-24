@@ -59,9 +59,6 @@ export function save(saved: Saved, storage: Pick<Storage, "setItem"> = localStor
   storage.setItem(KEY, JSON.stringify(saved));
 }
 
-/** Where a tool probably lives if it runs on the given node. */
-export const guessUrl = (tool: Tool, node: Pick<PiNode, "ip_address">) => `http://${node.ip_address}:${tool.defaultPort}`;
-
 const hosts = (nodes: PiNode[], port: number) =>
   nodes.filter((n) => n.ip_address).map((n) => `'${n.ip_address}:${port}'`).join(", ");
 

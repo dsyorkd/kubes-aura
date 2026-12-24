@@ -3,16 +3,17 @@ import { Link } from "react-router-dom";
 import clsx from "clsx";
 import { Check } from "lucide-react";
 import { useBootstrapCluster, useClusters, useCreateCluster, useNodes, useProvisionNode } from "@/api/hooks";
-import type { PiNode } from "@/api/types";
+import type { Cluster, PiNode } from "@/api/types";
 import { useAuth } from "@/auth/AuthContext";
 import { Button, Card, ErrorState, Field, LinkButton, Loading, inputClass } from "@/components/ui";
 import {
   PRESETS, emptyPlan, freeNodes, nextAction, nodesNeeded, planProblems, progressPercent, serversOf, suggestPlan, type Plan, type Preset,
 } from "./plan";
 import Topology, { type Slot } from "./Topology";
+import { GB } from "./format";
 
 const STEPS = ["Layout", "Pick nodes", "Review", "Build", "Done"] as const;
-const GB = 1024 ** 3;
+
 const SAVED = "pi-controller.k8s-project";
 
 interface Saved { step: number; presetId: string; plan: Plan }
@@ -65,8 +66,8 @@ export default function KubernetesProject() {
 
       {step === 0 && <LayoutStep onChoose={choose} nodes={nodes} />}
       {step === 1 && <PickStep preset={preset} plan={plan} setPlan={setPlan} nodes={nodes} onBack={() => setStep(0)} onNext={() => setStep(2)} />}
-      {step === 2 && <ReviewStep preset={preset} plan={plan} setPlan={setPlan} nodes={nodes} onBack={() => setStep(1)} onBuild={() => setStep(3)} />}
-      {step === 3 && <BuildStep plan={plan} onDone={() => setStep(4)} />}
+      {step === 2 && <ReviewStep preset={preset} plan={plan} setPlan={setPlan} nodes={nodes} clusters={clustersQ.data?.clusters ?? []} onBack={() => setStep(1)} onBuild={() => setStep(3)} />}
+      {step === 3 && <BuildStep plan={plan} onCreated={(id) => setPlan((cur) => ({ ...cur, clusterId: id }))} onDone={() => setStep(4)} />}
       {step === 4 && <DoneStep plan={plan} nodes={nodes} />}
     </div>
   );
@@ -204,11 +205,11 @@ function PickStep({ preset, plan, setPlan, nodes, onBack, onNext }: {
   );
 }
 
-function ReviewStep({ preset, plan, setPlan, nodes, onBack, onBuild }: {
-  preset: Preset; plan: Plan; setPlan: (p: Plan) => void; nodes: PiNode[]; onBack: () => void; onBuild: () => void;
+function ReviewStep({ preset, plan, setPlan, nodes, clusters, onBack, onBuild }: {
+  preset: Preset; plan: Plan; setPlan: (p: Plan) => void; nodes: PiNode[]; clusters: Cluster[]; onBack: () => void; onBuild: () => void;
 }) {
   const { can } = useAuth();
-  const problems = planProblems(plan, nodes, preset);
+  const problems = planProblems(plan, nodes, preset, clusters);
   const slot = (id?: number): Slot => {
     const n = nodes.find((x) => x.id === id);
     return n ? { label: n.name, sub: n.ip_address } : {};
@@ -234,7 +235,7 @@ function ReviewStep({ preset, plan, setPlan, nodes, onBack, onBuild }: {
   );
 }
 
-function BuildStep({ plan, onDone }: { plan: Plan; onDone: () => void }) {
+function BuildStep({ plan, onCreated, onDone }: { plan: Plan; onCreated: (id: number) => void; onDone: () => void }) {
   const nodesQ = useNodes();
   const clustersQ = useClusters();
   const create = useCreateCluster();
@@ -253,7 +254,7 @@ function BuildStep({ plan, onDone }: { plan: Plan; onDone: () => void }) {
   useEffect(() => {
     if (!action || fired.current === key) return;
     fired.current = key;
-    if (action.kind === "create") create.mutate({ name: plan.name, description: "Built with the Kubernetes project" });
+    if (action.kind === "create") create.mutate({ name: plan.name, description: "Built with the Kubernetes project" }, { onSuccess: (c) => onCreated(c.id) });
     else if (action.kind === "bootstrap") bootstrap.mutate({ clusterId: action.clusterId, nodeId: action.nodeId, ha: action.ha });
     else if (action.kind === "join") provision.mutate({ id: action.nodeId, clusterId: action.clusterId, role: action.role });
     else if (action.kind === "done") onDone();
@@ -281,8 +282,17 @@ function BuildStep({ plan, onDone }: { plan: Plan; onDone: () => void }) {
             {failed.retry && <Button onClick={() => { fired.current = ""; setRetries((r) => r + 1); bootstrap.mutate({ clusterId: failed.retry!.clusterId, nodeId: failed.retry!.nodeId, ha: failed.retry!.ha }); }}>Try again</Button>}
           </div>
         )}
-        {lastError && <ErrorState error={lastError} />}
-        <p className="text-slate-500">Safe to leave: the controller keeps working, and this page picks up where it was.</p>
+        {lastError && (
+          <div className="space-y-2">
+            <ErrorState error={lastError} />
+            {/* A failed create or join is sent again from here; what was already built is kept. */}
+            <Button onClick={() => { create.reset(); bootstrap.reset(); provision.reset(); fired.current = ""; setRetries((r) => r + 1); }}>Try that step again</Button>
+          </div>
+        )}
+        <p className="text-slate-500">
+          Keep this page open until it finishes: this browser sends each step, so closing it pauses the build, and the nodes still waiting to join wait.
+          Reopen it in the same browser and it carries on from where it was.
+        </p>
       </div>
     </Card>
   );

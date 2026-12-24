@@ -101,7 +101,7 @@ export function monitoringObjects(d: MonitoringDeploy): object[] {
           spec: {
             hostNetwork: true, hostPID: true, tolerations: [{ operator: "Exists" }],
             containers: [{
-              name: "node-exporter", image: "prom/node-exporter:v1.8.2",
+              name: "node-exporter", image: "prom/node-exporter:v1.8.2@sha256:4032c6d5bfd752342c3e631c2f1de93ba6b86c41db6b167b9a35372c139e7706",
               args: ["--path.rootfs=/host", `--web.listen-address=:${NODE_EXPORTER_PORT}`],
               ports: [{ containerPort: NODE_EXPORTER_PORT }],
               volumeMounts: [{ name: "root", mountPath: "/host", readOnly: true }],
@@ -126,7 +126,7 @@ export function monitoringObjects(d: MonitoringDeploy): object[] {
             ...pin(d.prometheusNode),
             securityContext: { runAsUser: 65534, runAsGroup: 65534, fsGroup: 65534 },
             containers: [{
-              name: "prometheus", image: "prom/prometheus:v2.55.1",
+              name: "prometheus", image: "prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3",
               args: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=7d"],
               ports: [{ containerPort: 9090 }],
               volumeMounts: [{ name: "config", mountPath: "/etc/prometheus" }, { name: "data", mountPath: "/prometheus" }],
@@ -154,7 +154,7 @@ export function monitoringObjects(d: MonitoringDeploy): object[] {
             ...pin(d.grafanaNode),
             securityContext: { fsGroup: 472 },
             containers: [{
-              name: "grafana", image: "grafana/grafana:11.3.0", ports: [{ containerPort: 3000 }],
+              name: "grafana", image: "grafana/grafana:11.3.0@sha256:a0f881232a6fb71a0554a47d0fe2203b6888fe77f4cefb7ea62bed7eb54e13c3", ports: [{ containerPort: 3000 }],
               env: [
                 { name: "GF_SECURITY_ADMIN_PASSWORD", valueFrom: { secretKeyRef: { name: "grafana-admin", key: "password" } } },
                 { name: "GF_USERS_ALLOW_SIGN_UP", value: "false" },

@@ -119,6 +119,23 @@ export const useSecurity = (nodeId: number) =>
     retry: false,
   });
 
+export interface SysctlKey {
+  key: string; description?: string; range?: string; live?: string; saved?: string; risk?: string
+  overridden_by?: string; overridden_value?: string; present?: boolean
+}
+export interface SysctlFile { path: string; ours?: boolean; settings?: string[] }
+export interface SysctlResponse { keys?: SysctlKey[]; files?: SysctlFile[]; can_change?: boolean; problem?: string; netboot?: boolean }
+
+/** The kernel settings the page offers, with live and saved values (admins only). */
+export const useSysctl = (nodeId: number) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "sysctl"],
+    queryFn: () => api.get<SysctlResponse>(`/nodes/${nodeId}/system/sysctl`),
+    enabled: valid(nodeId),
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+
 export const useDiskHealth = (nodeId: number) =>
   useQuery({
     queryKey: ["nodes", nodeId, "system", "disk-health"],
@@ -186,7 +203,7 @@ export function usePreviewPackages(nodeId: number) {
 }
 
 export interface SystemChangeRequest {
-  kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount" | "firewall" | "ssh" | "security";
+  kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount" | "firewall" | "ssh" | "security" | "sysctl";
   hostname?: string; timezone?: string; ntp_servers?: string[]; dns_servers?: string[]; dns_search?: string[]; allow_netboot?: boolean;
   interface?: string; ipv4_method?: "dhcp" | "static"; ipv4_address?: string; ipv4_gateway?: string; allow_path?: boolean;
   storage_action?: "mount" | "unmount"; device?: string; mountpoint?: string; persist?: boolean; read_only?: boolean; allow_shared?: boolean;
@@ -194,6 +211,7 @@ export interface SystemChangeRequest {
   ssh_action?: "set" | "close_old_ports" | "add_key" | "remove_key"; ssh_password_auth?: "yes" | "no"; ssh_root_login?: "no" | "prohibit-password"; ssh_port?: string;
   ssh_user?: string; ssh_key?: string; ssh_fingerprint?: string;
   security_action?: "auto_updates"; security_enabled?: "yes" | "no";
+  sysctl_action?: "set" | "remove"; sysctl_key?: string; sysctl_value?: string; ack_risk?: boolean;
 }
 export interface SystemChangePlan { summary: string; before: string; after: string; steps: string[]; warnings: string[]; refused?: string; in_fstab?: boolean; shared_kind?: string; kept_open?: string[] }
 export interface SystemChangeResult { change_id: string; kind: string; summary: string; state: string; detail?: string; deadline?: string; can_retry_rollback?: boolean }
@@ -549,5 +567,26 @@ export function useBootLineAction(nodeId: number) {
   return useMutation({
     mutationFn: (req: BootLineRequest) => api.post<BootLineView>(`/nodes/${nodeId}/system/bootline`, req),
     onSettled: (_d, _e, req) => { if (!req.dry_run) qc.invalidateQueries({ queryKey: ["nodes", nodeId, "system"] }); },
+  });
+}
+
+export interface FormatRequest { device: string; fstype: string; label?: string; confirm_name?: string; serial?: string; wwn?: string; plan_digest?: string }
+export interface FormatPlan {
+  device: string; name: string; type: string; size_bytes: number; model: string; serial: string; wwn?: string; transport?: string; removable: boolean;
+  contents: string[]; refusals: string[]; fstype: string; label: string; available_fstypes: string[]; identity_note?: string; ids?: string[]; digest: string;
+}
+export interface FormatResult { device: string; fstype: string; label: string; uuid: string; steps: string[] }
+
+/** Reads a disk and says what formatting it would destroy and whether it is allowed. Nothing is written (admins only). */
+export function usePlanFormat(nodeId: number) {
+  return useMutation({ mutationFn: (req: FormatRequest) => api.post<FormatPlan>(`/nodes/${nodeId}/system/disks/format/plan`, req) });
+}
+
+/** Erases the disk and makes a new filesystem. It cannot be undone, so the request carries the name, serial and plan digest. */
+export function useApplyFormat(nodeId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (req: FormatRequest) => api.post<FormatResult>(`/nodes/${nodeId}/system/disks/format`, req),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["nodes", nodeId, "system"] }),
   });
 }

@@ -110,7 +110,7 @@ function replicate(objects: object[], d: WebDbDeploy, meta: Meta): object[] {
         spec: {
           ...pin(d.replicaNode),
           containers: [{
-            name: "mariadb", image: "mariadb:11", ports: [{ containerPort: 3306 }],
+            name: "mariadb", image: "mariadb:11@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8", ports: [{ containerPort: 3306 }],
             args: ["--server-id=2", "--relay-log=relay-bin", "--read-only=1"],
             env: [{ name: "MARIADB_RANDOM_ROOT_PASSWORD", value: "1" }, replSecret],
             volumeMounts: [{ name: "data", mountPath: "/var/lib/mysql" }, { name: "init", mountPath: "/docker-entrypoint-initdb.d" }],
@@ -146,7 +146,7 @@ function baseObjects(d: WebDbDeploy, ns: string, meta: Meta): object[] {
           spec: {
             ...pin(d.dbNode),
             containers: [{
-              name: "mariadb", image: "mariadb:11", ports: [{ containerPort: 3306 }],
+              name: "mariadb", image: "mariadb:11@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8", ports: [{ containerPort: 3306 }],
               env: [
                 { name: "MARIADB_RANDOM_ROOT_PASSWORD", value: "1" },
                 { name: "MARIADB_DATABASE", value: d.database },
@@ -176,7 +176,7 @@ function baseObjects(d: WebDbDeploy, ns: string, meta: Meta): object[] {
           spec: {
             ...pin(d.webNode),
             containers: [{
-              name: "wordpress", image: "wordpress:latest", ports: [{ containerPort: 80 }],
+              name: "wordpress", image: "wordpress:latest@sha256:02ef7e6591ddaf2d34d17412c4b2119a49097a125739e59ff4cac4c7866e47e8", ports: [{ containerPort: 80 }],
               env: [
                 { name: "WORDPRESS_DB_HOST", value: "mariadb:3306" },
                 { name: "WORDPRESS_DB_NAME", value: d.database },

@@ -55,3 +55,56 @@ describe("NodeDeploy waiting", () => {
     expect(buildOf("web").shownPassword).toBeNull();
   });
 });
+
+describe("NodeDeploy with data left from an earlier build", () => {
+  beforeEach(() => stopWaiting("web"));
+
+  const withPending = () => {
+    const b = buildOf("web");
+    b.pending = { parts: partsFrom(placed).parts, settings: {} as never };
+    return b;
+  };
+  const seen = () => html((qc) => { for (const app of APPS_OF.web) for (const n of [1, 2]) qc.setQueryData(appStatusQuery(n, app).queryKey, { phase: "not_deployed", endpoints: [] }); });
+
+  it("asks for a choice, naming the part, and offers both ways", () => {
+    withPending().refused.add("mariadb-1");
+    const out = seen();
+    expect(out).toContain("database on n2");
+    expect(out).toContain("Reuse the data");
+    expect(out).toContain("Move it aside and start fresh");
+  });
+  it("stops asking once a choice is made", () => {
+    const b = withPending();
+    b.refused.add("mariadb-1");
+    b.dataChoice = "move_aside";
+    expect(seen()).not.toContain("Move it aside and start fresh");
+  });
+  it("forgets the choice with the build", () => {
+    const b = withPending();
+    b.refused.add("mariadb-1");
+    b.dataChoice = "reuse";
+    stopWaiting("web");
+    expect(buildOf("web").refused.size).toBe(0);
+    expect(buildOf("web").dataChoice).toBeNull();
+  });
+});
+
+describe("NodeDeploy with a database and no web server", () => {
+  beforeEach(() => stopWaiting("web"));
+  const seen = (dbRunning = true) => html((qc) => {
+    for (const app of APPS_OF.web) for (const n of [1, 2]) {
+      const there = dbRunning && app === "mariadb" && n === 2;
+      qc.setQueryData(appStatusQuery(n, app).queryKey, { phase: there ? "running" : "not_deployed", endpoints: [] });
+    }
+  });
+
+  it("lets a build interrupted by a reload be finished, asking for the password again", () => {
+    const out = seen();
+    expect(out).toContain("The web server was not started");
+    expect(out).toContain("Add the web server");
+    expect(out).toContain("Database password");
+  });
+  it("shows nothing of the kind when there is no database", () => {
+    expect(seen(false)).not.toContain("The web server was not started");
+  });
+});

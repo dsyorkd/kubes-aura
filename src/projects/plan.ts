@@ -29,7 +29,13 @@ export interface Plan {
   /** Further control plane servers; non-empty makes the cluster multi-server (HA). */
   extraServers: number[];
   workers: number[];
+  /** The cluster this plan created, remembered so resuming never mistakes another cluster of the same name for it. */
+  clusterId?: number;
 }
+
+/** The cluster this plan is building: the one it created, or (before the id was saved) the one with its name. */
+export const clusterOf = (plan: Plan, clusters: Cluster[]) =>
+  plan.clusterId !== undefined ? clusters.find((c) => c.id === plan.clusterId) : clusters.find((c) => c.name === plan.name);
 
 /** A plan with no extra servers, for callers that only deal in workers. */
 export const emptyPlan = (name: string): Plan => ({ name, extraServers: [], workers: [] });
@@ -60,8 +66,10 @@ export function suggestPlan(preset: Preset, nodes: PiNode[], name: string): Plan
 export const nodesNeeded = (preset: Preset) => serversOf(preset) + (preset.workers ?? 0);
 
 /** Plain-words problems that stop the plan from being built; empty means ready. */
-export function planProblems(plan: Plan, nodes: PiNode[], preset: Preset): string[] {
+export function planProblems(plan: Plan, nodes: PiNode[], preset: Preset, clusters: Cluster[] = []): string[] {
   const problems: string[] = [];
+  // Before the build creates anything, a name that is already taken would join these nodes to someone else's cluster.
+  if (plan.clusterId === undefined && clusters.some((c) => c.name === plan.name)) problems.push(`A cluster called "${plan.name}" already exists. Pick another name.`);
   const pool = freeNodes(nodes);
   const known = (id: number) => pool.some((n) => n.id === id);
   const all = [...(plan.controlPlane === undefined ? [] : [plan.controlPlane]), ...plan.extraServers, ...plan.workers];
@@ -99,7 +107,7 @@ export type Action =
  * servers join one at a time before the workers, as K3s recommends.
  */
 export function nextAction(plan: Plan, clusters: Cluster[], nodes: PiNode[]): Action {
-  const cluster = clusters.find((c) => c.name === plan.name);
+  const cluster = clusterOf(plan, clusters);
   if (!cluster) return { kind: "create" };
   const cp = plan.controlPlane;
   if (cp === undefined) return { kind: "failed", reason: "No control plane chosen." };
@@ -131,7 +139,7 @@ export function nextAction(plan: Plan, clusters: Cluster[], nodes: PiNode[]): Ac
 
 /** 0 to 100 for a progress bar: one unit for the cluster, one for the first server, one per other node. */
 export function progressPercent(plan: Plan, clusters: Cluster[], nodes: PiNode[]): number {
-  const cluster = clusters.find((c) => c.name === plan.name);
+  const cluster = clusterOf(plan, clusters);
   const others = [...plan.extraServers, ...plan.workers];
   const total = 2 + others.length;
   let done = 0;

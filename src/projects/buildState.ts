@@ -1,11 +1,15 @@
 import { clearOnSignOut } from "@/lib/sessionSecrets";
-import type { BuildSettings, NodePart } from "./nodeBuild";
+import type { BuildSettings, DataChoice, NodePart } from "./nodeBuild";
 
 export interface Build {
   /** What this tab is in the middle of building. */
   pending: { parts: NodePart[]; settings: BuildSettings } | null;
   /** The generated database password, shown once; kept in memory only, never in storage. */
   shownPassword: string | null;
+  /** Parts whose node still has data from an earlier build and refused to deploy over it until a choice is made. */
+  refused: Set<string>;
+  /** What the person chose to do with that data. */
+  dataChoice: DataChoice | null;
 }
 
 /**
@@ -17,7 +21,7 @@ const builds = new Map<string, Build>();
 export function buildOf(projectId: string): Build {
   let b = builds.get(projectId);
   if (!b) {
-    b = { pending: null, shownPassword: null };
+    b = { pending: null, shownPassword: null, refused: new Set(), dataChoice: null };
     builds.set(projectId, b);
   }
   return b;
@@ -30,4 +34,6 @@ export function stopWaiting(projectId: string) {
   const b = buildOf(projectId);
   b.pending = null;
   b.shownPassword = null;
+  b.refused = new Set();
+  b.dataChoice = null;
 }

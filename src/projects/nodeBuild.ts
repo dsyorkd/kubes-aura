@@ -180,16 +180,29 @@ export function siteUrl(parts: NodePart[], status: (p: NodePart) => AppStatus | 
   return front && web && web.port > 0 ? `http://${front.node.ip_address}${web.port === 80 ? "" : `:${web.port}`}/` : undefined;
 }
 
+/** How far "in front" each part is: a part is removed before the parts it needs, so nothing is left pointing at a part that is gone. */
+const FRONT: Record<PartApp, number> = { loadbalancer: 0, grafana: 0, wordpress: 1, prometheus: 1, mariadb: 2, nodeexporter: 2 };
+
+/** The parts in the order to remove them: load balancer, then web servers, then the database, whatever order the nodes are listed in. */
+export function removalOrder(parts: NodePart[]): NodePart[] {
+  return parts.map((p, i) => ({ p, i })).sort((a, b) => FRONT[a.p.app] - FRONT[b.p.app] || a.i - b.i).map((x) => x.p);
+}
+
+/** Settings to start a web server on its own against a database that is already running. The password is typed in, never kept. */
+export function webOnlySettings(db: NodePart, s: { database: string; user: string; webPort: string }, password: string): Record<string, string> {
+  return { db_host: db.node.ip_address ?? "", db_name: s.database, db_user: s.user, db_password: password, web_port: s.webPort };
+}
+
 /** Problems with the settings, in plain words. */
-export function buildProblems(s: BuildSettings): string[] {
+export function buildProblems(s: BuildSettings, hasLoadBalancer = true): string[] {
   const out: string[] = [];
   if (!/^[a-z][a-z0-9_]{0,31}$/.test(s.database)) out.push("The database name should be lowercase letters, digits and underscores, starting with a letter.");
   if (!/^[a-z][a-z0-9_]{0,31}$/.test(s.user)) out.push("The database user should be lowercase letters, digits and underscores, starting with a letter.");
-  for (const [what, v] of [["site", s.webPort], ["front door", s.lbPort]] as const) {
+  for (const [what, v] of hasLoadBalancer ? ([["site", s.webPort], ["front door", s.lbPort]] as const) : ([["site", s.webPort]] as const)) {
     const n = Number(v);
     if (!Number.isInteger(n) || n < 1 || n > 65535 || n === 53) out.push(`The ${what} port should be a number from 1 to 65535, and not 53.`);
   }
-  if (s.webPort === s.lbPort) out.push("Use different ports for the web servers and the load balancer, in case you choose to put them on one node later.");
+  if (hasLoadBalancer && s.webPort === s.lbPort) out.push("Use different ports for the web servers and the load balancer, in case you choose to put them on one node later.");
   return out;
 }
 
@@ -220,4 +233,20 @@ export function monitoringBuildProblems(s: BuildSettings): string[] {
 export function nodesTouched(parts: NodePart[]): PiNode[] {
   const seen = new Set<number>();
   return parts.filter((p) => !seen.has(p.node.id) && seen.add(p.node.id)).map((p) => p.node);
+}
+
+/** What to do with data an earlier build left on a node: use it as it is, or move it aside and start empty. */
+export type DataChoice = "reuse" | "move_aside";
+
+/** True when the controller says a node still has data from an earlier deploy and wants a choice. */
+export function isExistingData(error: unknown): boolean {
+  return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "existing_data";
+}
+
+/**
+ * Adds the choice to the settings of a part the node refused. It is sent only to parts that were refused, never to
+ * all of them, because an agent from before the setting would reject the unknown name.
+ */
+export function withDataChoice(settings: Record<string, string>, choice: DataChoice | null): Record<string, string> {
+  return choice ? { ...settings, existing_data: choice } : settings;
 }
