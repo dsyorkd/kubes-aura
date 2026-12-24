@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/client";
 import type { FirewallFamily } from "@/api/hooks";
-import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, SSHView, SecurityView, AutoUpdatesControl, autoUpdatesRequest, updateScopeText, SSHControls, SSHKeys, addKeyRequest, removeKeyRequest, keyTextProblem, CloseOldSSHPort, closeOldPortRequest, sshRequest, sshLoginHow, firewallRequest, firewallScope, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, PlanError, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
+import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, SSHView, SecurityView, AutoUpdatesControl, autoUpdatesRequest, updateScopeText, SSHControls, SSHKeys, addKeyRequest, removeKeyRequest, keyTextProblem, CloseOldSSHPort, closeOldPortRequest, sshRequest, sshLoginHow, firewallRequest, firewallScope, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, PlanError, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates, FormatPlanView, FormatCard, formatReady, formatRequest, formatInputFor, formattableDisks, diskLine } from "./NodeSystem";
 import type { SystemInventory } from "./types";
 
 const text = (el: React.ReactElement) => renderToString(el).split("<!-- -->").join("");
@@ -607,5 +607,54 @@ describe("what automatic updates will install", () => {
     expect(updateScopeText(apt)).toContain("not always security only");
     expect(updateScopeText({ tool: "dnf-automatic", installed: true })).toContain("could not say which updates");
     expect(updateScopeText({ tool: "none", installed: false })).toBe("");
+  });
+});
+
+describe("Format a disk", () => {
+  const plan = { device: "/dev/sdb", name: "sdb", type: "disk", size_bytes: 1000204886016, model: "WD Blue", serial: "WD-1234", removable: false,
+    contents: ['sdb1, ext4 "photos", 500.0 GB', 'sdb2, ntfs "backup"'], refusals: [] as string[], fstype: "ext4", label: "data", available_fstypes: ["ext4", "xfs"], digest: "abc" };
+  it("shows the model, serial number and everything that would be erased", () => {
+    const t = text(<FormatPlanView plan={plan} onApply={() => {}} />);
+    expect(t).toContain("WD Blue");
+    expect(t).toContain("WD-1234");
+    expect(t).toContain("photos");
+    expect(t).toContain("backup");
+    expect(t).toContain("cannot be undone");
+    expect(t).toContain("Type the disk");
+  });
+  it("needs the exact name and offers nothing when the node refuses the disk", () => {
+    expect(formatReady(plan, "")).toBe(false);
+    expect(formatReady(plan, "SDB")).toBe(false);
+    expect(formatReady(plan, "/dev/sdb")).toBe(false);
+    expect(formatReady(plan, "sdb")).toBe(true);
+    const refused = { ...plan, refusals: ["sdb1 holds system or boot files (it is mounted at /boot/firmware)"] };
+    expect(formatReady(refused, "sdb")).toBe(false);
+    const t = text(<FormatPlanView plan={refused} onApply={() => {}} />);
+    expect(t).toContain("not formatted from here");
+    expect(t).toContain("boot files");
+    expect(t).not.toContain("Erase and format");
+    expect(t).not.toContain("Type the disk");
+  });
+  it("sends the name, the serial number shown and the plan's digest", () => {
+    expect(formatRequest(plan, "sdb")).toEqual({ device: "/dev/sdb", fstype: "ext4", label: "data", confirm_name: "sdb", serial: "WD-1234", plan_digest: "abc" });
+    expect(formatRequest({ ...plan, serial: "", label: "" }, "sdb")).toMatchObject({ serial: "", label: undefined });
+  });
+  it("forgets the typed name when the plan changes", () => {
+    const saved = { digest: "abc", typed: "sdb" };
+    expect(formatInputFor(saved, plan)).toEqual(saved);
+    expect(formatInputFor(saved, { ...plan, digest: "other" })).toEqual({ digest: "other", typed: "" });
+  });
+  it("offers whole disks only and says so when a disk reports no serial number", () => {
+    const disks = formattableDisks({ block_devices: [
+      { name: "sda", path: "/dev/sda", type: "disk", children: [{ name: "sda1", path: "/dev/sda1", type: "part" }] },
+      { name: "sdb", path: "/dev/sdb", type: "disk", model: "WD Blue", size_bytes: 1000204886016 },
+      { name: "loop0", path: "/dev/loop0", type: "loop" },
+    ] } as SystemInventory);
+    expect(disks.map((d) => d.name)).toEqual(["sda", "sdb"]);
+    expect(diskLine(disks[1])).toContain("WD Blue");
+    const t = text(<FormatPlanView plan={{ ...plan, serial: "", identity_note: "this disk reports no serial number, so it is recognised by its model, size and contents only" }} onApply={() => {}} />);
+    expect(t).toContain("none reported");
+    expect(t).toContain("no serial number");
+    expect(text(<QueryClientProvider client={new QueryClient()}><FormatCard nodeId={1} inv={{ block_devices: [] } as SystemInventory} /></QueryClientProvider>)).toContain("No whole disks found");
   });
 });
