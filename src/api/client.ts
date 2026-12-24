@@ -200,8 +200,13 @@ async function endSessionOnServer(): Promise<boolean> {
   try {
     let res = access ? await post("/auth/logout", access) : null;
     if ((!res || res.status === 401) && signedIn) {
-      // The access token had expired: get a fresh one with the saved refresh token or the cookie, then log out with it.
-      const r = await post("/auth/refresh", null, refresh ? { refresh_token: refresh } : undefined);
+      if (!refresh) {
+        // The refresh token is an HttpOnly cookie: the controller ends the session it belongs to, with no access token.
+        const r = await post("/auth/signout", null);
+        return r.ok || r.status === 401 || r.status === 404; // 404: an older controller, which has no cookie to clear
+      }
+      // The access token had expired: get a fresh one with the saved refresh token, then log out with it.
+      const r = await post("/auth/refresh", null, { refresh_token: refresh });
       if (r.status === 401 || r.status === 400) return true; // already invalid on the controller
       if (!r.ok) return false;
       const pair = (await r.json()) as TokenPair;

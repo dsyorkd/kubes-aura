@@ -336,4 +336,14 @@ describe("api client with the refresh token in a cookie", () => {
     await expect(logoutEverywhere()).resolves.toBeUndefined();
     expect(fetchMock.mock.calls[2][0]).toContain("/auth/logout-all");
   });
+
+  it("signs out with the cookie alone when the access token has expired", async () => {
+    const { logoutOnServer } = await import("./client");
+    localStorage.setItem("pi-controller.signed-in", "1"); // a reload: no access token in memory, no token to read
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(logoutOnServer()).resolves.toBe(true);
+    expect(fetchMock.mock.calls).toHaveLength(1);
+    expect(fetchMock.mock.calls[0][0]).toContain("/auth/signout");
+  });
 });
