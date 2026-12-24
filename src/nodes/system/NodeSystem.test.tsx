@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/client";
-import { changeRequest, StuckChange, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
+import { changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
 import type { SystemInventory } from "./types";
 
 const text = (el: React.ReactElement) => renderToString(el).split("<!-- -->").join("");
@@ -154,6 +154,29 @@ describe("system changes", () => {
     expect(bad).toContain("amber");
     expect(bad).not.toContain("emerald");
     expect(text(<ChangeOutcome error={new Error("the change was applied but could not be checked")} />)).toContain("could not be checked");
+  });
+});
+
+describe("disk health", () => {
+  it("shows each disk's verdict and why", () => {
+    const out = text(<DiskHealthView data={{ smartctl_installed: true, disks: [
+      { device: "/dev/sda", model: "Samsung SSD 860", verdict: "ok", temperature_c: 34, power_on_hours: 2400, percent_used: -1 },
+      { device: "/dev/nvme0n1", verdict: "warning", percent_used: 93, notes: ["the drive has used 93% of its rated life"] },
+    ] }} />);
+    expect(out).toContain("/dev/sda");
+    expect(out).toContain("34 °C");
+    expect(out).toContain("100 days");
+    expect(out).toContain("93% used");
+    expect(out).toContain("rated life");
+  });
+  it("says why nothing was read", () => {
+    const out = text(<DiskHealthView data={{ smartctl_installed: false, message: "smartctl (the smartmontools package) is not installed" }} />);
+    expect(out).toContain("smartmontools");
+    expect(out).not.toContain("No disks to check");
+  });
+  it("says how old the reading is", () => {
+    expect(text(<DiskHealthView data={{ smartctl_installed: true, age_seconds: 400, disks: [{ device: "/dev/sda", verdict: "ok" }] }} />)).toContain("read 7 min ago");
+    expect(text(<DiskHealthView data={{ smartctl_installed: true, age_seconds: 20, disks: [{ device: "/dev/sda", verdict: "ok" }] }} />)).toContain("read just now");
   });
 });
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import clsx from "clsx";
-import { useApplySystemChange, useLatestSystemChange, usePlanSystemChange, usePackageJob, usePreviewPackages, useNodeSystem, useServiceAction, useServiceLogs, useStartPackageJob, type PackagePreview, type ServiceActionName, type SystemChangePlan, type SystemChangeRequest, type SystemChangeResult } from "@/api/hooks";
+import { useApplySystemChange, useDiskHealth, useRefreshDiskHealth, type DiskHealthResponse, useLatestSystemChange, usePlanSystemChange, usePackageJob, usePreviewPackages, useNodeSystem, useServiceAction, useServiceLogs, useStartPackageJob, type PackagePreview, type ServiceActionName, type SystemChangePlan, type SystemChangeRequest, type SystemChangeResult } from "@/api/hooks";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/auth/AuthContext";
 import { ApiError } from "@/api/client";
@@ -51,7 +51,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
           </button>
         ))}
       </nav>
-      {section === "Storage" && <Storage inv={inv} />}
+      {section === "Storage" && <><DiskHealthCard nodeId={nodeId} /><Storage inv={inv} /></>}
       {section === "Services" && <ServicesWithActions inv={inv} nodeId={nodeId} />}
       {section === "Updates" && <><Updates inv={inv} />{can("admin") && inv.package_manager && <PackageActions nodeId={nodeId} inv={inv} />}</>}
       {section === "Time and DNS" && <><TimeAndDns inv={inv} />{can("admin") && <SystemChanges nodeId={nodeId} inv={inv} />}</>}
@@ -211,6 +211,54 @@ export function Storage({ inv }: { inv: SystemInventory }) {
         )}
       </Card>
     </div>
+  );
+}
+
+/** Disk health from the disks' own SMART data, with how old the reading is and a Refresh. */
+export function DiskHealthCard({ nodeId }: { nodeId: number }) {
+  const q = useDiskHealth(nodeId);
+  const refresh = useRefreshDiskHealth(nodeId);
+  const [lastClick, setLastClick] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 5000); return () => clearInterval(t); }, []);
+  if (q.isLoading) return <Card title="Disk health"><Empty>Reading the disks…</Empty></Card>;
+  if (q.error || !q.data) return <Card title="Disk health"><ErrorState error={q.error ?? new Error("No answer")} /></Card>;
+  const wait = now - lastClick < 60_000;
+  return (
+    <DiskHealthView data={q.data} action={
+      <Button variant="outline" disabled={refresh.isPending || wait} onClick={() => { setLastClick(Date.now()); refresh.mutate(); }}>
+        <RefreshCw size={14} className={clsx("mr-1 inline", refresh.isPending && "animate-spin")} />Refresh
+      </Button>
+    } />
+  );
+}
+
+/** "read just now", "read 7 min ago". */
+export function readAge(seconds?: number): string {
+  if (seconds == null) return "";
+  if (seconds < 60) return "read just now";
+  const m = Math.round(seconds / 60);
+  return m < 60 ? `read ${m} min ago` : `read ${Math.round(m / 60)} h ago`;
+}
+
+const VERDICT_TONE = { ok: "active", warning: "degraded", failing: "failed", asleep: "pending", unknown: "pending" } as const;
+
+export function DiskHealthView({ data, action }: { data: DiskHealthResponse; action?: React.ReactNode }) {
+  const disks = data.disks ?? [];
+  return (
+    <Card title="Disk health" action={<div className="flex items-center gap-3 text-xs text-slate-400">{readAge(data.age_seconds)}{action}</div>}>
+      {data.message && <p className="mb-2 text-sm text-amber-300">{data.message}</p>}
+      {disks.length === 0 ? (data.message ? null : <Empty>No disks to check.</Empty>) : (
+        <DataTable rows={disks} rowKey={(d) => d.device} columns={[
+          { header: "Disk", cell: (d) => <><span className="font-mono">{d.device}</span>{d.model && <span className="ml-2 text-slate-400">{d.model}</span>}</> },
+          { header: "Health", cell: (d) => <StatusBadge status={VERDICT_TONE[d.verdict] ?? "pending"} label={d.verdict} /> },
+          { header: "Temperature", cell: (d) => (d.temperature_c ? `${d.temperature_c} °C` : "–") },
+          { header: "Powered on", cell: (d) => (d.power_on_hours ? `${Math.round(d.power_on_hours / 24)} days` : "–") },
+          { header: "Wear", cell: (d) => (d.percent_used != null && d.percent_used >= 0 ? `${d.percent_used}% used` : "–") },
+          { header: "Notes", cell: (d) => (d.notes ?? []).join("; ") || "–" },
+        ]} />
+      )}
+    </Card>
   );
 }
 
