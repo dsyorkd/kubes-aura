@@ -156,3 +156,19 @@ describe("system changes", () => {
     expect(text(<ChangeOutcome error={new Error("the change was applied but could not be checked")} />)).toContain("could not be checked");
   });
 });
+
+describe("network device changes", () => {
+  it("builds a request for DHCP and for a fixed address", () => {
+    expect(changeRequest("network", { text: "eth1", search: "" }, false)).toEqual({ kind: "network", interface: "eth1", ipv4_method: "dhcp" });
+    expect(changeRequest("network", { text: "eth1", search: "", method: "static", address: " 10.1.0.50/24 ", gateway: "10.1.0.1", allowPath: true }, false))
+      .toEqual({ kind: "network", interface: "eth1", ipv4_method: "static", ipv4_address: "10.1.0.50/24", ipv4_gateway: "10.1.0.1", allow_path: true });
+  });
+  it("needs an interface, and an address when it is fixed", () => {
+    expect(changeRequest("network", { text: " ", search: "" }, false)).toBeNull();
+    expect(changeRequest("network", { text: "eth1", search: "", method: "static", address: "" }, false)).toBeNull();
+  });
+  it("drops the address fields when the method is DHCP", () => {
+    expect(changeRequest("network", { text: "eth1", search: "", method: "dhcp", address: "10.1.0.50/24", gateway: "10.1.0.1" }, false))
+      .toEqual({ kind: "network", interface: "eth1", ipv4_method: "dhcp" });
+  });
+});
