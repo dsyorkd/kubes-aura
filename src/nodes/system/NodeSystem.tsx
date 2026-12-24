@@ -867,7 +867,7 @@ export function CloseOldSSHPort({ nodeId, ports }: { nodeId: number; ports: numb
   const reset = () => { plan.reset(); apply.reset(); };
   return (
     <Card title="Close the old SSH port">
-      <p className="text-sm text-slate-300">sshd listens on port {ports.join(" and ")}. After you have logged in on the port you want to keep, from a new connection, close the others. Open sessions stay connected.</p>
+      <p className="text-sm text-slate-300">sshd listens on port {ports.join(" and ")}. After you have logged in on the port you want to keep, from a new connection, close the others. Open sessions stay connected. The node refuses while its firewall does not let the kept port in, or while every open session is on a port that would close; the reason is shown when you review.</p>
       <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
         <select aria-label="Port to keep" value={keep ?? ""} onChange={(e) => { setKeep(e.target.value ? Number(e.target.value) : null); reset(); }} className="rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1.5">
           <option value="">Choose the port to keep</option>

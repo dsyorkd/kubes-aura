@@ -481,5 +481,11 @@ describe("closing the old SSH port", () => {
     expect(out).toContain("port 22 and 2222");
     expect(out).toContain("Keep 2222");
     expect(out).toContain("Open sessions stay connected");
+    expect(out).toContain("refuses while its firewall");
+  });
+  it("shows the reason when the node refuses", () => {
+    const out = text(<ChangePlan plan={{ summary: "Close the old SSH port", before: "", after: "", steps: [], warnings: [], refused: "every open SSH session is on a port that would be closed" }} onApply={() => undefined} />);
+    expect(out).toContain("every open SSH session is on a port that would be closed");
+    expect(out).toContain("disabled");
   });
 });
