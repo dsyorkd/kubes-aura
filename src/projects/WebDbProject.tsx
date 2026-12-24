@@ -9,6 +9,8 @@ import { PROJECTS, usableNodes } from "./catalog";
 import { verdict } from "./placement";
 import { failureHint, isPresent, phaseLabel } from "./pihole";
 import { dbSettings, formProblems, nextStep, siteUrl, summary, webSettings, type WebDbForm } from "./webdb";
+import { FirstOpenerWarning } from "./FirstOpenerWarning";
+import { messageOf, removeInOrder } from "./removeInOrder";
 import { clearOnSignOut } from "@/lib/sessionSecrets";
 
 const DB = "mariadb";
@@ -203,10 +205,15 @@ function Overview(props: { dbNode: PiNode; db: AppStatus; webNode?: PiNode; web?
     shownPassword = null;
     onChange();
   }
-  function removeAll(purge: boolean) {
-    const jobs = [{ nodeId: dbNode.id, app: DB, purge }, ...(webNode ? [{ nodeId: webNode.id, app: WEB, purge }] : [])];
+  const [removeFailure, setRemoveFailure] = useState<string | null>(null);
+  async function removeAll(purge: boolean) {
+    // The web server first and the database last, one at a time: a database is never removed while its site is still there.
+    const jobs = [...(webNode ? [{ nodeId: webNode.id, app: WEB, purge }] : []), { nodeId: dbNode.id, app: DB, purge }];
     plan = null;
-    jobs.forEach((j) => remove.mutate(j, { onSuccess: () => { forget(); setConfirming(false); } }));
+    setRemoveFailure(null);
+    const res = await removeInOrder(jobs, (j) => remove.mutateAsync(j));
+    if (res) setRemoveFailure(`${res.failed.app === DB ? "The database" : "The web server"} could not be removed: ${messageOf(res.error)}.${res.notRun.length > 0 ? " Nothing after it was removed." : ""}`);
+    else { forget(); setConfirming(false); }
   }
 
   return (
@@ -227,6 +234,7 @@ function Overview(props: { dbNode: PiNode; db: AppStatus; webNode?: PiNode; web?
               {s.message && <p className="break-words font-mono text-xs">{s.message}</p>}
             </div>
           ))}
+          {web?.phase === "running" && url && <FirstOpenerWarning />}
           {web?.phase === "running" && url && (
             <a className="inline-flex items-center gap-1 text-indigo-600 hover:underline dark:text-indigo-400" href={url} target="_blank" rel="noreferrer">
               Open the site and finish WordPress setup <ExternalLink size={14} aria-hidden />
@@ -260,7 +268,7 @@ function Overview(props: { dbNode: PiNode; db: AppStatus; webNode?: PiNode; web?
           ) : (
             <div className="space-y-3 text-sm">
               <p>Remove the web server and the database?</p>
-              {remove.error && <ErrorState error={remove.error} />}
+              {removeFailure && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{removeFailure}</p>}
               <div className="flex flex-wrap gap-2">
                 <Button variant="danger" disabled={remove.isPending} onClick={() => removeAll(false)}>Remove, keep my data</Button>
                 <Button variant="danger" disabled={remove.isPending} onClick={() => removeAll(true)}>Remove and delete everything</Button>

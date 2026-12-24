@@ -4,7 +4,7 @@ import { ExternalLink } from "lucide-react";
 import { appStatusQuery, useDeployApp, useRemoveApp } from "@/api/hooks";
 import type { AppStatus, PiNode } from "@/api/types";
 import { useAuth } from "@/auth/AuthContext";
-import { Button, ErrorState, Field, StatusBadge, inputClass } from "@/components/ui";
+import { Button, Field, StatusBadge, inputClass } from "@/components/ui";
 import { makePassword } from "./k8sdeploy";
 import {
   APPS_OF, buildProblems, kindOf, labelOfApp, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, settingsFor, siteUrl, withoutBindAddress,
@@ -16,6 +16,8 @@ import { failureHint, isPresent, phaseLabel } from "./pihole";
 import type { NodePlan } from "./placement";
 import { buildOf, stopWaiting } from "./buildState";
 import { watchState } from "./deployState";
+import { FirstOpenerWarning } from "./FirstOpenerWarning";
+import { messageOf, removeInOrder } from "./removeInOrder";
 
 const badge = (s?: AppStatus) => (s?.phase === "running" ? "ready" : s?.phase === "failed" ? "failed" : s?.phase === "stopped" ? "maintenance" : "provisioning");
 
@@ -39,6 +41,8 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
   const [, redraw] = useState(0);
   const [form, setForm] = useState({ database: "app", user: "app", webPort: "8082", lbPort: "8085", exporterPort: "19100", promPort: "9090", grafanaPort: "3000", reach: "auto" as "auto" | "all" });
   const [confirming, setConfirming] = useState(false);
+  const [failures, setFailures] = useState<string[]>([]); // every deploy or removal that failed, not just the last
+  const addProblem = (m: string) => setFailures((l) => (l.includes(m) ? l : [...l, m]));
   const [skip, setSkip] = useState<Set<number>>(new Set()); // nodes the user left out of monitoring
   const toggleSkip = (id: number) => setSkip((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
   const requested = useRef(new Set<string>());
@@ -64,15 +68,13 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
       if (requested.current.has(part.key)) continue;
       requested.current.add(part.key);
       const settings = settingsFor(part, pending.parts, pending.settings);
-      deploy.mutate({ nodeId: part.node.id, app: part.app, settings }, {
-        onError: (error) => {
-          const older = withoutBindAddress(settings, error); // an agent from before the bind_address setting
-          if (older) {
-            olderAgents.add(part.node.name);
-            redraw((n) => n + 1);
-            deploy.mutate({ nodeId: part.node.id, app: part.app, settings: older });
-          }
-        },
+      const named = (e: unknown) => addProblem(`${part.label} on ${part.node.name} could not be started: ${messageOf(e)}`);
+      deploy.mutateAsync({ nodeId: part.node.id, app: part.app, settings }).catch((error) => {
+        const older = withoutBindAddress(settings, error); // an agent from before the bind_address setting
+        if (!older) return named(error);
+        olderAgents.add(part.node.name);
+        redraw((n) => n + 1);
+        return deploy.mutateAsync({ nodeId: part.node.id, app: part.app, settings: older }).catch(named);
       });
     }
   }, [step, deploy, pending]);
@@ -94,13 +96,18 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
     build.shownPassword = password;
     requested.current = new Set();
     olderAgents.clear();
+    setFailures([]);
     build.pending = { parts: wanted.parts, settings: { ...form, password, replPassword, dashboard: monitoring ? JSON.stringify(NODE_DASHBOARD) : undefined } };
     redraw((n) => n + 1);
   }
-  function removeAll(purge: boolean) {
+  async function removeAll(purge: boolean) {
     build.pending = null;
-    const jobs = found.slice().reverse(); // the front door first, the database last
-    jobs.forEach((p) => remove.mutate({ nodeId: p.node.id, app: p.app, purge }, { onSuccess: () => { build.shownPassword = null; setConfirming(false); redraw((n) => n + 1); } }));
+    setFailures([]);
+    const jobs = found.slice().reverse(); // the front door first, the database last, one at a time
+    const res = await removeInOrder(jobs, (p) => remove.mutateAsync({ nodeId: p.node.id, app: p.app, purge }));
+    if (res) addProblem(`${res.failed.label} on ${res.failed.node.name} could not be removed: ${messageOf(res.error)}.${res.notRun.length > 0 ? " Nothing after it was removed." : ""}`);
+    else { build.shownPassword = null; setConfirming(false); }
+    redraw((n) => n + 1);
   }
 
   if (!pending && found.length === 0 && watch.loading.length > 0) {
@@ -163,7 +170,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
             : "We start the database first, then the web servers once it runs, then the load balancer pointed at them. Each runs in Docker, installed first if missing, so the first time can take several minutes. A database password is made for you."}
         </p>
         {problems.length > 0 && <ul role="alert" className="list-disc pl-5 text-sm text-amber-700 dark:text-amber-400">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
-        {deploy.error && <ErrorState error={deploy.error} />}
+        {failures.map((m) => <p key={m} role="alert" className="text-sm text-red-700 dark:text-red-400">{m}</p>)}
         <Button disabled={problems.length > 0} onClick={start}>Build it on these nodes</Button>
       </div>
     );
@@ -176,7 +183,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
 
   return (
     <div className="space-y-4">
-      {deploy.error && <ErrorState error={deploy.error} />}
+      {failures.map((m) => <p key={m} role="alert" className="text-sm text-red-700 dark:text-red-400">{m}</p>)}
       {olderAgents.size > 0 && (
         <p role="note" className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300">
           {[...olderAgents].join(", ")} {olderAgents.size === 1 ? "has" : "have"} an older agent, so the monitoring app{olderAgents.size === 1 ? "" : "s"} there listen{olderAgents.size === 1 ? "s" : ""} on every network interface until the agent is updated.
@@ -211,6 +218,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
           <p>The build stops here. Remove everything and try again once that is fixed.</p>
         </div>
       ))}
+      {allRunning && url && !monitoring && <FirstOpenerWarning />}
       {allRunning && url && (
         <a className="inline-flex items-center gap-1 text-sm text-indigo-600 hover:underline dark:text-indigo-400" href={url} target="_blank" rel="noreferrer">
           {monitoring ? "Open Grafana" : "Open the site and finish WordPress setup"} <ExternalLink size={14} aria-hidden />
@@ -233,7 +241,6 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
           </div>
         )
       )}
-      {remove.error && <ErrorState error={remove.error} />}
     </div>
   );
 }
