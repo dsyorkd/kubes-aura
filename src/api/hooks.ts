@@ -40,17 +40,30 @@ export interface DiskHealthRow {
   device: string; model?: string; protocol?: string; verdict: "ok" | "warning" | "failing" | "asleep" | "unknown";
   temperature_c?: number; power_on_hours?: number; percent_used?: number; notes?: string[];
 }
-export interface DiskHealthResponse { disks?: DiskHealthRow[]; smartctl_installed: boolean; message?: string }
+export interface DiskHealthResponse { disks?: DiskHealthRow[]; smartctl_installed: boolean; message?: string; age_seconds?: number }
 
-/** What each disk's own SMART data says. It reads only, and never wakes a sleeping disk. */
+/**
+ * What each disk's own SMART data says. The node keeps a reading for ten minutes and says how old it is, so
+ * opening the page, focusing the window and polling cost nothing; Refresh asks for a new one (at most once a
+ * minute on the node's side).
+ */
 export const useDiskHealth = (nodeId: number) =>
   useQuery({
     queryKey: ["nodes", nodeId, "system", "disk-health"],
     queryFn: () => api.get<DiskHealthResponse>(`/nodes/${nodeId}/system/disks/health`),
     enabled: valid(nodeId),
     refetchInterval: 5 * 60_000,
+    refetchOnWindowFocus: false,
     retry: false,
   });
+
+export function useRefreshDiskHealth(nodeId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.get<DiskHealthResponse>(`/nodes/${nodeId}/system/disks/health?refresh=1`),
+    onSuccess: (data) => qc.setQueryData(["nodes", nodeId, "system", "disk-health"], data),
+  });
+}
 
 export type ServiceActionName = "start" | "stop" | "restart" | "enable" | "disable";
 
@@ -101,8 +114,9 @@ export function usePreviewPackages(nodeId: number) {
 }
 
 export interface SystemChangeRequest {
-  kind: "hostname" | "timezone" | "ntp" | "dns";
+  kind: "hostname" | "timezone" | "ntp" | "dns" | "network";
   hostname?: string; timezone?: string; ntp_servers?: string[]; dns_servers?: string[]; dns_search?: string[]; allow_netboot?: boolean;
+  interface?: string; ipv4_method?: "dhcp" | "static"; ipv4_address?: string; ipv4_gateway?: string; allow_path?: boolean;
 }
 export interface SystemChangePlan { summary: string; before: string; after: string; steps: string[]; warnings: string[]; refused?: string }
 export interface SystemChangeResult { change_id: string; kind: string; summary: string; state: string; detail?: string; deadline?: string }
@@ -121,6 +135,23 @@ export function useApplySystemChange(nodeId: number) {
   return useMutation({
     mutationFn: (req: SystemChangeRequest) => api.post<SystemChangeResult>(`/nodes/${nodeId}/system/changes`, req),
     onSettled: () => qc.invalidateQueries({ queryKey: ["nodes", nodeId, "system"] }),
+  });
+}
+
+/** The newest change on the node, so one that is waiting, rolling back or stuck stays visible. */
+export function useLatestSystemChange(nodeId: number) {
+  return useQuery({
+    queryKey: ["nodes", nodeId, "system", "latest-change"],
+    queryFn: async () => {
+      try {
+        return await api.get<SystemChangeResult>(`/nodes/${nodeId}/system/changes/latest`);
+      } catch {
+        return null; // no change has been made on this node yet
+      }
+    },
+    enabled: valid(nodeId),
+    refetchInterval: (q) => (["pending_confirm", "reverting", "applying"].includes(q.state.data?.state ?? "") ? 5_000 : 60_000),
+    retry: false,
   });
 }
 

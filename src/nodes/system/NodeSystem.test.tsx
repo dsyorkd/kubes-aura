@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/client";
-import { changeRequest, DiskHealthView, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
+import { changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
 import type { SystemInventory } from "./types";
 
 const text = (el: React.ReactElement) => renderToString(el).split("<!-- -->").join("");
@@ -173,5 +173,40 @@ describe("disk health", () => {
     const out = text(<DiskHealthView data={{ smartctl_installed: false, message: "smartctl (the smartmontools package) is not installed" }} />);
     expect(out).toContain("smartmontools");
     expect(out).not.toContain("No disks to check");
+  });
+  it("says how old the reading is", () => {
+    expect(text(<DiskHealthView data={{ smartctl_installed: true, age_seconds: 400, disks: [{ device: "/dev/sda", verdict: "ok" }] }} />)).toContain("read 7 min ago");
+    expect(text(<DiskHealthView data={{ smartctl_installed: true, age_seconds: 20, disks: [{ device: "/dev/sda", verdict: "ok" }] }} />)).toContain("read just now");
+  });
+});
+
+describe("network device changes", () => {
+  it("builds a request for DHCP and for a fixed address", () => {
+    expect(changeRequest("network", { text: "eth1", search: "" }, false)).toEqual({ kind: "network", interface: "eth1", ipv4_method: "dhcp" });
+    expect(changeRequest("network", { text: "eth1", search: "", method: "static", address: " 10.1.0.50/24 ", gateway: "10.1.0.1", allowPath: true }, false))
+      .toEqual({ kind: "network", interface: "eth1", ipv4_method: "static", ipv4_address: "10.1.0.50/24", ipv4_gateway: "10.1.0.1", allow_path: true });
+  });
+  it("needs an interface, and an address when it is fixed", () => {
+    expect(changeRequest("network", { text: " ", search: "" }, false)).toBeNull();
+    expect(changeRequest("network", { text: "eth1", search: "", method: "static", address: "" }, false)).toBeNull();
+  });
+  it("drops the address fields when the method is DHCP", () => {
+    expect(changeRequest("network", { text: "eth1", search: "", method: "dhcp", address: "10.1.0.50/24", gateway: "10.1.0.1" }, false))
+      .toEqual({ kind: "network", interface: "eth1", ipv4_method: "dhcp" });
+  });
+});
+
+describe("a change that did not end well", () => {
+  it("shows a rollback that is still going and one that gave up", () => {
+    const going = text(<StuckChange result={{ change_id: "1", kind: "dns", summary: "Use these DNS servers: 9.9.9.9", state: "reverting", detail: "rolling back is not finished, trying again in 15s" }} />);
+    expect(going).toContain("reverting");
+    expect(going).toContain("trying again");
+    const failed = text(<StuckChange result={{ change_id: "2", kind: "network", summary: "Change eth1", state: "failed", detail: "The node may still be on the new setting" }} />);
+    expect(failed).toContain("failed");
+    expect(failed).toContain("still be on the new setting");
+  });
+  it("shows nothing for a change that ended well or no change", () => {
+    expect(text(<StuckChange result={{ change_id: "3", kind: "dns", summary: "x", state: "confirmed" }} />)).toBe("");
+    expect(text(<StuckChange />)).toBe("");
   });
 });
