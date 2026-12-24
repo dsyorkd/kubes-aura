@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/client";
-import { SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
+import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
 import type { SystemInventory } from "./types";
 
 const text = (el: React.ReactElement) => renderToString(el).split("<!-- -->").join("");
@@ -262,5 +262,26 @@ describe("a disk another machine may use", () => {
     const base = { action: "mount" as const, device: "/dev/sda1", mountpoint: "/mnt/data", persist: false, readOnly: false };
     expect(mountRequest(base)?.allow_shared).toBeUndefined();
     expect(mountRequest({ ...base, allowShared: true })?.allow_shared).toBe(true);
+  });
+});
+
+describe("firewall view", () => {
+  it("shows what is filtering, the policy, the rules and what listens", () => {
+    const out = text(<FirewallView data={{
+      backend: "ufw", active: true, installed: ["ufw", "iptables"], default_incoming: "deny", default_outgoing: "allow",
+      rules: [{ text: "22/tcp", action: "allow", port: "22", protocol: "tcp", direction: "in" }, { text: "x", action: "deny", port: "5353", protocol: "udp", source: "10.0.0.0/8" }],
+      listening: [{ protocol: "tcp", address: "0.0.0.0", port: 22, process: "sshd" }],
+    }} />);
+    expect(out).toContain("ufw is filtering");
+    expect(out).toContain("Incoming traffic is blocked");
+    expect(out).toContain("10.0.0.0/8");
+    expect(out).toContain("sshd");
+    expect(out).toContain("Found on the node: ufw, iptables");
+  });
+  it("says plainly when nothing is filtering", () => {
+    const out = text(<FirewallView data={{ backend: "none", active: false, warnings: ["No firewall tool is installed so every port is reachable"], listening: [] }} />);
+    expect(out).toContain("no firewall");
+    expect(out).toContain("every port is reachable");
+    expect(out).toContain("Nothing to list");
   });
 });

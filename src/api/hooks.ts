@@ -47,6 +47,23 @@ export interface DiskHealthResponse { disks?: DiskHealthRow[]; smartctl_installe
  * opening the page, focusing the window and polling cost nothing; Refresh asks for a new one (at most once a
  * minute on the node's side).
  */
+export interface FirewallRule { text: string; action: string; port?: string; protocol?: string; source?: string; direction?: string }
+export interface ListeningPort { protocol: string; address: string; port: number; process?: string }
+export interface FirewallResponse {
+  backend: string; active: boolean; installed?: string[]; default_incoming?: string; default_outgoing?: string
+  rules?: FirewallRule[]; raw?: string[]; listening?: ListeningPort[]; warnings?: string[]; truncated?: boolean
+}
+
+/** The node's firewall and what is listening on it (admins only). Read only. */
+export const useFirewall = (nodeId: number) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "firewall"],
+    queryFn: () => api.get<FirewallResponse>(`/nodes/${nodeId}/system/firewall`),
+    enabled: valid(nodeId),
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+
 export const useDiskHealth = (nodeId: number) =>
   useQuery({
     queryKey: ["nodes", nodeId, "system", "disk-health"],
