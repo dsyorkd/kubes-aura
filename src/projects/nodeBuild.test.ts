@@ -74,6 +74,24 @@ describe("siteUrl and buildProblems", () => {
   });
 });
 
+describe("a node that has not answered", () => {
+  it("is waited for, never taken to mean the part is not deployed", () => {
+    // What a page that merely hasn't heard back yet sees: every status still loading.
+    const unheard: Phases = Object.fromEntries(four.map((p) => [p.key, "unknown" as const]));
+    const st = nextStep(four, unheard);
+    expect(st.kind).toBe("wait");
+    expect((st as { why: string }).why).toMatch(/Waiting to hear from n\d/);
+  });
+  it("holds back everything while any node is still unheard, even if the database is known to be missing", () => {
+    const ph: Phases = { "mariadb-1": "not_deployed", "wordpress-1": "unknown", "wordpress-2": "not_deployed", "loadbalancer-1": "not_deployed" };
+    expect(nextStep(four, ph).kind).toBe("wait");
+  });
+  it("is deployed only once the nodes say it is not there", () => {
+    const ph: Phases = Object.fromEntries(four.map((p) => [p.key, "not_deployed" as const]));
+    expect(nextStep(four, ph)).toMatchObject({ kind: "deploy" });
+  });
+});
+
 describe("primary and replica", () => {
   const five = partsFrom(planOnNodes(layoutComponents(project, layout("five")), nodes).placed).parts;
   const dbs = five.filter((p) => p.app === "mariadb");

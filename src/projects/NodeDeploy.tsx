@@ -14,7 +14,8 @@ import { usableNodes } from "./catalog";
 import { NODE_DASHBOARD } from "./k8smonitoring";
 import { failureHint, isPresent, phaseLabel } from "./pihole";
 import type { NodePlan } from "./placement";
-import { clearOnSignOut } from "@/lib/sessionSecrets";
+import { buildOf, stopWaiting } from "./buildState";
+import { watchState } from "./deployState";
 
 const badge = (s?: AppStatus) => (s?.phase === "running" ? "ready" : s?.phase === "failed" ? "failed" : s?.phase === "stopped" ? "maintenance" : "provisioning");
 
@@ -22,15 +23,14 @@ const badge = (s?: AppStatus) => (s?.phase === "running" ? "ready" : s?.phase ==
  * What this tab is in the middle of building. The password is kept in memory only: the controller never stores it,
  * so a reload loses it, and the parts already on the nodes are then shown as they are.
  */
-let pending: { parts: NodePart[]; settings: BuildSettings } | null = null;
-let shownPassword: string | null = null;
-clearOnSignOut(() => { pending = null; shownPassword = null; });
 /** Nodes whose agent refused the bind_address setting, so their app listens on every interface until the agent is updated. */
 const olderAgents = new Set<string>();
 
 /** Builds Web + Database (+ Load balancer) across the chosen nodes, one step at a time, and follows it to the end. */
 export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan; nodes: PiNode[]; projectId: string }) {
   const kind = kindOf(projectId);
+  const build = buildOf(projectId);
+  const { pending, shownPassword } = build;
   const APPS: PartApp[] = APPS_OF[kind];
   const monitoring = kind === "monitoring";
   const { can } = useAuth();
@@ -49,10 +49,12 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
   const queries = useQueries({ queries: pairs.map(({ n, app }) => appStatusQuery(n.id, app)) });
   const statusOf = (n: PiNode, app: PartApp) => queries[pairs.findIndex((p) => p.n.id === n.id && p.app === app)]?.data;
 
+  const queryOf = (n: PiNode, app: PartApp) => queries[pairs.findIndex((p) => p.n.id === n.id && p.app === app)];
+  const watch = watchState(nodes.map((n) => ({ name: n.name, asked: APPS.map((app) => queryOf(n, app)).filter((q) => q !== undefined) })));
   const found: NodePart[] = pairs.flatMap(({ n, app }, i) => (isPresent(queries[i]?.data?.phase) ? [{ key: `${app}-${n.id}`, app, label: labelOfApp(app).toLowerCase(), node: n }] : []));
   const wanted = monitoring ? monitoringParts(plan.placed, usableNodes(nodes), skip) : partsFrom(plan.placed);
   const parts = pending?.parts ?? (found.length > 0 ? found : wanted.parts);
-  const phases: Phases = Object.fromEntries(parts.map((p) => [p.key, statusOf(p.node, p.app)?.phase]));
+  const phases: Phases = Object.fromEntries(parts.map((p) => [p.key, statusOf(p.node, p.app)?.phase ?? "unknown"]));
 
   // Drive the build: each time what the nodes report changes, start whatever is now ready.
   const step = pending ? nextStep(pending.parts, phases) : null;
@@ -73,10 +75,10 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
         },
       });
     }
-  }, [step, deploy]);
+  }, [step, deploy, pending]);
   useEffect(() => {
-    if (step?.kind === "done") { pending = null; redraw((n) => n + 1); }
-  }, [step]);
+    if (step?.kind === "done") { build.pending = null; redraw((n) => n + 1); }
+  }, [step, build]);
 
   if (!can("operator")) return <p className="text-sm text-amber-700 dark:text-amber-400">Building onto nodes needs an operator account.</p>;
   if (wanted.problem && found.length === 0 && !pending) return <p className="text-sm text-slate-500">{wanted.problem}</p>;
@@ -89,21 +91,30 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
   function start() {
     const password = makePassword();
     const replPassword = makePassword();
-    shownPassword = password;
+    build.shownPassword = password;
     requested.current = new Set();
     olderAgents.clear();
-    pending = { parts: wanted.parts, settings: { ...form, password, replPassword, dashboard: monitoring ? JSON.stringify(NODE_DASHBOARD) : undefined } };
+    build.pending = { parts: wanted.parts, settings: { ...form, password, replPassword, dashboard: monitoring ? JSON.stringify(NODE_DASHBOARD) : undefined } };
     redraw((n) => n + 1);
   }
   function removeAll(purge: boolean) {
-    pending = null;
+    build.pending = null;
     const jobs = found.slice().reverse(); // the front door first, the database last
-    jobs.forEach((p) => remove.mutate({ nodeId: p.node.id, app: p.app, purge }, { onSuccess: () => { shownPassword = null; setConfirming(false); redraw((n) => n + 1); } }));
+    jobs.forEach((p) => remove.mutate({ nodeId: p.node.id, app: p.app, purge }, { onSuccess: () => { build.shownPassword = null; setConfirming(false); redraw((n) => n + 1); } }));
   }
 
+  if (!pending && found.length === 0 && watch.loading.length > 0) {
+    // An existing database on a node nobody has asked yet would be missed, so the form waits for every node.
+    return <p className="text-sm text-slate-500">Checking {watch.loading.join(", ")} for parts of this project that are already there…</p>;
+  }
   if (!pending && found.length === 0) {
     return (
       <div className="space-y-4">
+        {watch.unreachable.length > 0 && (
+          <p role="alert" className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300">
+            Could not check {watch.unreachable.map((u) => `${u.name} (${u.message})`).join(", ")}. A part of this project already running there would not be seen.
+          </p>
+        )}
         {monitoring ? (
           <>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -182,7 +193,17 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
           );
         })}
       </ul>
-      {pending && step?.kind === "wait" && <p className="text-sm text-slate-500">{step.why} This can take a few minutes the first time.</p>}
+      {pending && step?.kind === "wait" && (
+        <div className="space-y-2">
+          {(() => {
+            const down = pending.parts.flatMap((p) => { const q = queryOf(p.node, p.app); return q?.isError ? [{ name: p.node.name, message: q.error instanceof Error ? q.error.message : "no answer" }] : []; });
+            return down.length > 0
+              ? <p role="alert" className="text-sm text-amber-700 dark:text-amber-400">{down.map((d) => `${d.name} can't be reached: ${d.message}`).join(". ")}. Bring it back, or stop waiting.</p>
+              : <p className="text-sm text-slate-500">{step.why} This can take a few minutes the first time.</p>;
+          })()}
+          <Button variant="outline" onClick={() => { stopWaiting(projectId); redraw((n) => n + 1); }}>Stop waiting (removes nothing)</Button>
+        </div>
+      )}
       {failed.map(({ p, s }) => (
         <div key={p.key} role="alert" className="space-y-1 rounded-md bg-red-50 p-3 text-sm text-red-800 dark:bg-red-950/40 dark:text-red-300">
           <p className="font-medium">{p.label} on {p.node.name} failed. {failureHint(s?.message)}</p>
@@ -199,7 +220,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
         <div className="space-y-2 rounded-md bg-slate-100 p-3 text-sm dark:bg-slate-800">
           <p>{monitoring ? "Grafana admin password." : "Database password."} Write it down: it is shown only here and is gone once you reload or leave this page.</p>
           <p className="select-all font-mono">{shownPassword}</p>
-          <Button variant="outline" onClick={() => { shownPassword = null; redraw((n) => n + 1); }}>I have saved it</Button>
+          <Button variant="outline" onClick={() => { build.shownPassword = null; redraw((n) => n + 1); }}>I have saved it</Button>
         </div>
       )}
       {!busy && (
