@@ -167,13 +167,17 @@ export function DataTable<T>({ columns, rows, rowKey }: { columns: Column<T>[]; 
 export function CodeBlock({ text, label, copy = true, maxHeight }: { text: string; label: string; copy?: boolean; maxHeight?: boolean }) {
   const [wrap, setWrap] = useState(true);
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
   async function doCopy() {
     try {
       await navigator.clipboard.writeText(text);
+      setCopyFailed(false);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
+      // No clipboard outside HTTPS and localhost, or permission was refused: say so rather than do nothing.
       setCopied(false);
+      setCopyFailed(true);
     }
   }
   const btn = "flex items-center gap-1 rounded bg-slate-700 px-2 py-1 text-xs text-slate-100 hover:bg-slate-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400";
@@ -189,6 +193,7 @@ export function CodeBlock({ text, label, copy = true, maxHeight }: { text: strin
           </button>
         )}
       </div>
+      {copyFailed && <p role="status" className="px-3 pt-2 text-xs text-amber-300">Couldn't copy from here. Select the text and copy it by hand.</p>}
       <pre aria-label={label} tabIndex={0}
         className={clsx("overflow-auto p-3 font-mono text-xs leading-relaxed text-slate-100", maxHeight && "max-h-96",
           wrap ? "whitespace-pre-wrap break-words" : "whitespace-pre")}>{text}</pre>

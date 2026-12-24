@@ -135,6 +135,7 @@ function LayoutStep({ onChoose, nodes }: { onChoose: (p: Preset) => void; nodes:
 function PickStep({ preset, plan, setPlan, nodes, onBack, onNext }: {
   preset: Preset; plan: Plan; setPlan: (p: Plan) => void; nodes: PiNode[]; onBack: () => void; onNext: () => void;
 }) {
+  const { can } = useAuth();
   const pool = freeNodes(nodes);
   const problems = planProblems({ ...plan, name: "ok" }, nodes, preset);
   const fixed = preset.workers !== null;
@@ -198,7 +199,7 @@ function PickStep({ preset, plan, setPlan, nodes, onBack, onNext }: {
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" onClick={onBack}>Back</Button>
           <Button disabled={problems.length > 0} onClick={onNext}>Next</Button>
-          <LinkButton variant="outline" to="/nodes/add">Add another node</LinkButton>
+          {can("admin") && <LinkButton variant="outline" to="/nodes/add">Add another node</LinkButton>}
         </div>
       </div>
     </Card>

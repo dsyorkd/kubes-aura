@@ -284,7 +284,7 @@ export const useClusters = () =>
   });
 
 export const useCluster = (id: number) =>
-  useQuery({ queryKey: ["clusters", id], queryFn: () => api.get<Cluster>(`/clusters/${id}`), enabled: valid(id) });
+  useQuery({ queryKey: ["clusters", id], queryFn: () => api.get<Cluster>(`/clusters/${id}`), enabled: valid(id), refetchInterval: pollInterval });
 
 export const useClusterNodes = (id: number) =>
   useQuery({

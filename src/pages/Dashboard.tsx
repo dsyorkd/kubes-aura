@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { useAuth } from "@/auth/AuthContext";
 import { useClusters, useMetrics, useNodes } from "@/api/hooks";
 import { TerminalHero } from "@/components/TerminalHero";
 import { Sparkline } from "@/components/Sparkline";
@@ -8,6 +9,7 @@ import { Card, ErrorState, LinkButton, Loading, Stat, StatusBadge, fmtBytes } fr
 
 
 export default function Dashboard() {
+  const { can } = useAuth();
   const nodes = useNodes();
   const clusters = useClusters();
   const metrics = useMetrics();
@@ -32,7 +34,7 @@ export default function Dashboard() {
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <LinkButton to="/projects/kubernetes">Start the guide</LinkButton>
-            <LinkButton to="/discovery" variant="outline">Nodes on another network?</LinkButton>
+            {can("admin") && <LinkButton to="/discovery" variant="outline">Nodes on another network?</LinkButton>}
           </div>
         </Card>
       </div>

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useAuth } from "@/auth/AuthContext";
 import { Link } from "react-router-dom";
 import { useQueries } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
@@ -25,6 +26,7 @@ const describe = (n: PiNode) => `${n.name} · ${n.memory ? `${Math.round(n.memor
 
 /** Make a node your network's DNS server and ad blocker. */
 export default function PiholeProject() {
+  const { can } = useAuth();
   const nodesQ = useNodes();
   const nodes = usableNodes(nodesQ.data?.nodes ?? []);
   const statuses = useQueries({ queries: nodes.map((n) => appStatusQuery(n.id, APP)) });
@@ -57,7 +59,7 @@ export default function PiholeProject() {
       {nodes.length === 0 ? (
         <Card>
           <p className="text-sm">You need a node first. It takes one command to add.</p>
-          <div className="mt-3"><LinkButton to="/nodes/add">Add a node</LinkButton></div>
+          <div className="mt-3">{can("admin") ? <LinkButton to="/nodes/add">Add a node</LinkButton> : <p className="text-sm text-slate-500">Ask an administrator to add one.</p>}</div>
         </Card>
       ) : checking ? (
         <Loading />

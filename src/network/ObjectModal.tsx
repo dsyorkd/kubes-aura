@@ -14,6 +14,20 @@ export interface ModalTarget {
 /** What the modal hands back; position is decided by the caller. */
 export interface ModalResult { name: string; config: Record<string, unknown>; parent_id?: number }
 
+/**
+ * The config to save. When editing, only the fields that were changed are written, so lists and numbers the person did
+ * not touch keep their type, and a field that was emptied is removed instead of keeping its old value.
+ */
+export function editedConfig(existing: Record<string, unknown> | undefined, values: Record<string, string>, edited: ReadonlySet<string>, isNumber: (key: string) => boolean): Record<string, unknown> {
+  const config: Record<string, unknown> = { ...existing };
+  for (const [k, v] of Object.entries(values)) {
+    if (existing && !edited.has(k)) continue;
+    if (v === "") { if (existing) delete config[k]; continue; }
+    config[k] = isNumber(k) ? Number(v) : v;
+  }
+  return config;
+}
+
 const TYPED = new Set(["lb", "sdn", "service"]);
 
 /**
@@ -46,14 +60,18 @@ export default function ObjectModal({ target, onCancel, onSave }: {
   useEffect(() => { ask(type, !existing); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fields = fieldsFor(item.kind);
-  const set = (k: string, v: string) => setValues((s) => ({ ...s, [k]: v }));
+  const [edited, setEdited] = useState<Set<string>>(new Set());
+  const set = (k: string, v: string) => { setValues((s) => ({ ...s, [k]: v })); setEdited((e) => new Set(e).add(k)); };
+
+  // Escape closes the dialog, like its Close button.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onCancel(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onCancel]);
 
   function save() {
-    const config: Record<string, unknown> = { ...existing?.config };
-    for (const [k, v] of Object.entries(values)) {
-      if (v === "") continue;
-      config[k] = fieldsFor(item.kind).find((f) => f.key === k)?.kind === "number" || k === "node_id" ? Number(v) : v;
-    }
+    const config = editedConfig(existing?.config, values, edited, (k) => fieldsFor(item.kind).find((f) => f.key === k)?.kind === "number" || k === "node_id");
     if (item.kind === "service") config.app = type;
     else if (TYPED.has(item.kind) && type) config.type = type;
     if (Array.isArray(sug?.config.announce_from) && !existing) config.announce_from = sug.config.announce_from;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PiNode } from "@/api/types";
-import { cleanUrl, loadSaved, promtailConfig, prometheusConfig, save } from "./integrations";
+import { cleanUrl, forget, loadSaved, promtailConfig, prometheusConfig, save } from "./integrations";
 
 const node = (ip: string, name = "pi") => ({ ip_address: ip, name } as PiNode);
 const store = () => {
@@ -45,5 +45,15 @@ describe("generated config", () => {
     const cfg = promtailConfig("http://10.0.0.9:3100/", node("10.0.0.4", "pi-04"));
     expect(cfg).toContain("url: http://10.0.0.9:3100/loki/api/v1/push");
     expect(cfg).toContain('host: "pi-04"');
+  });
+});
+
+describe("forget", () => {
+  it("removes one tool's saved address and keeps the others", () => {
+    const data: Record<string, string> = { [Object.keys({})[0] ?? "x"]: "" };
+    const store = { getItem: (k: string) => data[k] ?? null, setItem: (k: string, v: string) => { data[k] = v; } };
+    save({ netdata: "http://10.0.0.5:19999", grafana: "http://10.0.0.2:3000" }, store);
+    forget("netdata", store);
+    expect(loadSaved(store)).toEqual({ grafana: "http://10.0.0.2:3000" });
   });
 });
