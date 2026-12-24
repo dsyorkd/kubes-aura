@@ -7,7 +7,7 @@ import { useAuth } from "@/auth/AuthContext";
 import { Button, ErrorState, Field, StatusBadge, inputClass } from "@/components/ui";
 import { makePassword } from "./k8sdeploy";
 import {
-  APPS_OF, buildProblems, kindOf, labelOfApp, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, settingsFor, siteUrl,
+  APPS_OF, buildProblems, kindOf, labelOfApp, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, settingsFor, siteUrl, withoutBindAddress,
   type BuildSettings, type NodePart, type PartApp, type Phases,
 } from "./nodeBuild";
 import { usableNodes } from "./catalog";
@@ -23,6 +23,8 @@ const badge = (s?: AppStatus) => (s?.phase === "running" ? "ready" : s?.phase ==
  */
 let pending: { parts: NodePart[]; settings: BuildSettings } | null = null;
 let shownPassword: string | null = null;
+/** Nodes whose agent refused the bind_address setting, so their app listens on every interface until the agent is updated. */
+const olderAgents = new Set<string>();
 
 /** Builds Web + Database (+ Load balancer) across the chosen nodes, one step at a time, and follows it to the end. */
 export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan; nodes: PiNode[]; projectId: string }) {
@@ -33,7 +35,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
   const deploy = useDeployApp();
   const remove = useRemoveApp();
   const [, redraw] = useState(0);
-  const [form, setForm] = useState({ database: "app", user: "app", webPort: "8082", lbPort: "8085", exporterPort: "19100", promPort: "9090", grafanaPort: "3000" });
+  const [form, setForm] = useState({ database: "app", user: "app", webPort: "8082", lbPort: "8085", exporterPort: "19100", promPort: "9090", grafanaPort: "3000", reach: "auto" as "auto" | "all" });
   const [confirming, setConfirming] = useState(false);
   const [skip, setSkip] = useState<Set<number>>(new Set()); // nodes the user left out of monitoring
   const toggleSkip = (id: number) => setSkip((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
@@ -57,7 +59,17 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
     for (const part of step.parts) {
       if (requested.current.has(part.key)) continue;
       requested.current.add(part.key);
-      deploy.mutate({ nodeId: part.node.id, app: part.app, settings: settingsFor(part, pending.parts, pending.settings) });
+      const settings = settingsFor(part, pending.parts, pending.settings);
+      deploy.mutate({ nodeId: part.node.id, app: part.app, settings }, {
+        onError: (error) => {
+          const older = withoutBindAddress(settings, error); // an agent from before the bind_address setting
+          if (older) {
+            olderAgents.add(part.node.name);
+            redraw((n) => n + 1);
+            deploy.mutate({ nodeId: part.node.id, app: part.app, settings: older });
+          }
+        },
+      });
     }
   }, [step, deploy]);
   useEffect(() => {
@@ -77,6 +89,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
     const replPassword = makePassword();
     shownPassword = password;
     requested.current = new Set();
+    olderAgents.clear();
     pending = { parts: wanted.parts, settings: { ...form, password, replPassword, dashboard: monitoring ? JSON.stringify(NODE_DASHBOARD) : undefined } };
     redraw((n) => n + 1);
   }
@@ -95,6 +108,12 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
           <Field label="Grafana port"><input className={inputClass} inputMode="numeric" value={form.grafanaPort} onChange={(e) => set({ grafanaPort: e.target.value })} /></Field>
           <Field label="Prometheus port"><input className={inputClass} inputMode="numeric" value={form.promPort} onChange={(e) => set({ promPort: e.target.value })} /></Field>
           <Field label="Node exporter port" hint="19100 stays clear of 9100, which other tools like to use."><input className={inputClass} inputMode="numeric" value={form.exporterPort} onChange={(e) => set({ exporterPort: e.target.value })} /></Field>
+          <Field label="Who can reach them" hint={form.reach === "all" ? "Every network a node is on can read the node exporter and Prometheus, which have no login." : "A node with an up-to-date agent listens on its own address only, not on VPNs or other network cards. A node whose agent is older listens on every interface until it is updated (the build says so and carries on). The node exporter and Prometheus have no login."}>
+            <select className={inputClass} value={form.reach} onChange={(e) => set({ reach: e.target.value as "auto" | "all" })}>
+              <option value="auto">The node's own address (recommended)</option>
+              <option value="all">Every network interface</option>
+            </select>
+          </Field>
         </div>
           </>
         ) : (
@@ -145,6 +164,11 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
   return (
     <div className="space-y-4">
       {deploy.error && <ErrorState error={deploy.error} />}
+      {olderAgents.size > 0 && (
+        <p role="note" className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300">
+          {[...olderAgents].join(", ")} {olderAgents.size === 1 ? "has" : "have"} an older agent, so the monitoring app{olderAgents.size === 1 ? "" : "s"} there listen{olderAgents.size === 1 ? "s" : ""} on every network interface until the agent is updated.
+        </p>
+      )}
       <ul className="space-y-2">
         {parts.map((p) => {
           const s = statusOf(p.node, p.app);

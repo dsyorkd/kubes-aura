@@ -101,12 +101,46 @@ export interface BuildSettings {
   exporterPort?: string;
   promPort?: string;
   grafanaPort?: string;
+  /**
+   * Who can reach the monitoring apps. "auto" (or left out) asks each app to
+   * listen on its node's registered address, the same one the other monitoring
+   * parts use to reach it; "all" listens on every network interface, as these
+   * apps did before.
+   */
+    reach?: "auto" | "all";
   /** Grafana dashboard as JSON text. */
   dashboard?: string;
 }
 
 /** The settings the agent needs to deploy one part. */
 export function settingsFor(part: NodePart, all: NodePart[], s: BuildSettings): Record<string, string> {
+  const out = baseSettingsFor(part, all, s);
+  if (part.app === "nodeexporter" || part.app === "prometheus" || part.app === "grafana") {
+    if (s.reach === "all") out.bind_address = "all";
+    else if (isIpAddress(part.node.ip_address)) out.bind_address = part.node.ip_address;
+  }
+  return out;
+}
+
+/** A node's registered address is only passed on when it really is an IP address. */
+function isIpAddress(v: string | undefined): v is string {
+  return !!v && (/^(\d{1,3}\.){3}\d{1,3}$/.test(v) || (v.includes(":") && /^[0-9a-fA-F:.]+$/.test(v)));
+}
+
+/**
+ * An agent that is older than the bind_address setting refuses it by name. The
+ * request is then sent again without it, so the app still deploys (and listens
+ * as that agent always did). Returns null when the error is about something else.
+ */
+export function withoutBindAddress(settings: Record<string, string>, error: unknown): Record<string, string> | null {
+  const text = error instanceof Error ? error.message : String(error ?? "");
+  if (!("bind_address" in settings) || !/unknown setting.*bind_address/i.test(text)) return null;
+  const rest = { ...settings };
+  delete rest.bind_address;
+  return rest;
+}
+
+function baseSettingsFor(part: NodePart, all: NodePart[], s: BuildSettings): Record<string, string> {
   if (part.app === "mariadb") {
     const dbs = all.filter((p) => p.app === "mariadb");
     if (dbs.length < 2) return { database: s.database, user: s.user, password: s.password };

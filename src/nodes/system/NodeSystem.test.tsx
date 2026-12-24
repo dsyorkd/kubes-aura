@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/client";
 import type { FirewallFamily } from "@/api/hooks";
-import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, SSHView, SecurityView, SSHControls, CloseOldSSHPort, closeOldPortRequest, sshRequest, sshLoginHow, firewallRequest, firewallScope, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
+import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, SSHView, SecurityView, SSHControls, SSHKeys, addKeyRequest, removeKeyRequest, keyTextProblem, CloseOldSSHPort, closeOldPortRequest, sshRequest, sshLoginHow, firewallRequest, firewallScope, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, PlanError, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
 import type { SystemInventory } from "./types";
 
 const text = (el: React.ReactElement) => renderToString(el).split("<!-- -->").join("");
@@ -521,5 +521,53 @@ describe("the security view", () => {
     expect(out).toContain("no journal or auth log could be read");
     expect(out).toContain("state of passwords is unknown");
     expect(out).toContain("This list is incomplete");
+  });
+});
+
+describe("SSH keys", () => {
+  const pub = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl me@laptop";
+  const fp = "SHA256:" + "a".repeat(43);
+  it("sends one public key line and nothing else", () => {
+    expect(addKeyRequest("alice", pub)).toEqual({ kind: "ssh", ssh_action: "add_key", ssh_user: "alice", ssh_key: pub });
+    expect(addKeyRequest("", pub)).toBeNull();
+    expect(addKeyRequest("alice", "")).toBeNull();
+    expect(addKeyRequest("alice", pub + "\n" + pub)).toBeNull();
+    expect(addKeyRequest("alice", "not a key")).toBeNull();
+    expect(addKeyRequest("alice", "-----BEGIN OPENSSH " + "PRIVATE KEY-----")).toBeNull();
+  });
+  it("removes by fingerprint only", () => {
+    expect(removeKeyRequest("alice", fp)).toEqual({ kind: "ssh", ssh_action: "remove_key", ssh_user: "alice", ssh_fingerprint: fp });
+    expect(removeKeyRequest("alice", "SHA256:short")).toBeNull();
+    expect(removeKeyRequest("", fp)).toBeNull();
+  });
+  it("says what is wrong with pasted text without repeating it", () => {
+    const priv = "-----BEGIN OPENSSH " + "PRIVATE KEY-----\nsecretsecret";
+    expect(keyTextProblem(priv)).toContain("private key");
+    expect(keyTextProblem(priv)).not.toContain("secretsecret");
+    expect(keyTextProblem("hello")).toContain("not a public key");
+    expect(keyTextProblem(pub)).toBe("");
+    expect(keyTextProblem("")).toBe("");
+  });
+  it("lists the keys of each account by fingerprint with a remove button", () => {
+    const out = text(<QueryClientProvider client={new QueryClient()}><SSHKeys nodeId={1} users={[
+      { name: "alice", can_login: true, keys: [{ type: "ssh-ed25519", fingerprint: fp, comment: "me@laptop" }] },
+      { name: "bob", can_login: true },
+      { name: "www", can_login: false },
+    ]} /></QueryClientProvider>);
+    expect(out).toContain("SSH keys");
+    expect(out).toContain(fp);
+    expect(out).toContain("Remove key " + fp + " from alice");
+    expect(out).toContain("no keys");
+    expect(out).not.toContain("www");
+    expect(out).toContain("never the private one");
+  });
+});
+
+describe("an agent that does not know a change", () => {
+  it("is told in words, for the plan and for the outcome", () => {
+    const old = new ApiError(501, "not implemented");
+    expect(text(<PlanError error={old} />)).toContain("agent is too old for this change");
+    expect(text(<ChangeOutcome error={old} />)).toContain("agent is too old for this change");
+    expect(text(<ChangeOutcome error={new Error("boom")} />)).toContain("boom");
   });
 });
