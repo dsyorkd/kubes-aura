@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/client";
 import type { FirewallFamily } from "@/api/hooks";
-import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, SSHView, sshLoginHow, firewallRequest, firewallScope, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
+import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, SSHView, SSHControls, sshRequest, sshLoginHow, firewallRequest, firewallScope, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
 import type { SystemInventory } from "./types";
 
 const text = (el: React.ReactElement) => renderToString(el).split("<!-- -->").join("");
@@ -447,5 +447,23 @@ describe("the SSH view", () => {
     expect(text(<SSHView data={{ installed: false }} />)).toContain("No SSH server is installed");
     expect(text(<SSHView data={{ installed: true, settings: [] }} />)).toContain("sshd would not say what it does");
     expect(text(<SSHView data={{ installed: true, config_valid: false, config_error: "Bad configuration option" }} />)).toContain("does not accept its configuration");
+  });
+});
+
+describe("changing SSH settings", () => {
+  it("builds a request only from what was chosen and a port that is a number from 1 to 65535", () => {
+    expect(sshRequest({ password: "", root: "", port: "" })).toBeNull();
+    expect(sshRequest({ password: "", root: "", port: "0" })).toBeNull();
+    expect(sshRequest({ password: "", root: "", port: "65536" })).toBeNull();
+    expect(sshRequest({ password: "", root: "", port: "22; rm" })).toBeNull();
+    expect(sshRequest({ password: "no", root: "", port: "" })).toEqual({ kind: "ssh", ssh_action: "set", ssh_password_auth: "no" });
+    expect(sshRequest({ password: "no", root: "no", port: " 2222 " })).toEqual({ kind: "ssh", ssh_action: "set", ssh_password_auth: "no", ssh_root_login: "no", ssh_port: "2222" });
+  });
+  it("shows what the node does now and says sessions stay connected", () => {
+    const out = text(<QueryClientProvider client={new QueryClient()}><SSHControls nodeId={1} data={{ installed: true, ports: [22], settings: [{ name: "passwordauthentication", value: "yes" }, { name: "permitrootlogin", value: "without-password" }] }} /></QueryClientProvider>);
+    expect(out).toContain("Change SSH settings");
+    expect(out).toContain("(now yes)");
+    expect(out).toContain("Open sessions stay connected");
+    expect(out).toContain("opened in the node&#x27;s firewall first");
   });
 });

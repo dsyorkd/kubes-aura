@@ -844,7 +844,68 @@ export function SSHCard({ nodeId }: { nodeId: number }) {
   if (q.isLoading) return <Card title="SSH"><Empty>Reading the SSH setup…</Empty></Card>;
   if (isAgentTooOld(q.error)) return <AgentTooOld />;
   if (q.error || !q.data) return <Card title="SSH"><ErrorState error={q.error ?? new Error("No answer")} /></Card>;
-  return <SSHView data={q.data} />;
+  return (
+    <div className="space-y-4">
+      <SSHView data={q.data} />
+      {q.data.installed && <SSHControls nodeId={nodeId} data={q.data} />}
+    </div>
+  );
+}
+
+export interface SSHValues { password: "" | "yes" | "no"; root: "" | "no" | "prohibit-password"; port: string }
+
+/** What to send for an SSH change, or null when nothing is chosen or the port is not a number from 1 to 65535. */
+export function sshRequest(v: SSHValues): SystemChangeRequest | null {
+  const port = v.port.trim();
+  if (port !== "" && !(/^\d{1,5}$/.test(port) && Number(port) >= 1 && Number(port) <= 65535)) return null;
+  if (!v.password && !v.root && !port) return null;
+  const req: SystemChangeRequest = { kind: "ssh", ssh_action: "set" };
+  if (v.password) req.ssh_password_auth = v.password;
+  if (v.root) req.ssh_root_login = v.root;
+  if (port) req.ssh_port = port;
+  return req;
+}
+
+/**
+ * Change password login, root login or the port, in one file of the node's own (your own configuration is not
+ * edited). The node refuses anything that could leave nobody able to log in, tests the file with sshd before it
+ * loads it, keeps open sessions, and puts everything back by itself unless it answers on a new connection.
+ */
+export function SSHControls({ nodeId, data }: { nodeId: number; data: SSHResponse }) {
+  const [password, setPassword] = useState<SSHValues["password"]>("");
+  const [root, setRoot] = useState<SSHValues["root"]>("");
+  const [port, setPort] = useState("");
+  const plan = usePlanSystemChange(nodeId);
+  const apply = useApplySystemChange(nodeId);
+  const req = sshRequest({ password, root, port });
+  const reset = () => { plan.reset(); apply.reset(); };
+  const field = "rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1.5";
+  const current = (name: string) => (data.settings ?? []).find((s) => s.name === name)?.value ?? "unknown";
+  return (
+    <Card title="Change SSH settings">
+      <div className="grid gap-3 text-sm sm:grid-cols-3">
+        <label className="block">Password login <span className="text-slate-500">(now {current("passwordauthentication")})</span>
+          <select aria-label="Password login" value={password} onChange={(e) => { setPassword(e.target.value as SSHValues["password"]); reset(); }} className={clsx(field, "mt-1 block w-full")}>
+            <option value="">Leave as it is</option><option value="no">Turn off (keys only)</option><option value="yes">Allow</option>
+          </select>
+        </label>
+        <label className="block">Root login <span className="text-slate-500">(now {current("permitrootlogin")})</span>
+          <select aria-label="Root login" value={root} onChange={(e) => { setRoot(e.target.value as SSHValues["root"]); reset(); }} className={clsx(field, "mt-1 block w-full")}>
+            <option value="">Leave as it is</option><option value="no">Never</option><option value="prohibit-password">Only with a key</option>
+          </select>
+        </label>
+        <label className="block">Port <span className="text-slate-500">(now {(data.ports ?? []).join(", ") || "unknown"})</span>
+          <input aria-label="Port" inputMode="numeric" placeholder="leave empty to keep" value={port} onChange={(e) => { setPort(e.target.value); reset(); }} className={clsx(field, "mt-1 block w-full placeholder:text-slate-500")} />
+        </label>
+      </div>
+      <div className="mt-3"><Button disabled={!req || plan.isPending || apply.isPending} onClick={() => req && plan.mutate(req)}>Review</Button></div>
+      <p className="mt-2 text-xs text-slate-500">Open sessions stay connected. A new port is opened in the node's firewall first.</p>
+      <LatestChange nodeId={nodeId} />
+      {plan.error && <ErrorState error={plan.error} />}
+      {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => req && apply.mutate(req)} />}
+      <ChangeOutcome result={apply.data} error={apply.error} />
+    </Card>
+  );
 }
 
 /**
