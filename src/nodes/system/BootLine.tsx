@@ -31,6 +31,19 @@ const STATE_TEXT: Record<string, string> = {
   changed: "A change was made. The line from before it is kept so it can be put back.",
 };
 
+/**
+ * True while a trial boot is under way and the node cannot be reached: it is restarting, which is not an error.
+ * The last answer is kept by the query, so its state says a trial boot was started.
+ */
+export function nodeIsRestarting(state: string | undefined, error: unknown): boolean {
+  return !!error && state === "waiting";
+}
+
+/** Shown in place of an error box while a node restarts for a trial boot. */
+export function RestartingNote() {
+  return <p className="rounded-md bg-sky-400/10 p-2 text-sm text-sky-200 ring-1 ring-inset ring-sky-400/30" role="status">The node is restarting for the trial boot. This page checks again every few seconds and updates when it is back.</p>;
+}
+
 export function bootStateText(v: BootLineData): string { return STATE_TEXT[v.state ?? "none"] ?? ""; }
 
 function SettingRow({ view, s, onPreview, busy }: { view: BootLineData; s: BootSetting; onPreview: (r: BootLineRequest) => void; busy: boolean }) {
@@ -154,6 +167,7 @@ export function BootLineCard({ nodeId }: { nodeId: number }) {
   const q = useBootLine(nodeId);
   if (q.isLoading) return <Card title="Kernel command line"><Empty>Reading the kernel command line…</Empty></Card>;
   if (isAgentTooOld(q.error)) return <AgentTooOld />;
+  if (q.data && nodeIsRestarting(q.data.state, q.error)) return <Card title="Kernel command line"><RestartingNote /></Card>;
   if (q.error || !q.data) return <Card title="Kernel command line"><ErrorState error={q.error ?? new Error("No answer")} /></Card>;
   return <BootLineView nodeId={nodeId} view={q.data} />;
 }

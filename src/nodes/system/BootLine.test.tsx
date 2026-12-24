@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { BootLineView as Data, BootSetting } from "@/api/hooks";
-import { BootLineView, BootPreview, TRIAL_HANG_NOTE, bootNeedsAck, bootRequest, bootStateText } from "./BootLine";
+import { BootLineView, BootPreview, TRIAL_HANG_NOTE, bootNeedsAck, bootRequest, bootStateText, nodeIsRestarting, RestartingNote } from "./BootLine";
 import { powerRequest } from "./NodeSystem";
 
 const settings: BootSetting[] = [
@@ -72,5 +72,15 @@ describe("kernel command line", () => {
     const plan = { action: "reboot" as const, hostname: "n", warnings: [], comes_back: "yes" as const, comes_back_detail: "", needs_hostname: false, digest: "d", trial: true };
     expect(powerRequest(plan, false, "")).toEqual({ action: "reboot", acknowledge: false, plan_digest: "d", trial: true });
     expect(powerRequest({ ...plan, trial: undefined }, false, "")).not.toHaveProperty("trial");
+  });
+});
+
+describe("a node that is restarting for a trial boot", () => {
+  it("is not an error while the last answer said the trial boot was under way", () => {
+    expect(nodeIsRestarting("waiting", new Error("bad gateway"))).toBe(true);
+    expect(nodeIsRestarting("waiting", null)).toBe(false);
+    expect(nodeIsRestarting("staged", new Error("bad gateway"))).toBe(false);
+    expect(nodeIsRestarting(undefined, new Error("bad gateway"))).toBe(false);
+    expect(renderToString(<RestartingNote />)).toContain("The node is restarting");
   });
 });
