@@ -145,3 +145,19 @@ describe("monitoring on nodes", () => {
     expect(monitoringBuildProblems({ ...ms, grafanaPort: "0", password: "short" })).toHaveLength(2);
   });
 });
+
+describe("who can reach the monitoring apps", () => {
+  const mon = PROJECTS.find((p) => p.id === "monitoring")!;
+  const two = mon.layouts!.find((l) => l.id === "two")!;
+  const built = monitoringParts(planOnNodes(layoutComponents(mon, two), nodes).placed, nodes);
+  const base: BuildSettings = { database: "app", user: "app", password: "grafpass12", replPassword: "x", webPort: "8082", lbPort: "8085", exporterPort: "19100", promPort: "9090", grafanaPort: "3000" };
+
+  it("sends nothing by default, so an older agent still accepts the request", () => {
+    for (const part of built.parts) expect(settingsFor(part, built.parts, base)).not.toHaveProperty("bind_address");
+    for (const part of built.parts) expect(settingsFor(part, built.parts, { ...base, reach: "auto" })).not.toHaveProperty("bind_address");
+  });
+
+  it("asks for every interface only when chosen, and only for the monitoring apps", () => {
+    for (const part of built.parts) expect(settingsFor(part, built.parts, { ...base, reach: "all" })).toMatchObject({ bind_address: "all" });
+  });
+});
