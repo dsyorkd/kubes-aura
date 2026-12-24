@@ -8,9 +8,10 @@ import { Button, Card, ErrorState, Field, LinkButton, Loading, StatusBadge, inpu
 import { usableNodes } from "./catalog";
 import { adminUrl, failureHint, formProblems, isPresent, phaseLabel, settingsOf } from "./pihole";
 import { clearOnSignOut } from "@/lib/sessionSecrets";
+import { GB } from "./format";
 
 const APP = "pihole";
-const GB = 1024 ** 3;
+
 
 /**
  * The generated password is only ever shown once by the controller, so keep it in memory for this tab until the

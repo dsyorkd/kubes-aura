@@ -211,3 +211,31 @@ describe("data left from an earlier build", () => {
     expect(withDataChoice({ password: "p" }, "move_aside")).toEqual({ password: "p", existing_data: "move_aside" });
   });
 });
+
+describe("a build with no load balancer", () => {
+  const s = { database: "app", user: "app", password: "x", replPassword: "y", webPort: "8082", lbPort: "oops" } as never;
+  it("does not check a front door port it will not use", () => {
+    expect(buildProblems(s, false)).toEqual([]);
+    expect(buildProblems(s, true).join(" ")).toMatch(/front door/);
+  });
+  it("shares the address of the first web server", () => {
+    const parts = partsFrom([
+      { component: { role: "database" }, node: nodes[0] },
+      { component: { role: "web server" }, node: nodes[1] },
+    ]).parts;
+    expect(siteUrl(parts, (p) => (p.app === "wordpress" ? ({ endpoints: [{ name: "web", port: 8082 }] } as never) : undefined))).toBe(`http://${nodes[1].ip_address}:8082/`);
+  });
+});
+
+describe("the database comes first when there is no load balancer either", () => {
+  const parts = partsFrom([
+    { component: { role: "database" }, node: nodes[0] },
+    { component: { role: "web server" }, node: nodes[1] },
+  ]).parts;
+  it("starts the database, waits for it, then starts the web server", () => {
+    expect(nextStep(parts, { "mariadb-1": "not_deployed", "wordpress-1": "not_deployed" })).toMatchObject({ kind: "deploy", parts: [{ app: "mariadb" }] });
+    expect(nextStep(parts, { "mariadb-1": "deploying", "wordpress-1": "not_deployed" })).toMatchObject({ kind: "wait" });
+    expect(nextStep(parts, { "mariadb-1": "running", "wordpress-1": "not_deployed" })).toMatchObject({ kind: "deploy", parts: [{ app: "wordpress" }] });
+    expect(nextStep(parts, { "mariadb-1": "running", "wordpress-1": "running" })).toMatchObject({ kind: "done" });
+  });
+});

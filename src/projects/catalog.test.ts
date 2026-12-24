@@ -17,3 +17,11 @@ describe("layouts", () => {
     }
   });
 });
+
+describe("the two-tier web project", () => {
+  it("is built by the same page as the three-tier one", () => {
+    const p = PROJECTS.find((x) => x.id === "web-db")!;
+    expect(p.nodeDeploy).toBe(true);
+    expect(p.path).toBeUndefined();
+  });
+});

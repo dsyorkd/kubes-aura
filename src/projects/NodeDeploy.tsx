@@ -94,7 +94,8 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
 
   const settings: BuildSettings = { ...form, password: shownPassword ?? "placeholder1", replPassword: "placeholder1" };
   const watched = wanted.parts.filter((p) => p.app === "nodeexporter").length;
-  const problems = monitoring ? [...monitoringBuildProblems(settings), ...(watched === 0 ? ["Pick at least one node to watch."] : [])] : buildProblems(settings);
+  const hasLb = wanted.parts.some((p) => p.app === "loadbalancer");
+  const problems = monitoring ? [...monitoringBuildProblems(settings), ...(watched === 0 ? ["Pick at least one node to watch."] : [])] : buildProblems(settings, hasLb);
   const touched = nodesTouched(wanted.parts);
 
   function start() {
@@ -161,7 +162,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
           <Field label="Database name"><input className={inputClass} value={form.database} onChange={(e) => set({ database: e.target.value })} /></Field>
           <Field label="Database user"><input className={inputClass} value={form.user} onChange={(e) => set({ user: e.target.value })} /></Field>
           <Field label="Web server port" hint="8082 stays clear of port 80, which K3s keeps."><input className={inputClass} inputMode="numeric" value={form.webPort} onChange={(e) => set({ webPort: e.target.value })} /></Field>
-          <Field label="Load balancer port" hint="The address visitors use."><input className={inputClass} inputMode="numeric" value={form.lbPort} onChange={(e) => set({ lbPort: e.target.value })} /></Field>
+          {hasLb && <Field label="Load balancer port" hint="The address visitors use."><input className={inputClass} inputMode="numeric" value={form.lbPort} onChange={(e) => set({ lbPort: e.target.value })} /></Field>}
         </div>
           </>
         )}
@@ -186,7 +187,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
         <p className="text-xs text-slate-500">
           {monitoring
             ? "We start a node exporter on each node you left ticked, then Prometheus pointed at them, then Grafana pointed at Prometheus with a ready-made dashboard. Each runs in Docker, installed first if missing, so the first time can take several minutes. Sign in to Grafana as admin with the password shown after you build it."
-            : "We start the database first, then the web servers once it runs, then the load balancer pointed at them. Each runs in Docker, installed first if missing, so the first time can take several minutes. A database password is made for you."}
+            : `We start the database first, then the web server${wanted.parts.filter((p) => p.app === "wordpress").length === 1 ? "" : "s"} once it runs${hasLb ? ", then the load balancer pointed at them" : ""}. Each runs in Docker, installed first if missing, so the first time can take several minutes. A database password is made for you.`}
         </p>
         {problems.length > 0 && <ul role="alert" className="list-disc pl-5 text-sm text-amber-700 dark:text-amber-400">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
         {failures.map((m) => <p key={m} role="alert" className="text-sm text-red-700 dark:text-red-400">{m}</p>)}

@@ -1,7 +1,7 @@
 import type { Cluster, PiNode } from "@/api/types";
 import type { Component, Project } from "./catalog";
 
-const GB = 1024 ** 3;
+import { GB } from "./format";
 
 /**
  * Boards are sold by nominal size, but the kernel reports a little less: a 2 GB Pi shows about 1.8 GB and a

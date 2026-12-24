@@ -181,15 +181,15 @@ export function siteUrl(parts: NodePart[], status: (p: NodePart) => AppStatus | 
 }
 
 /** Problems with the settings, in plain words. */
-export function buildProblems(s: BuildSettings): string[] {
+export function buildProblems(s: BuildSettings, hasLoadBalancer = true): string[] {
   const out: string[] = [];
   if (!/^[a-z][a-z0-9_]{0,31}$/.test(s.database)) out.push("The database name should be lowercase letters, digits and underscores, starting with a letter.");
   if (!/^[a-z][a-z0-9_]{0,31}$/.test(s.user)) out.push("The database user should be lowercase letters, digits and underscores, starting with a letter.");
-  for (const [what, v] of [["site", s.webPort], ["front door", s.lbPort]] as const) {
+  for (const [what, v] of hasLoadBalancer ? ([["site", s.webPort], ["front door", s.lbPort]] as const) : ([["site", s.webPort]] as const)) {
     const n = Number(v);
     if (!Number.isInteger(n) || n < 1 || n > 65535 || n === 53) out.push(`The ${what} port should be a number from 1 to 65535, and not 53.`);
   }
-  if (s.webPort === s.lbPort) out.push("Use different ports for the web servers and the load balancer, in case you choose to put them on one node later.");
+  if (hasLoadBalancer && s.webPort === s.lbPort) out.push("Use different ports for the web servers and the load balancer, in case you choose to put them on one node later.");
   return out;
 }
 
