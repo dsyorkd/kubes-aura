@@ -24,3 +24,10 @@ export function buildOf(projectId: string): Build {
 }
 
 clearOnSignOut(() => builds.clear());
+
+/** Gives up waiting on a node: forgets the pending build and the shown password and removes nothing from any node. */
+export function stopWaiting(projectId: string) {
+  const b = buildOf(projectId);
+  b.pending = null;
+  b.shownPassword = null;
+}

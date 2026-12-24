@@ -17,3 +17,16 @@ describe("deployView", () => {
     expect(deployView({ isPending: false, isError: false, data: [{}] })).toBe("deployed");
   });
 });
+
+import { watchState } from "./deployState";
+describe("watchState", () => {
+  it("tells a node that has not answered from one that cannot be reached", () => {
+    const w = watchState([
+      { name: "a", asked: [{ isPending: false, isError: false }] },
+      { name: "b", asked: [{ isPending: true, isError: false }] },
+      { name: "c", asked: [{ isPending: false, isError: true, error: new Error("timed out") }, { isPending: true, isError: false }] },
+    ]);
+    expect(w.loading).toEqual(["b"]);
+    expect(w.unreachable).toEqual([{ name: "c", message: "timed out" }]);
+  });
+});

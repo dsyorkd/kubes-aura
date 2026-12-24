@@ -10,3 +10,20 @@ export function deployView(q: { isPending: boolean; isError: boolean; data?: rea
   if (q.isPending || q.data === undefined) return "loading";
   return q.data.length > 0 ? "deployed" : "form";
 }
+
+interface Asked { isPending: boolean; isError: boolean; error?: unknown }
+
+/**
+ * Which nodes have not answered yet, and which could not be asked. A node whose status call failed is unreachable,
+ * which is different from one that has not replied yet: the first needs the node back or a decision to stop waiting.
+ */
+export function watchState(rows: { name: string; asked: Asked[] }[]): { loading: string[]; unreachable: { name: string; message: string }[] } {
+  const loading: string[] = [];
+  const unreachable: { name: string; message: string }[] = [];
+  for (const { name, asked } of rows) {
+    const bad = asked.find((q) => q.isError);
+    if (bad) unreachable.push({ name, message: bad.error instanceof Error ? bad.error.message : "no answer" });
+    else if (asked.some((q) => q.isPending)) loading.push(name);
+  }
+  return { loading, unreachable };
+}
