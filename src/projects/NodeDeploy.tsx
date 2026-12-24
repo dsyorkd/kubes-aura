@@ -95,7 +95,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
           <Field label="Grafana port"><input className={inputClass} inputMode="numeric" value={form.grafanaPort} onChange={(e) => set({ grafanaPort: e.target.value })} /></Field>
           <Field label="Prometheus port"><input className={inputClass} inputMode="numeric" value={form.promPort} onChange={(e) => set({ promPort: e.target.value })} /></Field>
           <Field label="Node exporter port" hint="19100 stays clear of 9100, which other tools like to use."><input className={inputClass} inputMode="numeric" value={form.exporterPort} onChange={(e) => set({ exporterPort: e.target.value })} /></Field>
-          <Field label="Who can reach them" hint={form.reach === "all" ? "Every network a node is on can read the node exporter and Prometheus, which have no login." : "Each app listens on its node's own address only, not on VPNs or other network cards. The node exporter and Prometheus have no login."}>
+          <Field label="Who can reach them" hint={form.reach === "all" ? "Every network a node is on can read the node exporter and Prometheus, which have no login." : "A node with an up-to-date agent listens on its own address only, not on VPNs or other network cards. A node whose agent is older listens on every interface until it is updated. The node exporter and Prometheus have no login."}>
             <select className={inputClass} value={form.reach} onChange={(e) => set({ reach: e.target.value as "auto" | "all" })}>
               <option value="auto">The node's own address (recommended)</option>
               <option value="all">Every network interface</option>
