@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/client";
-import { AgentTooOld, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
+import { changeRequest, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
 import type { SystemInventory } from "./types";
 
 const text = (el: React.ReactElement) => renderToString(el).split("<!-- -->").join("");
@@ -126,5 +126,33 @@ describe("PackagePlan", () => {
     const out = text(<PackagePlan {...base} action="install" packages={["htop"]} manager="pacman" preview={{ simulated: false, output: [], removals: [] }} />);
     expect(out).toContain("cannot show what this would do first");
     expect(out).toMatch(/Install/);
+  });
+});
+
+describe("system changes", () => {
+  it("builds each kind of request and none until a value is typed", () => {
+    expect(changeRequest("hostname", { text: "  ", search: "" }, false)).toBeNull();
+    expect(changeRequest("hostname", { text: "pi-zero", search: "" }, false)).toEqual({ kind: "hostname", hostname: "pi-zero" });
+    expect(changeRequest("timezone", { text: "Europe/Berlin", search: "" }, false)).toEqual({ kind: "timezone", timezone: "Europe/Berlin" });
+    expect(changeRequest("ntp", { text: "192.168.4.1, pool.ntp.org", search: "" }, false)).toEqual({ kind: "ntp", ntp_servers: ["192.168.4.1", "pool.ntp.org"] });
+    expect(changeRequest("dns", { text: "192.168.4.1 1.1.1.1", search: "lab.example" }, true))
+      .toEqual({ kind: "dns", dns_servers: ["192.168.4.1", "1.1.1.1"], dns_search: ["lab.example"], allow_netboot: true });
+  });
+  it("shows what a change would do and tells people the node rolls it back by itself", () => {
+    const out = text(<ChangePlan plan={{ summary: "Use these DNS servers: 10.0.0.2", before: "192.168.4.1", after: "10.0.0.2", steps: ["restart systemd-resolved"], warnings: ["Names are looked up through the new servers straight away."] }} onApply={() => undefined} />);
+    for (const w of ["Use these DNS servers", "192.168.4.1", "restart systemd-resolved", "straight away", "puts the old one back by itself"]) expect(out).toContain(w);
+    expect(out).not.toMatch(/<button disabled=""[^>]*>Apply/);
+  });
+  it("cannot apply a refused change", () => {
+    const out = text(<ChangePlan plan={{ summary: "x", before: "", after: "", steps: [], warnings: [], refused: "this node boots from the network" }} onApply={() => undefined} />);
+    expect(out).toContain("this node boots from the network");
+    expect(out).toMatch(/<button disabled=""[^>]*>Apply/);
+  });
+  it("shows a confirmed change as kept, and anything else as a warning with the reason", () => {
+    expect(text(<ChangeOutcome result={{ change_id: "1", kind: "dns", summary: "Use DNS 10.0.0.2", state: "confirmed" }} />)).toContain("so it was kept");
+    const bad = text(<ChangeOutcome result={{ change_id: "1", kind: "dns", summary: "x", state: "pending_confirm", detail: "it will be rolled back" }} />);
+    expect(bad).toContain("amber");
+    expect(bad).not.toContain("emerald");
+    expect(text(<ChangeOutcome error={new Error("the change was applied but could not be checked")} />)).toContain("could not be checked");
   });
 });
