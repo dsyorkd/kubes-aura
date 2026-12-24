@@ -40,6 +40,5 @@ main h1 svg { color: #67e8f9; }
 /* Marching dashes on diagram links, so a layout looks like traffic moving between nodes. */
 @keyframes flow { to { stroke-dashoffset: -12; } }
 .flow { stroke-dasharray: 6 6; animation: flow 0.9s linear infinite; }
-.flow-slow { stroke-dasharray: 6 6; animation: flow 2s linear infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 .caret { animation: blink 1s steps(1) infinite; }
