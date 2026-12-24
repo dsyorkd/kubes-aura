@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import clsx from "clsx";
-import { useNodeSystem, useServiceAction, useServiceLogs, type ServiceActionName } from "@/api/hooks";
+import { usePackageJob, useNodeSystem, useServiceAction, useServiceLogs, useStartPackageJob, type ServiceActionName } from "@/api/hooks";
+import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/auth/AuthContext";
 import { ApiError } from "@/api/client";
 import { Button, Card, CodeBlock, DataTable, Empty, ErrorState, Loading, StatusBadge, fmtBytes, fmtTime } from "@/components/ui";
@@ -13,6 +14,7 @@ type Section = (typeof SECTIONS)[number];
 /** The node's operating system, read live from its agent. Read only for now. */
 export default function NodeSystem({ nodeId }: { nodeId: number }) {
   const q = useNodeSystem(nodeId);
+  const { can } = useAuth();
   const [section, setSection] = useState<Section>("Storage");
   if (q.isLoading) return <Loading />;
   if (isAgentTooOld(q.error)) return <AgentTooOld />;
@@ -51,9 +53,75 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
       </nav>
       {section === "Storage" && <Storage inv={inv} />}
       {section === "Services" && <ServicesWithActions inv={inv} nodeId={nodeId} />}
-      {section === "Updates" && <Updates inv={inv} />}
+      {section === "Updates" && <><Updates inv={inv} />{can("admin") && inv.package_manager && <PackageActions nodeId={nodeId} inv={inv} />}</>}
       {section === "Time and DNS" && <TimeAndDns inv={inv} />}
     </div>
+  );
+}
+
+/** Install, remove, refresh and upgrade with the node's own package manager; shows the job's live output. */
+export function PackageActions({ nodeId, inv }: { nodeId: number; inv: SystemInventory }) {
+  const qc = useQueryClient();
+  const start = useStartPackageJob(nodeId);
+  const [jobId, setJobId] = useState<string | null>(null);
+  const [names, setNames] = useState("");
+  const job = usePackageJob(nodeId, jobId);
+  const running = start.isPending || job.data?.state === "running";
+  const go = (action: "refresh" | "install" | "remove" | "upgrade_all", packages?: string[]) => {
+    let allow = false;
+    if (action === "upgrade_all") {
+      if (!confirm(`Upgrade every package on this node with ${inv.package_manager}?`)) return;
+      allow = !!inv.netboot && confirm(`This node boots from the network (${inv.netboot_reason}). A kernel upgrade can leave it unable to boot. Upgrade anyway?`);
+      if (inv.netboot && !allow) return;
+    }
+    if (action === "remove" && !confirm(`Remove ${packages?.join(", ")} from this node? ${inv.package_manager ?? "The package manager"} will also remove anything that depends on them.`)) return;
+    start.mutate({ action, packages, allow_netboot: allow }, {
+      onSuccess: (r) => { setJobId(r.job_id); qc.removeQueries({ queryKey: ["nodes", nodeId, "system", "job"] }); },
+    });
+  };
+  const list = names.split(/[\s,]+/).filter(Boolean);
+  // Reading the system again once a job ends shows what changed.
+  const state = job.data?.state;
+  useEffect(() => { if (state && state !== "running") qc.invalidateQueries({ queryKey: ["nodes", nodeId, "system"], exact: true }); }, [state, qc, nodeId]);
+  return (
+    <Card title="Change packages">
+      {start.error && <ErrorState error={start.error} />}
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <input aria-label="Package names" placeholder="package names, e.g. htop curl" value={names} onChange={(e) => setNames(e.target.value)}
+          className="min-w-48 flex-1 rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1.5 placeholder:text-slate-500" />
+        <Button disabled={running || list.length === 0} onClick={() => go("install", list)}>Install</Button>
+        <Button variant="outline" disabled={running || list.length === 0} onClick={() => go("remove", list)}>Remove</Button>
+        <Button variant="outline" disabled={running} onClick={() => go("refresh")}>Refresh lists</Button>
+        <Button variant="outline" disabled={running} onClick={() => go("upgrade_all")}>Upgrade all</Button>
+      </div>
+      {job.data && (
+        <div className="mt-3 space-y-2">
+          <div className="flex items-center gap-2 text-sm">
+            <JobStatus state={job.data.state} error={job.data.error} />
+          </div>
+          <CodeBlock label="Package output" text={job.data.lines.join("\n")} maxHeight />
+        </div>
+      )}
+      {job.error && <ErrorState error={job.error} />}
+    </Card>
+  );
+}
+
+/**
+ * How a package job ended. Only "succeeded" is green: "interrupted" (the job was lost when the agent
+ * or node restarted) and "unknown" are amber with the agent's explanation, and any state this
+ * version does not know is shown as a warning, never as a success.
+ */
+export function JobStatus({ state, error }: { state: string; error?: string }) {
+  const tone = state === "succeeded" ? "active" : state === "running" ? "provisioning" : state === "failed" ? "failed" : "degraded";
+  const known = ["running", "succeeded", "failed", "interrupted", "unknown"].includes(state);
+  return (
+    <>
+      <StatusBadge status={tone} label={state} />
+      {state !== "succeeded" && state !== "running" && (error || !known) && (
+        <span className={state === "failed" ? "text-rose-300" : "text-amber-300"}>{error || `The job ended in a state this page does not know (${state}); check the node before trying again.`}</span>
+      )}
+    </>
   );
 }
 
