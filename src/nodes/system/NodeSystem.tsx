@@ -848,6 +848,7 @@ export function SSHCard({ nodeId }: { nodeId: number }) {
     <div className="space-y-4">
       <SSHView data={q.data} />
       {q.data.installed && <SSHControls nodeId={nodeId} data={q.data} />}
+      {q.data.installed && <SSHKeys nodeId={nodeId} users={q.data.users ?? []} />}
       {q.data.installed && (q.data.ports?.length ?? 0) > 1 && <CloseOldSSHPort nodeId={nodeId} ports={q.data.ports!} />}
     </div>
   );
@@ -874,6 +875,88 @@ export function CloseOldSSHPort({ nodeId, ports }: { nodeId: number; ports: numb
           {ports.map((p) => <option key={p} value={p}>Keep {p}</option>)}
         </select>
         <Button disabled={!req || plan.isPending || apply.isPending} onClick={() => req && plan.mutate(req)}>Review</Button>
+      </div>
+      {plan.error && <ErrorState error={plan.error} />}
+      {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => req && apply.mutate(req)} />}
+      <ChangeOutcome result={apply.data} error={apply.error} />
+    </Card>
+  );
+}
+
+const PUBLIC_KEY_TYPES = /^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+/=]+( .*)?$/;
+
+/** A request to add one public key, or null when the text is not exactly one public key line. A private key is never sent. */
+export function addKeyRequest(user: string, key: string): SystemChangeRequest | null {
+  const k = key.trim();
+  if (!user || !k || k.length > 8192 || /[\r\n]/.test(k) || !PUBLIC_KEY_TYPES.test(k)) return null;
+  return { kind: "ssh", ssh_action: "add_key", ssh_user: user, ssh_key: k };
+}
+
+export function removeKeyRequest(user: string, fingerprint: string): SystemChangeRequest | null {
+  if (!user || !/^SHA256:[A-Za-z0-9+/]{43}$/.test(fingerprint)) return null;
+  return { kind: "ssh", ssh_action: "remove_key", ssh_user: user, ssh_fingerprint: fingerprint };
+}
+
+/** What is wrong with the pasted text, without repeating it (it may be a private key). */
+export function keyTextProblem(key: string): string {
+  const k = key.trim();
+  if (!k) return "";
+  if (/PRIVATE KEY/.test(k)) return "That looks like a private key. Paste the public key (the .pub file) only.";
+  if (/[\r\n]/.test(k)) return "Paste one key on one line.";
+  if (!PUBLIC_KEY_TYPES.test(k)) return "That is not a public key line (it should start with ssh-ed25519, ssh-rsa or ecdsa-sha2-…).";
+  return "";
+}
+
+/**
+ * Add or remove a public key for an account that can log in. The node refuses a key with options, a private key,
+ * a short RSA key, and the removal of the last key that lets a user with sudo in. Keys are shown by fingerprint.
+ * Each change must be confirmed from a new connection or it is put back.
+ */
+export function SSHKeys({ nodeId, users }: { nodeId: number; users: SSHUser[] }) {
+  const accounts = users.filter((u) => u.can_login);
+  const [user, setUser] = useState("");
+  const [key, setKey] = useState("");
+  const [removal, setRemoval] = useState<{ user: string; fp: string } | null>(null);
+  const plan = usePlanSystemChange(nodeId);
+  const apply = useApplySystemChange(nodeId);
+  const reset = () => { plan.reset(); apply.reset(); };
+  const req = removal ? removeKeyRequest(removal.user, removal.fp) : addKeyRequest(user, key);
+  const problem = keyTextProblem(key);
+  const field = "rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1.5";
+  return (
+    <Card title="SSH keys">
+      {accounts.length === 0 ? <Empty>No accounts with a login shell.</Empty> : (
+        <ul className="space-y-3 text-sm">
+          {accounts.map((u) => (
+            <li key={u.name}>
+              <span className="font-medium">{u.name}</span>
+              {(u.keys?.length ?? 0) === 0 ? <span className="ml-2 text-slate-500">no keys</span> : (
+                <ul className="mt-1 space-y-1">
+                  {u.keys!.map((k) => (
+                    <li key={`${k.file}-${k.line}-${k.fingerprint}`} className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="font-mono">{k.fingerprint}</span>
+                      <span className="text-slate-400">{k.type}{k.comment ? ` · ${k.comment}` : ""}</span>
+                      {k.restrictions && <span className="text-amber-300">({k.restrictions})</span>}
+                      <Button variant="outline" aria-label={`Remove key ${k.fingerprint} from ${u.name}`} disabled={plan.isPending || apply.isPending} onClick={() => { setRemoval({ user: u.name, fp: k.fingerprint }); reset(); plan.mutate(removeKeyRequest(u.name, k.fingerprint)!); }}>Remove</Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-4 space-y-2 text-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <select aria-label="Account" value={user} onChange={(e) => { setUser(e.target.value); setRemoval(null); reset(); }} className={field}>
+            <option value="">Add a key for…</option>
+            {accounts.map((u) => <option key={u.name} value={u.name}>{u.name}</option>)}
+          </select>
+        </div>
+        <textarea aria-label="Public key" rows={3} spellCheck={false} placeholder="ssh-ed25519 AAAA… name@laptop" value={key} onChange={(e) => { setKey(e.target.value); setRemoval(null); reset(); }} className={clsx(field, "block w-full font-mono text-xs placeholder:text-slate-500")} />
+        {problem && <p className="text-xs text-amber-300" role="alert">{problem}</p>}
+        <p className="text-xs text-slate-500">Paste the public key only, never the private one. Keys with options or short RSA keys are refused.</p>
+        <Button disabled={!addKeyRequest(user, key) || plan.isPending || apply.isPending} onClick={() => { setRemoval(null); plan.mutate(addKeyRequest(user, key)!); }}>Review</Button>
       </div>
       {plan.error && <ErrorState error={plan.error} />}
       {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => req && apply.mutate(req)} />}

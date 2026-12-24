@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/client";
 import type { FirewallFamily } from "@/api/hooks";
-import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, SSHView, SSHControls, CloseOldSSHPort, closeOldPortRequest, sshRequest, sshLoginHow, firewallRequest, firewallScope, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
+import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, SSHView, SSHControls, SSHKeys, addKeyRequest, removeKeyRequest, keyTextProblem, CloseOldSSHPort, closeOldPortRequest, sshRequest, sshLoginHow, firewallRequest, firewallScope, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
 import type { SystemInventory } from "./types";
 
 const text = (el: React.ReactElement) => renderToString(el).split("<!-- -->").join("");
@@ -487,5 +487,44 @@ describe("closing the old SSH port", () => {
     const out = text(<ChangePlan plan={{ summary: "Close the old SSH port", before: "", after: "", steps: [], warnings: [], refused: "every open SSH session is on a port that would be closed" }} onApply={() => undefined} />);
     expect(out).toContain("every open SSH session is on a port that would be closed");
     expect(out).toContain("disabled");
+  });
+});
+
+describe("SSH keys", () => {
+  const pub = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl me@laptop";
+  const fp = "SHA256:" + "a".repeat(43);
+  it("sends one public key line and nothing else", () => {
+    expect(addKeyRequest("alice", pub)).toEqual({ kind: "ssh", ssh_action: "add_key", ssh_user: "alice", ssh_key: pub });
+    expect(addKeyRequest("", pub)).toBeNull();
+    expect(addKeyRequest("alice", "")).toBeNull();
+    expect(addKeyRequest("alice", pub + "\n" + pub)).toBeNull();
+    expect(addKeyRequest("alice", "not a key")).toBeNull();
+    expect(addKeyRequest("alice", "-----BEGIN OPENSSH " + "PRIVATE KEY-----")).toBeNull();
+  });
+  it("removes by fingerprint only", () => {
+    expect(removeKeyRequest("alice", fp)).toEqual({ kind: "ssh", ssh_action: "remove_key", ssh_user: "alice", ssh_fingerprint: fp });
+    expect(removeKeyRequest("alice", "SHA256:short")).toBeNull();
+    expect(removeKeyRequest("", fp)).toBeNull();
+  });
+  it("says what is wrong with pasted text without repeating it", () => {
+    const priv = "-----BEGIN OPENSSH " + "PRIVATE KEY-----\nsecretsecret";
+    expect(keyTextProblem(priv)).toContain("private key");
+    expect(keyTextProblem(priv)).not.toContain("secretsecret");
+    expect(keyTextProblem("hello")).toContain("not a public key");
+    expect(keyTextProblem(pub)).toBe("");
+    expect(keyTextProblem("")).toBe("");
+  });
+  it("lists the keys of each account by fingerprint with a remove button", () => {
+    const out = text(<QueryClientProvider client={new QueryClient()}><SSHKeys nodeId={1} users={[
+      { name: "alice", can_login: true, keys: [{ type: "ssh-ed25519", fingerprint: fp, comment: "me@laptop" }] },
+      { name: "bob", can_login: true },
+      { name: "www", can_login: false },
+    ]} /></QueryClientProvider>);
+    expect(out).toContain("SSH keys");
+    expect(out).toContain(fp);
+    expect(out).toContain("Remove key " + fp + " from alice");
+    expect(out).toContain("no keys");
+    expect(out).not.toContain("www");
+    expect(out).toContain("never the private one");
   });
 });
