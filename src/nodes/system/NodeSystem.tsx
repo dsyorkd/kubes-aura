@@ -54,7 +54,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
       {section === "Storage" && <><DiskHealthCard nodeId={nodeId} /><Storage inv={inv} />{can("admin") && <MountControls nodeId={nodeId} inv={inv} />}</>}
       {section === "Services" && <ServicesWithActions inv={inv} nodeId={nodeId} />}
       {section === "Updates" && <><Updates inv={inv} />{can("admin") && inv.package_manager && <PackageActions nodeId={nodeId} inv={inv} />}</>}
-      {section === "Firewall" && can("admin") && <FirewallCard nodeId={nodeId} />}
+      {section === "Firewall" && can("admin") && <FirewallCard nodeId={nodeId} inv={inv} />}
       {section === "Time and DNS" && <><TimeAndDns inv={inv} />{can("admin") && <SystemChanges nodeId={nodeId} inv={inv} />}</>}
     </div>
   );
@@ -631,6 +631,10 @@ export function ChangePlan({ plan, busy, onApply }: { plan: SystemChangePlan; bu
       <p className="text-slate-300"><span className="text-slate-500">Now:</span> {plan.before || "–"}<br /><span className="text-slate-500">After:</span> {plan.after || "–"}</p>
       {plan.steps.length > 0 && <ul className="list-disc pl-5 text-slate-300">{plan.steps.map((s) => <li key={s}>{s}</li>)}</ul>}
       {plan.warnings.map((w) => <p key={w} className="text-amber-300">{w}</p>)}
+      {(plan.kept_open?.length ?? 0) > 0 && (
+        <div className="text-slate-300"><p className="text-slate-500">Stays open whatever the rule says:</p>
+          <ul className="list-disc pl-5">{plan.kept_open!.map((k) => <li key={k}>{k}</li>)}</ul></div>
+      )}
       {plan.refused
         ? <p className="text-rose-300">{plan.refused}</p>
         : <p className="text-slate-400">If the node cannot be reached afterwards, or does not show the new setting, it puts the old one back by itself within two minutes.</p>}
@@ -654,11 +658,95 @@ export function ChangeOutcome({ result, error }: { result?: SystemChangeResult; 
 
 
 /** The node's firewall: what is in control, its policy and rules, and what is listening. Read only. */
-export function FirewallCard({ nodeId }: { nodeId: number }) {
+export function FirewallCard({ nodeId, inv }: { nodeId: number; inv?: SystemInventory }) {
   const q = useFirewall(nodeId);
   if (q.isLoading) return <Card title="Firewall"><Empty>Reading the firewall…</Empty></Card>;
   if (q.error || !q.data) return <Card title="Firewall"><ErrorState error={q.error ?? new Error("No answer")} /></Card>;
-  return <FirewallView data={q.data} />;
+  return <><FirewallView data={q.data} />{inv && <FirewallControls nodeId={nodeId} data={q.data} inv={inv} />}</>;
+}
+
+export type FirewallVerb = "allow" | "deny" | "remove" | "enable" | "disable";
+export interface FirewallValues { action: FirewallVerb; port: string; protocol: "tcp" | "udp"; source: string; backend: string; allowNetboot: boolean }
+
+const PORT_PATTERN = /^\d{1,5}(:\d{1,5})?$/;
+
+/** The request for a firewall change, or null while the form is not complete. Turning it on or off needs no port. */
+export function firewallRequest(v: FirewallValues): SystemChangeRequest | null {
+  const base = { kind: "firewall" as const, firewall_action: v.action, firewall_backend: v.backend || undefined, allow_netboot: v.allowNetboot || undefined };
+  if (v.action === "enable" || v.action === "disable") return base;
+  const port = v.port.trim().replace("-", ":");
+  if (!PORT_PATTERN.test(port)) return null;
+  return { ...base, firewall_port: port, firewall_protocol: v.protocol, firewall_source: v.source.trim() || undefined };
+}
+
+/**
+ * What the page may change on a node: only ufw, firewalld or nftables, and only ever the one the node is
+ * using. A node with ufw installed but off reports no tool; ufw is then what Turn on switches on. Rules
+ * can be added only to a firewall that is running, and only ufw can be turned on or off from here.
+ */
+export interface FirewallScope { tool?: "ufw" | "firewalld" | "nftables"; verbs: FirewallVerb[]; message?: string }
+
+export function firewallScope(data: Pick<FirewallResponse, "backend" | "active" | "installed">): FirewallScope {
+  const b = data.backend;
+  if (b === "ufw") return { tool: "ufw", verbs: ["allow", "deny", "remove", data.active ? "disable" : "enable"] };
+  if (b === "firewalld" || b === "nftables") return { tool: b, verbs: ["allow", "deny", "remove"] };
+  if (b === "none" && (data.installed ?? []).includes("ufw")) {
+    return { tool: "ufw", verbs: ["enable"], message: "ufw is installed and off. Turning it on keeps SSH and this node's agent reachable." };
+  }
+  const what = b === "none" ? "This node has no firewall tool to change." : `This node's rules come from ${b}, which this page cannot change.`;
+  return { verbs: [], message: `${what} The page can change ufw, firewalld and nftables.` };
+}
+
+const VERB_LABEL: Record<FirewallVerb, string> = { allow: "Allow", deny: "Block", remove: "Remove a rule", enable: "Turn on", disable: "Turn off" };
+
+/**
+ * Change the firewall the node already uses (this never installs or switches one). The node checks the
+ * resulting rules first and refuses anything that would cut it off; what it always keeps open is listed. It
+ * puts the old rules back by itself unless it answers on a new connection afterwards.
+ */
+export function FirewallControls({ nodeId, data, inv }: { nodeId: number; data: FirewallResponse; inv: SystemInventory }) {
+  const scope = firewallScope(data);
+  const [chosen, setAction] = useState<FirewallVerb | null>(null);
+  const action: FirewallVerb = chosen && scope.verbs.includes(chosen) ? chosen : scope.verbs[0] ?? "allow";
+  const [port, setPort] = useState("");
+  const [protocol, setProtocol] = useState<"tcp" | "udp">("tcp");
+  const [source, setSource] = useState("");
+  const [allowNetboot, setAllowNetboot] = useState(false);
+  const plan = usePlanSystemChange(nodeId);
+  const apply = useApplySystemChange(nodeId);
+  const req = scope.tool ? firewallRequest({ action, port, protocol, source, backend: scope.tool, allowNetboot }) : null;
+  const reset = () => { plan.reset(); apply.reset(); };
+  const needsPort = action !== "enable" && action !== "disable";
+  const field = "rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1.5";
+  if (!scope.tool) return <Card title="Change the firewall"><p className="text-sm text-slate-300" role="status">{scope.message}</p></Card>;
+  return (
+    <Card title="Change the firewall">
+      <div className="flex flex-wrap gap-2 text-sm" role="tablist" aria-label="What to do">
+        {scope.verbs.map((v) => <Button key={v} variant={action === v ? "default" : "outline"} onClick={() => { setAction(v); reset(); }}>{VERB_LABEL[v]}</Button>)}
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+        {needsPort && <>
+          <input aria-label="Port" placeholder="8080 or 8000:8100" value={port} onChange={(e) => { setPort(e.target.value); reset(); }} className={clsx(field, "w-44 placeholder:text-slate-500")} />
+          <select aria-label="Protocol" value={protocol} onChange={(e) => { setProtocol(e.target.value as "tcp" | "udp"); reset(); }} className={field}>
+            <option value="tcp">TCP</option><option value="udp">UDP</option>
+          </select>
+          <input aria-label="Only from" placeholder="only from (optional), 192.168.1.0/24" value={source} onChange={(e) => { setSource(e.target.value); reset(); }} className={clsx(field, "min-w-48 flex-1 placeholder:text-slate-500")} />
+        </>}
+        <Button disabled={!req || plan.isPending || apply.isPending} onClick={() => req && plan.mutate(req)}>Review</Button>
+      </div>
+      <p className="mt-2 text-xs text-slate-500">{scope.message ?? `Uses ${scope.tool}.`} It is never changed to another tool.</p>
+      {inv.netboot && (
+        <label className="mt-2 flex items-center gap-2 text-sm text-amber-300">
+          <input type="checkbox" checked={allowNetboot} onChange={(e) => { setAllowNetboot(e.target.checked); reset(); }} />
+          This node boots from the network ({inv.netboot_reason}). I understand a firewall change can cut it off from its boot disk.
+        </label>
+      )}
+      <LatestChange nodeId={nodeId} />
+      {plan.error && <ErrorState error={plan.error} />}
+      {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => req && apply.mutate(req)} />}
+      <ChangeOutcome result={apply.data} error={apply.error} />
+    </Card>
+  );
 }
 
 const POLICY_LABEL: Record<string, string> = { allow: "allows", deny: "blocks" };
