@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { login as apiLogin, logoutOnServer, onSignedOutElsewhere, refreshSession, session, signOutNotice } from "@/api/client";
+import { login as apiLogin, logoutEverywhere, logoutOnServer, onSignedOutElsewhere, refreshSession, session, signOutNotice } from "@/api/client";
 import { clearGeneratedSecrets } from "@/lib/sessionSecrets";
 import type { Role, User } from "@/api/types";
 
@@ -13,6 +13,8 @@ interface AuthState {
   retrying: boolean;
   login: (username: string, password: string) => Promise<void>;
   logout: () => void;
+  /** Ends every session of this user on every device, then signs this one out. Rejects if the controller could not do it. */
+  logoutAll: () => Promise<void>;
   /** True when the signed-in user has at least the given role. */
   can: (min: Role) => boolean;
 }
@@ -36,6 +38,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // login page says the session on the controller may still be valid.
   const logout = useCallback(() => {
     void logoutOnServer().then((ended) => { if (!ended) signOutNotice.set(true); });
+    endLocally();
+  }, [endLocally]);
+
+  const logoutAll = useCallback(async () => {
+    await logoutEverywhere(); // only a controller that confirmed it counts: the others are still signed in
     endLocally();
   }, [endLocally]);
 
@@ -65,10 +72,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [endLocally]);
 
   const value = useMemo<AuthState>(() => ({
-    user, loading, retrying, logout,
+    user, loading, retrying, logout, logoutAll,
     login: async (u, p) => setUser(await apiLogin(u, p)),
     can: (min) => !!user && RANK[user.role] >= RANK[min],
-  }), [user, loading, retrying, logout]);
+  }), [user, loading, retrying, logout, logoutAll]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

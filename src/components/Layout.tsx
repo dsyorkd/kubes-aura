@@ -7,6 +7,7 @@ import { NavLink, Outlet, Navigate, useLocation } from "react-router-dom";
 import clsx from "clsx";
 import { useAuth } from "@/auth/AuthContext";
 import ErrorBoundary from "./ErrorBoundary";
+import SignOutEverywhere from "./SignOutEverywhere";
 import { Loading } from "./ui";
 
 const NAV = [
@@ -73,6 +74,7 @@ export default function Layout() {
           <button onClick={logout} className="mt-2 flex items-center gap-1.5 text-slate-400 hover:text-cyan-300">
             <LogOut size={14} />Sign out
           </button>
+          <SignOutEverywhere />
         </div>
       </aside>
       <main className="min-w-0 flex-1 p-4 pb-24 md:p-8 md:pb-8"><ErrorBoundary resetKey={loc.pathname}><Suspense fallback={<Loading />}><Outlet /></Suspense></ErrorBoundary></main>

@@ -275,3 +275,75 @@ describe("api client", () => {
     await expect(api.text("/clusters/1/k8s/pods/a/c/logs")).rejects.toEqual(new ApiError(404, "pod not found"));
   });
 });
+
+describe("api client with the refresh token in a cookie", () => {
+  beforeEach(() => { vi.resetModules(); stubStorage(); });
+  afterEach(() => vi.unstubAllGlobals());
+  const cookiePair = (n: string) => ({ ...pair(n), refresh_token: undefined });
+
+  it("keeps no refresh token where a script can read it, only a marker", async () => {
+    const { login, session } = await import("./client");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json(cookiePair("1"))));
+    await login("admin", "pw");
+    expect(session.token).toBe("a-1");
+    expect(session.refreshToken).toBeNull();
+    expect(session.signedIn).toBe(true);
+    expect(localStorage.getItem("pi-controller.refresh")).toBeNull();
+  });
+
+  it("marks every request as the web page, and refreshes with an empty body so the cookie is used", async () => {
+    const { api, session } = await import("./client");
+    localStorage.setItem("pi-controller.signed-in", "1");
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(json({ message: "expired" }, 401))
+      .mockResolvedValueOnce(json(cookiePair("2")))
+      .mockResolvedValueOnce(json({ ok: true }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(api.get("/nodes")).resolves.toEqual({ ok: true });
+    const refresh = fetchMock.mock.calls[1];
+    expect(refresh[0]).toContain("/auth/refresh");
+    expect(refresh[1].body).toBeUndefined();
+    expect(new Headers(refresh[1].headers).get("X-Client-Type")).toBe("web");
+    expect(session.token).toBe("a-2");
+  });
+
+  it("moves an older saved token into the cookie and forgets the copy", async () => {
+    const { refreshSession, session } = await import("./client");
+    localStorage.setItem("pi-controller.refresh", "r-old");
+    const fetchMock = vi.fn().mockResolvedValue(json(cookiePair("3")));
+    vi.stubGlobal("fetch", fetchMock);
+    await refreshSession();
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ refresh_token: "r-old" }); // sent once, to set the cookie
+    expect(session.refreshToken).toBeNull();
+    expect(session.signedIn).toBe(true);
+  });
+
+  it("signing out removes the marker", async () => {
+    const { login, session } = await import("./client");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json(cookiePair("1"))));
+    await login("admin", "pw");
+    session.clear();
+    expect(session.signedIn).toBe(false);
+  });
+
+  it("signs out everywhere only when the controller says it did", async () => {
+    const { login, logoutEverywhere } = await import("./client");
+    const fetchMock = vi.fn().mockResolvedValueOnce(json(cookiePair("1"))).mockResolvedValueOnce(json({ message: "nope" }, 500));
+    vi.stubGlobal("fetch", fetchMock);
+    await login("admin", "pw");
+    await expect(logoutEverywhere()).rejects.toThrow("nope");
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await expect(logoutEverywhere()).resolves.toBeUndefined();
+    expect(fetchMock.mock.calls[2][0]).toContain("/auth/logout-all");
+  });
+
+  it("signs out with the cookie alone when the access token has expired", async () => {
+    const { logoutOnServer } = await import("./client");
+    localStorage.setItem("pi-controller.signed-in", "1"); // a reload: no access token in memory, no token to read
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(logoutOnServer()).resolves.toBe(true);
+    expect(fetchMock.mock.calls).toHaveLength(1);
+    expect(fetchMock.mock.calls[0][0]).toContain("/auth/signout");
+  });
+});
