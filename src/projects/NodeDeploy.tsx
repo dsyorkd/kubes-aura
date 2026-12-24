@@ -23,6 +23,8 @@ const badge = (s?: AppStatus) => (s?.phase === "running" ? "ready" : s?.phase ==
  */
 let pending: { parts: NodePart[]; settings: BuildSettings } | null = null;
 let shownPassword: string | null = null;
+/** Nodes whose agent refused the bind_address setting, so their app listens on every interface until the agent is updated. */
+const olderAgents = new Set<string>();
 
 /** Builds Web + Database (+ Load balancer) across the chosen nodes, one step at a time, and follows it to the end. */
 export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan; nodes: PiNode[]; projectId: string }) {
@@ -61,7 +63,11 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
       deploy.mutate({ nodeId: part.node.id, app: part.app, settings }, {
         onError: (error) => {
           const older = withoutBindAddress(settings, error); // an agent from before the bind_address setting
-          if (older) deploy.mutate({ nodeId: part.node.id, app: part.app, settings: older });
+          if (older) {
+            olderAgents.add(part.node.name);
+            redraw((n) => n + 1);
+            deploy.mutate({ nodeId: part.node.id, app: part.app, settings: older });
+          }
         },
       });
     }
@@ -83,6 +89,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
     const replPassword = makePassword();
     shownPassword = password;
     requested.current = new Set();
+    olderAgents.clear();
     pending = { parts: wanted.parts, settings: { ...form, password, replPassword, dashboard: monitoring ? JSON.stringify(NODE_DASHBOARD) : undefined } };
     redraw((n) => n + 1);
   }
@@ -157,6 +164,11 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
   return (
     <div className="space-y-4">
       {deploy.error && <ErrorState error={deploy.error} />}
+      {olderAgents.size > 0 && (
+        <p role="note" className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300">
+          {[...olderAgents].join(", ")} {olderAgents.size === 1 ? "has" : "have"} an older agent, so the monitoring app{olderAgents.size === 1 ? "" : "s"} there listen{olderAgents.size === 1 ? "s" : ""} on every network interface until the agent is updated.
+        </p>
+      )}
       <ul className="space-y-2">
         {parts.map((p) => {
           const s = statusOf(p.node, p.app);
