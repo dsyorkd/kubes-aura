@@ -194,14 +194,14 @@ export function unmountable(inv: SystemInventory): string[] {
   return (inv.mounts ?? []).map((m) => m.target).filter((t) => t.startsWith("/mnt/") || t.startsWith("/media/"));
 }
 
-export interface MountValues { action: "mount" | "unmount"; device: string; mountpoint: string; persist: boolean; readOnly: boolean }
+export interface MountValues { action: "mount" | "unmount"; device: string; mountpoint: string; persist: boolean; readOnly: boolean; allowShared?: boolean }
 
 export function mountRequest(v: MountValues): SystemChangeRequest | null {
   const mountpoint = v.mountpoint.trim();
   if (!mountpoint) return null;
   if (v.action === "unmount") return { kind: "mount", storage_action: "unmount", mountpoint, persist: v.persist || undefined };
   if (!v.device) return null;
-  return { kind: "mount", storage_action: "mount", device: v.device, mountpoint, persist: v.persist || undefined, read_only: v.readOnly || undefined };
+  return { kind: "mount", storage_action: "mount", device: v.device, mountpoint, persist: v.persist || undefined, read_only: v.readOnly || undefined, allow_shared: v.allowShared || undefined };
 }
 
 /**
@@ -214,14 +214,23 @@ export function MountControls({ nodeId, inv }: { nodeId: number; inv: SystemInve
   const [mountpoint, setMountpoint] = useState("");
   const [persist, setPersist] = useState(false);
   const [readOnly, setReadOnly] = useState(false);
+  const [allowShared, setAllowShared] = useState(false);
+  const [fstabTicked, setFstabTicked] = useState(false); // ticked for them once; if they untick it, it stays unticked
   const plan = usePlanSystemChange(nodeId);
   const apply = useApplySystemChange(nodeId);
   const latest = useLatestSystemChange(nodeId);
   const devices = mountableDevices(inv);
   const mounted = unmountable(inv);
-  const req = mountRequest({ action, device, mountpoint, persist, readOnly });
+  const req = mountRequest({ action, device, mountpoint, persist, readOnly, allowShared });
   const reset = () => { plan.reset(); apply.reset(); };
-  const choose = (a: "mount" | "unmount") => { setAction(a); setDevice(""); setMountpoint(""); setPersist(false); setReadOnly(false); reset(); };
+  const choose = (a: "mount" | "unmount") => { setAction(a); setDevice(""); setMountpoint(""); setPersist(false); setReadOnly(false); setAllowShared(false); setFstabTicked(false); reset(); };
+  // A mount that /etc/fstab brings back at boot is taken out of it too, unless the person unticks that.
+  const review = () => {
+    if (!req) return;
+    plan.mutate(req, { onSuccess: (p) => {
+      if (p.in_fstab && action === "unmount" && !persist && !fstabTicked) { setFstabTicked(true); setPersist(true); plan.mutate({ ...req, persist: true }); }
+    } });
+  };
   const field = "rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1.5";
   return (
     <Card title="Mount a disk">
@@ -237,23 +246,48 @@ export function MountControls({ nodeId, inv }: { nodeId: number; inv: SystemInve
           </select>
           <input aria-label="Mount point" placeholder="/mnt/data" value={mountpoint} onChange={(e) => { setMountpoint(e.target.value); reset(); }} className={clsx(field, "min-w-40 flex-1 placeholder:text-slate-500")} />
         </> : (
-          <select aria-label="Mounted at" value={mountpoint} onChange={(e) => { setMountpoint(e.target.value); reset(); }} className={field}>
+          <select aria-label="Mounted at" value={mountpoint} onChange={(e) => { setMountpoint(e.target.value); setFstabTicked(false); reset(); }} className={field}>
             <option value="">{mounted.length ? "Choose a mount" : "Nothing under /mnt or /media"}</option>
             {mounted.map((t) => <option key={t} value={t}>{t}</option>)}
           </select>
         )}
-        <Button disabled={!req || plan.isPending || apply.isPending} onClick={() => req && plan.mutate(req)}>Review</Button>
+        <Button disabled={!req || plan.isPending || apply.isPending} onClick={review}>Review</Button>
       </div>
       <div className="mt-2 flex flex-wrap gap-4 text-sm text-slate-300">
         <label className="flex items-center gap-2"><input type="checkbox" checked={persist} onChange={(e) => { setPersist(e.target.checked); reset(); }} />
           {action === "mount" ? "Keep it mounted after restarts" : "Also stop it being mounted at boot"}</label>
         {action === "mount" && <label className="flex items-center gap-2"><input type="checkbox" checked={readOnly} onChange={(e) => { setReadOnly(e.target.checked); reset(); }} />Read only</label>}
       </div>
+      {action === "mount" && <SharedDiskNotice kind={plan.data?.shared_kind} readOnly={readOnly} allow={allowShared} onAllow={(v) => { setAllowShared(v); reset(); }} onReadOnly={() => { setReadOnly(true); setAllowShared(false); reset(); }} />}
       <StuckChange result={latest.data ?? undefined} />
       {plan.error && <ErrorState error={plan.error} />}
       {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => req && apply.mutate(req)} />}
       <ChangeOutcome result={apply.data} error={apply.error} />
     </Card>
+  );
+}
+
+/**
+ * An iSCSI, Fibre Channel or NBD disk may be in use by another machine, and two machines writing to one
+ * filesystem corrupt it. Read only is offered first; writing needs its own, separate confirmation.
+ */
+export function SharedDiskNotice({ kind, readOnly, allow, onAllow, onReadOnly }: {
+  kind?: string; readOnly: boolean; allow: boolean; onAllow: (v: boolean) => void; onReadOnly: () => void;
+}) {
+  if (!kind) return null;
+  return (
+    <div className="mt-3 rounded-lg bg-amber-400/10 p-3 text-sm ring-1 ring-inset ring-amber-400/30" role="alert" aria-label="Shared disk">
+      <p className="text-amber-300">This is an {kind}. Other machines may be using it, and two machines writing to the same filesystem can destroy it.</p>
+      {readOnly
+        ? <p className="mt-1 text-slate-300">It will be mounted read only.</p>
+        : <div className="mt-2 flex flex-wrap items-center gap-3">
+            <Button variant="outline" onClick={onReadOnly}>Mount it read only instead</Button>
+            <label className="flex items-center gap-2 text-amber-300">
+              <input type="checkbox" checked={allow} onChange={(e) => onAllow(e.target.checked)} />
+              I know that no other machine writes to this disk, and I want it mounted for writing.
+            </label>
+          </div>}
+    </div>
   );
 }
 

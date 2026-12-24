@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/client";
-import { mountableDevices, mountRequest, unmountable, MountControls, changeRequest, StuckChange, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
+import { SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, changeRequest, StuckChange, AgentTooOld, ChangeOutcome, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
 import type { SystemInventory } from "./types";
 
 const text = (el: React.ReactElement) => renderToString(el).split("<!-- -->").join("");
@@ -217,5 +217,27 @@ describe("mounting a disk", () => {
     expect(out).toContain("Mount a disk");
     expect(out).toContain("/dev/sda1");
     expect(out).toContain("Keep it mounted after restarts");
+  });
+});
+
+describe("a disk another machine may use", () => {
+  it("says nothing for a local disk", () => {
+    expect(text(<SharedDiskNotice readOnly={false} allow={false} onAllow={() => {}} onReadOnly={() => {}} />)).toBe("");
+  });
+  it("offers read only first and a separate confirmation for writing", () => {
+    const out = text(<SharedDiskNotice kind="iSCSI disk" readOnly={false} allow={false} onAllow={() => {}} onReadOnly={() => {}} />);
+    expect(out).toContain("iSCSI disk");
+    expect(out).toContain("Mount it read only instead");
+    expect(out).toContain("no other machine writes to this disk");
+  });
+  it("shows only that it is read only once chosen", () => {
+    const out = text(<SharedDiskNotice kind="iSCSI disk" readOnly allow={false} onAllow={() => {}} onReadOnly={() => {}} />);
+    expect(out).toContain("mounted read only");
+    expect(out).not.toContain("no other machine writes");
+  });
+  it("sends the confirmation only when it is given", () => {
+    const base = { action: "mount" as const, device: "/dev/sda1", mountpoint: "/mnt/data", persist: false, readOnly: false };
+    expect(mountRequest(base)?.allow_shared).toBeUndefined();
+    expect(mountRequest({ ...base, allowShared: true })?.allow_shared).toBe(true);
   });
 });
