@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/client";
-import { AgentTooOld, JobStatus, PackageActions, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
+import { AgentTooOld, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates } from "./NodeSystem";
 import type { SystemInventory } from "./types";
 
 const text = (el: React.ReactElement) => renderToString(el).split("<!-- -->").join("");
@@ -101,5 +101,30 @@ describe("JobStatus", () => {
     expect(out).toContain("was lost");
     expect(text(<JobStatus state="something-new" />)).toContain("does not know");
     expect(text(<JobStatus state="failed" error="exited with code 100" />)).toContain("rose");
+  });
+});
+
+describe("PackagePlan", () => {
+  const noop = () => undefined;
+  const base = { action: "remove" as const, packages: ["libfoo1"], onRun: noop, onCancel: noop };
+  it("lists everything the change would remove, dependants included", () => {
+    const out = text(<PackagePlan {...base} preview={{ simulated: true, output: ["Remv libfoo1"], removals: [{ name: "libfoo1", version: "1.2" }, { name: "htop" }] }} />);
+    expect(out).toContain("remove 2 packages");
+    expect(out).toContain("libfoo1 1.2");
+    expect(out).toContain("htop");
+    expect(out).toContain("Remove them");
+    expect(out).not.toMatch(/<button disabled=""[^>]*>Remove them/);
+  });
+  it("refuses a change that would remove something the node needs", () => {
+    const out = text(<PackagePlan {...base} preview={{ simulated: true, output: [], refused: "this change would also remove openssh-server, which is kept installed",
+      removals: [{ name: "openssh-server", kept_reason: "it is needed to keep the node reachable" }] }} />);
+    expect(out).toContain("kept installed");
+    expect(out).toContain("text-rose-300");
+    expect(out).toMatch(/<button disabled=""[^>]*>Remove them/);
+  });
+  it("says so when the package manager cannot show the change first", () => {
+    const out = text(<PackagePlan {...base} action="install" packages={["htop"]} manager="pacman" preview={{ simulated: false, output: [], removals: [] }} />);
+    expect(out).toContain("cannot show what this would do first");
+    expect(out).toMatch(/Install/);
   });
 });

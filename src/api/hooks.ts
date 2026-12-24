@@ -69,6 +69,21 @@ export function useStartPackageJob(nodeId: number) {
   });
 }
 
+export interface PackagePreview {
+  simulated: boolean;
+  removals: { name: string; version?: string; kept_reason?: string }[];
+  output: string[];
+  refused?: string;
+}
+
+/** Asks the node's package manager what a change would do, without doing it (admins only). */
+export function usePreviewPackages(nodeId: number) {
+  return useMutation({
+    mutationFn: (req: { action: "install" | "remove" | "upgrade_all"; packages?: string[] }) =>
+      api.post<PackagePreview>(`/nodes/${nodeId}/system/packages/preview`, req),
+  });
+}
+
 /** Follows a package job: polls until it ends and returns the whole output so far. */
 export function usePackageJob(nodeId: number, jobId: string | null) {
   const qc = useQueryClient();

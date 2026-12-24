@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import clsx from "clsx";
-import { usePackageJob, useNodeSystem, useServiceAction, useServiceLogs, useStartPackageJob, type ServiceActionName } from "@/api/hooks";
+import { usePackageJob, usePreviewPackages, useNodeSystem, useServiceAction, useServiceLogs, useStartPackageJob, type PackagePreview, type ServiceActionName } from "@/api/hooks";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/auth/AuthContext";
 import { ApiError } from "@/api/client";
@@ -59,6 +59,43 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
   );
 }
 
+type ChangeAction = "refresh" | "install" | "remove" | "upgrade_all";
+
+/**
+ * What the package manager's own dry run says a change would do, shown before it runs. Everything it would
+ * remove is listed, dependants included, and a change that would remove something the node needs is refused.
+ */
+export function PackagePlan({ action, packages, preview, manager, busy, onRun, onCancel }: {
+  action: ChangeAction; packages?: string[]; preview: PackagePreview; manager?: string; busy?: boolean; onRun: () => void; onCancel: () => void;
+}) {
+  const what = action === "upgrade_all" ? "upgrade everything" : `${action} ${packages?.join(", ")}`;
+  return (
+    <div className="mt-3 space-y-2 rounded-lg border border-slate-600 bg-slate-950/60 p-3 text-sm" role="group" aria-label="Review the change">
+      <p className="font-medium text-slate-100">Review: {what}</p>
+      {!preview.simulated && <p className="text-amber-300">{manager ?? "This package manager"} cannot show what this would do first. It will do what it decides.</p>}
+      {preview.simulated && preview.removals.length === 0 && !preview.refused && <p className="text-slate-300">It would not remove anything.</p>}
+      {preview.removals.length > 0 && (
+        <div>
+          <p className="text-amber-300">It would remove {preview.removals.length} package{preview.removals.length === 1 ? "" : "s"}, including anything that depends on them:</p>
+          <ul className="mt-1 list-disc pl-5">
+            {preview.removals.map((r) => (
+              <li key={r.name} className={r.kept_reason ? "text-rose-300" : "text-slate-200"}>
+                {r.name}{r.version ? ` ${r.version}` : ""}{r.kept_reason ? ` (kept installed: ${r.kept_reason})` : ""}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {preview.refused && <p className="text-rose-300">{preview.refused}</p>}
+      {preview.output.length > 0 && <CodeBlock label="Dry run" text={preview.output.join("\n")} maxHeight />}
+      <div className="flex gap-2">
+        <Button disabled={busy || !!preview.refused} onClick={onRun}>{action === "remove" ? "Remove them" : action === "upgrade_all" ? "Upgrade" : "Install"}</Button>
+        <Button variant="outline" onClick={onCancel}>Cancel</Button>
+      </div>
+    </div>
+  );
+}
+
 /** Install, remove, refresh and upgrade with the node's own package manager; shows the job's live output. */
 export function PackageActions({ nodeId, inv }: { nodeId: number; inv: SystemInventory }) {
   const qc = useQueryClient();
@@ -66,15 +103,21 @@ export function PackageActions({ nodeId, inv }: { nodeId: number; inv: SystemInv
   const [jobId, setJobId] = useState<string | null>(null);
   const [names, setNames] = useState("");
   const job = usePackageJob(nodeId, jobId);
-  const running = start.isPending || job.data?.state === "running";
-  const go = (action: "refresh" | "install" | "remove" | "upgrade_all", packages?: string[]) => {
+  const preview = usePreviewPackages(nodeId);
+  const [plan, setPlan] = useState<{ action: ChangeAction; packages?: string[]; preview: PackagePreview } | null>(null);
+  const running = start.isPending || preview.isPending || job.data?.state === "running";
+  // Install, remove and upgrade first show what the package manager says it would do.
+  const review = (action: "install" | "remove" | "upgrade_all", packages?: string[]) => {
+    setPlan(null);
+    preview.mutate({ action, packages }, { onSuccess: (p) => setPlan({ action, packages, preview: p }) });
+  };
+  const go = (action: ChangeAction, packages?: string[]) => {
     let allow = false;
-    if (action === "upgrade_all") {
-      if (!confirm(`Upgrade every package on this node with ${inv.package_manager}?`)) return;
-      allow = !!inv.netboot && confirm(`This node boots from the network (${inv.netboot_reason}). A kernel upgrade can leave it unable to boot. Upgrade anyway?`);
-      if (inv.netboot && !allow) return;
+    if (action === "upgrade_all" && inv.netboot) {
+      allow = confirm(`This node boots from the network (${inv.netboot_reason}). A kernel upgrade can leave it unable to boot. Upgrade anyway?`);
+      if (!allow) return;
     }
-    if (action === "remove" && !confirm(`Remove ${packages?.join(", ")} from this node? ${inv.package_manager ?? "The package manager"} will also remove anything that depends on them.`)) return;
+    setPlan(null);
     start.mutate({ action, packages, allow_netboot: allow }, {
       onSuccess: (r) => { setJobId(r.job_id); qc.removeQueries({ queryKey: ["nodes", nodeId, "system", "job"] }); },
     });
@@ -86,14 +129,17 @@ export function PackageActions({ nodeId, inv }: { nodeId: number; inv: SystemInv
   return (
     <Card title="Change packages">
       {start.error && <ErrorState error={start.error} />}
+      {preview.error && <ErrorState error={preview.error} />}
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <input aria-label="Package names" placeholder="package names, e.g. htop curl" value={names} onChange={(e) => setNames(e.target.value)}
           className="min-w-48 flex-1 rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1.5 placeholder:text-slate-500" />
-        <Button disabled={running || list.length === 0} onClick={() => go("install", list)}>Install</Button>
-        <Button variant="outline" disabled={running || list.length === 0} onClick={() => go("remove", list)}>Remove</Button>
+        <Button disabled={running || list.length === 0} onClick={() => review("install", list)}>Install</Button>
+        <Button variant="outline" disabled={running || list.length === 0} onClick={() => review("remove", list)}>Remove</Button>
         <Button variant="outline" disabled={running} onClick={() => go("refresh")}>Refresh lists</Button>
-        <Button variant="outline" disabled={running} onClick={() => go("upgrade_all")}>Upgrade all</Button>
+        <Button variant="outline" disabled={running} onClick={() => review("upgrade_all")}>Upgrade all</Button>
       </div>
+      {plan && <PackagePlan action={plan.action} packages={plan.packages} preview={plan.preview} manager={inv.package_manager} busy={running}
+        onRun={() => go(plan.action, plan.packages)} onCancel={() => setPlan(null)} />}
       {job.data && (
         <div className="mt-3 space-y-2">
           <div className="flex items-center gap-2 text-sm">
