@@ -12,13 +12,14 @@ export default function AddNode() {
   const [ttl, setTtl] = useState("1h");
   const [insecure, setInsecure] = useState(false);
   const [nodeName, setNodeName] = useState("");
+  const [replace, setReplace] = useState(false);
   const [copied, setCopied] = useState<"ok" | "failed" | null>(null);
   const result = create.data;
 
   function submit(e: FormEvent) {
     e.preventDefault();
     setCopied(null);
-    create.mutate({ description, ttl, ...(insecure ? { insecure: true } : {}), ...(nodeName.trim() ? { node_name: nodeName.trim() } : {}) });
+    create.mutate({ description, ttl, ...(insecure ? { insecure: true } : {}), ...(nodeName.trim() ? { node_name: nodeName.trim() } : {}), ...(replace ? { allow_replace: true } : {}) });
   }
 
   async function copy(text: string) {
@@ -52,6 +53,13 @@ export default function AddNode() {
             <span>
               Allow an insecure (plain HTTP) install command
               <span className="block text-xs text-slate-500">Needed when the controller isn't serving TLS. Only use this on a trusted network.</span>
+            </span>
+          </label>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={replace} onChange={(e) => setReplace(e.target.checked)} />
+            <span>
+              Replace an existing node
+              <span className="block text-xs text-slate-500">Tick this when you re-flashed a node that is already listed. Without it, a machine that is already a node is refused. A node that is a server in a cluster can't be replaced; remove it from the cluster first.</span>
             </span>
           </label>
           <Button type="submit" disabled={create.isPending}>{create.isPending ? "Creating…" : "Create token"}</Button>

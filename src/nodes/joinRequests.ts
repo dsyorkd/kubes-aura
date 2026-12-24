@@ -11,3 +11,14 @@ export function timeLeft(expiresAt: string, now = Date.now()): string {
   const total = Math.ceil(ms / 1000);
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 }
+
+/** What the admin must know before approving a request for a machine that is already a node, or null for a new machine. */
+export function replacementNotice(r: Pick<JoinRequest, "replaces_node">): { text: string; blocked: boolean } | null {
+  const n = r.replaces_node;
+  if (!n) return null;
+  if (n.cluster_id && n.role === "master") {
+    return { text: `This machine is already the node "${n.name}", a server in a cluster. Remove it from the cluster first, then approve again.`, blocked: true };
+  }
+  const cert = n.fingerprint_changed ? " It also presents a different certificate than the one this controller trusts for that node." : "";
+  return { text: `This machine is already the node "${n.name}". Approving replaces that node with this machine and gives it a new access key.${cert}`, blocked: false };
+}
