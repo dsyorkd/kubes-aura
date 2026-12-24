@@ -28,6 +28,7 @@ export const session = {
   get token() { return accessToken; },
   get refreshToken() { return localStorage.getItem(REFRESH_KEY) ?? localStorage.getItem(LEGACY_REFRESH_KEY); },
   set(pair: TokenPair) {
+    signOutNotice.set(false); // a new sign-in; the old warning no longer applies
     accessToken = pair.access_token;
     localStorage.setItem(REFRESH_KEY, pair.refresh_token);
     localStorage.removeItem(LEGACY_REFRESH_KEY); // an old token must not linger once the new one is saved
@@ -176,3 +177,17 @@ export async function logoutOnServer(): Promise<boolean> {
     return false;
   }
 }
+
+// Set when sign-out could not reach the controller: the user is signed out here,
+// but their session on the controller may still be valid until it expires.
+let signOutWarning = false;
+const warningListeners = new Set<() => void>();
+export const signOutNotice = {
+  get shown() { return signOutWarning; },
+  set(v: boolean) {
+    if (signOutWarning === v) return;
+    signOutWarning = v;
+    warningListeners.forEach((fn) => fn());
+  },
+  subscribe(fn: () => void) { warningListeners.add(fn); return () => void warningListeners.delete(fn); },
+};

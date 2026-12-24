@@ -194,6 +194,14 @@ describe("api client", () => {
     await expect(logoutOnServer()).resolves.toBe(false);
   });
 
+  it("a new sign-in clears the warning that the last sign-out could not reach the controller", async () => {
+    const { session, signOutNotice } = await import("./client");
+    signOutNotice.set(true);
+    expect(signOutNotice.shown).toBe(true);
+    session.set(pair("1") as never);
+    expect(signOutNotice.shown).toBe(false);
+  });
+
   it("saving a session drops the legacy refresh key", async () => {
     const { session } = await import("./client");
     localStorage.setItem("kubes-aura.refresh", "old");
