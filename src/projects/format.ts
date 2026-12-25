@@ -9,3 +9,6 @@ export const describeNode = (n: PiNode) => `${n.name} · ${n.memory ? `${Math.ro
 /** The badge for an app's state, in the words the status badge knows. */
 export const appBadge = (s?: Pick<AppStatus, "phase">) =>
   s?.phase === "running" ? "ready" : s?.phase === "failed" ? "failed" : s?.phase === "stopped" ? "maintenance" : "provisioning";
+
+/** True when a node's agent says it does not know the app: it is older than the app. */
+export const agentLacksApp = (error: unknown, app: string) => error instanceof Error && error.message.toLowerCase().includes(`unknown app "${app}"`);

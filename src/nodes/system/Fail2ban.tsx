@@ -51,6 +51,14 @@ const SETTINGS: { key: JailSetting; label: string; hint: string; value: (j: Secu
   { key: "maxretry", label: "Failures allowed", hint: "1 to 50", value: (j) => j.max_retry },
 ];
 
+/**
+ * Whether a plan wants the confirmation tick. The node says so with `needs_ack`; a node built before that flag existed
+ * only says it in a warning ("tick the box"), and the flag is dropped from the answer when false, so both are read.
+ */
+export function planNeedsTick(plan?: { needs_ack?: boolean; warnings?: string[] } | null): boolean {
+  return !!plan && (plan.needs_ack === true || (plan.warnings ?? []).some((w) => w.includes("tick the box")));
+}
+
 function JailSettings({ nodeId, jail }: { nodeId: number; jail: SecurityJail }) {
   const plan = usePlanSystemChange(nodeId);
   const apply = useApplySystemChange(nodeId);
@@ -60,7 +68,9 @@ function JailSettings({ nodeId, jail }: { nodeId: number; jail: SecurityJail }) 
   // The tick belongs to the change under review: cleared whenever another change is sent for review.
   const start = (r: SystemChangeRequest | null) => { if (!r) return; setReq(r); setAck(false); apply.reset(); plan.mutate(r); };
   const busy = plan.isPending || apply.isPending;
-  const needsTick = !!plan.data?.warnings?.some((w) => w.includes("tick the box"));
+  const needsTick = planNeedsTick(plan.data);
+  // Editing a box drops the review of the earlier value so it can never be applied by mistake.
+  const edit = (key: string, value: string) => { setDraft({ ...draft, [key]: value }); setReq(null); setAck(false); plan.reset(); apply.reset(); };
   if (!jail.settings_known) return <p className="mt-2 text-sm text-slate-400">The node could not read this jail's settings, so they are not changed from here.</p>;
   const ours = new Set(jail.settings_ours ?? []);
   return (
@@ -69,7 +79,7 @@ function JailSettings({ nodeId, jail }: { nodeId: number; jail: SecurityJail }) 
       {SETTINGS.map((s) => (
         <div key={s.key} className="flex flex-wrap items-center gap-2 text-sm">
           <label className="w-56 text-slate-300">{s.label}
-            <input aria-label={`${s.label} in ${jail.name}`} inputMode="numeric" value={draft[s.key] ?? ""} onChange={(e) => setDraft({ ...draft, [s.key]: e.target.value })}
+            <input aria-label={`${s.label} in ${jail.name}`} inputMode="numeric" value={draft[s.key] ?? ""} onChange={(e) => edit(s.key, e.target.value)}
               placeholder={`${s.value(jail) ?? ""} (${s.hint})`} className="ml-2 w-40 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-slate-100" />
           </label>
           <Button disabled={busy} onClick={() => start(jailSetRequest(jail.name, s.key, draft[s.key] ?? ""))}>Review</Button>

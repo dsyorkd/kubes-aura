@@ -292,7 +292,7 @@ export interface SystemChangeRequest {
   account_name?: string; account_group?: string; account_shell?: string; account_comment?: string; account_groups?: string[]; account_sudo?: "yes" | "no";
   hosts_action?: "add" | "remove"; hosts_ip?: string; hosts_names?: string[];
 }
-export interface SystemChangePlan { summary: string; before: string; after: string; steps: string[]; warnings: string[]; refused?: string; in_fstab?: boolean; shared_kind?: string; kept_open?: string[] }
+export interface SystemChangePlan { summary: string; before: string; after: string; steps: string[]; warnings: string[]; refused?: string; in_fstab?: boolean; shared_kind?: string; kept_open?: string[]; needs_ack?: boolean }
 export interface SystemChangeResult { change_id: string; kind: string; summary: string; state: string; detail?: string; deadline?: string; can_retry_rollback?: boolean }
 
 /** Asks the node what a change to its name, time or DNS would do, without doing it (admins only). */
@@ -728,6 +728,33 @@ export const useDevices = (nodeId: number) =>
     queryFn: () => api.get<DevicesResponse>(`/nodes/${nodeId}/system/devices`),
     enabled: valid(nodeId),
     refetchOnWindowFocus: false,
+    retry: false,
+  });
+
+export interface StoragePartitionInfo { path?: string; number?: number; start_bytes?: number; size_bytes?: number; type_id?: string; label?: string; fstype?: string; fs_label?: string; fs_uuid?: string; mountpoints?: string[]; used_by?: string[]; bootable?: boolean }
+export interface StorageDiskInfo { path?: string; size_bytes?: number; table?: string; table_id?: string; sector_size?: number; partitions?: StoragePartitionInfo[]; free?: { start_bytes?: number; size_bytes?: number }[]; root_disk?: boolean; table_known?: boolean; note?: string }
+export interface LvmPvInfo { name?: string; vg?: string; size_bytes?: number; free_bytes?: number }
+export interface LvmVgInfo { name?: string; size_bytes?: number; free_bytes?: number; pv_count?: number; lv_count?: number }
+export interface LvmLvInfo { name?: string; vg?: string; size_bytes?: number; kind?: string; origin?: string; pool?: string; active?: boolean; open?: boolean; mountpoints?: string[] }
+export interface RaidMemberInfo { device?: string; state?: string; slot?: number }
+export interface RaidArrayInfo { name?: string; level?: string; state?: string; size_bytes?: number; members?: RaidMemberInfo[]; sync_action?: string; sync_percent?: number; degraded?: boolean; mountpoints?: string[] }
+export interface StorageLayout {
+  disks?: StorageDiskInfo[]; sfdisk_installed?: boolean; lvm_installed?: boolean; lvm_known?: boolean; pvs?: LvmPvInfo[]; vgs?: LvmVgInfo[]; lvs?: LvmLvInfo[];
+  raid_known?: boolean; mdadm_installed?: boolean; mdadm_conf?: boolean; raids?: RaidArrayInfo[]; truncated?: boolean; warnings?: string[];
+}
+
+/**
+ * The node's partition tables, LVM and RAID, read only (admins only). Reading a partition table wakes a disk that has
+ * spun down, so this reads only when asked (enabled) and never on a timer or when the window gets focus.
+ */
+export const useStorageLayout = (nodeId: number, enabled: boolean) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "storage-layout"],
+    queryFn: () => api.get<StorageLayout>(`/nodes/${nodeId}/system/storage-layout`),
+    enabled: valid(nodeId) && enabled,
+    refetchOnWindowFocus: false,
+    refetchInterval: false,
+    staleTime: Infinity,
     retry: false,
   });
 
