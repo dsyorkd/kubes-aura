@@ -1,0 +1,83 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { renderToString } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import type { PartitionPlan, StorageDiskInfo } from "@/api/hooks";
+import { PartitionChanges, PartitionPlanView, changeable, formComplete, mibToBytes, partitionApplyRequest, partitionAsk, partitionReady, tickFor } from "./PartitionChange";
+
+const plan: PartitionPlan = {
+  action: "add", disk: "/dev/sdb", name: "sdb", disk_size_bytes: 1000000000, model: "Test disk", serial: "SER-1", table: "gpt",
+  summary: "Add a 64.0 MiB partition on /dev/sdb", before: "free space", after: "a new partition", steps: ["save the partition table", "sfdisk --no-reread --append /dev/sdb"],
+  warnings: ["sdb1 on this disk is mounted: the table is written without asking the kernel to read it again"], refusals: [], ids: ["PTUUID=abc"], digest: "d1",
+};
+const disk: StorageDiskInfo = {
+  path: "/dev/sdb", size_bytes: 1000000000, table: "gpt", table_known: true,
+  partitions: [{ path: "/dev/sdb1", number: 1, size_bytes: 100000000, label: "first" }], free: [{ start_bytes: 200000000, size_bytes: 800000000 }],
+};
+const wrap = (el: React.ReactElement) => <QueryClientProvider client={new QueryClient()}>{el}</QueryClientProvider>;
+
+describe("partition changes", () => {
+  it("turns what was typed into whole MiB, and a blank into the rest of the gap", () => {
+    expect(mibToBytes("64")).toBe(64 * 1048576);
+    expect(mibToBytes("")).toBe(0);
+    expect(Number.isNaN(mibToBytes("6.5"))).toBe(true);
+    expect(Number.isNaN(mibToBytes("-1"))).toBe(true);
+  });
+  it("builds the ask for each action", () => {
+    expect(partitionAsk("/dev/sdb", { action: "add", gapStart: 5, sizeMiB: "10", label: "x", typeId: "swap" })).toEqual({ action: "add", disk: "/dev/sdb", gap_start_bytes: 5, size_bytes: 10 * 1048576, label: "x", type_id: "swap" });
+    expect(partitionAsk("/dev/sdb", { action: "label", number: 2, sizeMiB: "", label: "n", typeId: "linux" })).toEqual({ action: "label", disk: "/dev/sdb", number: 2, label: "n" });
+    expect(partitionAsk("/dev/sdb", { action: "type", number: 2, sizeMiB: "", label: "", typeId: "data" })).toEqual({ action: "type", disk: "/dev/sdb", number: 2, type_id: "data" });
+  });
+  it("needs the parts of each action before a plan is asked for", () => {
+    expect(formComplete({ action: "add", sizeMiB: "", label: "", typeId: "linux" })).toBe(false);
+    expect(formComplete({ action: "add", gapStart: 0, sizeMiB: "x", label: "", typeId: "linux" })).toBe(false);
+    expect(formComplete({ action: "add", gapStart: 0, sizeMiB: "", label: "", typeId: "linux" })).toBe(true);
+    expect(formComplete({ action: "label", number: 1, sizeMiB: "", label: " ", typeId: "linux" })).toBe(false);
+    expect(formComplete({ action: "type", number: 1, sizeMiB: "", label: "", typeId: "swap" })).toBe(true);
+  });
+  it("ties the tick to the plan it was given for", () => {
+    expect(tickFor({ digest: "d1", ticked: true }, plan)).toBe(true);
+    expect(tickFor({ digest: "other", ticked: true }, plan)).toBe(false);
+    expect(tickFor(null, plan)).toBe(false);
+    expect(partitionReady(plan, false)).toBe(false);
+    expect(partitionReady(plan, true)).toBe(true);
+    expect(partitionReady({ ...plan, refusals: ["the disk holds the system"] }, true)).toBe(false);
+  });
+  it("sends the serial, the world-wide name, the digest and the tick back with the ask", () => {
+    const ask = partitionAsk("/dev/sdb", { action: "add", gapStart: 5, sizeMiB: "", label: "", typeId: "linux" });
+    expect(partitionApplyRequest(ask, { ...plan, wwn: "w1" }, true)).toMatchObject({ action: "add", disk: "/dev/sdb", serial: "SER-1", wwn: "w1", plan_digest: "d1", ack: true });
+  });
+  it("shows the plan with the disk, its ids, the steps, the warnings and an unticked box", () => {
+    const h = renderToString(<PartitionPlanView plan={plan} onApply={() => {}} />);
+    expect(h).toContain("Add a 64.0 MiB partition");
+    expect(h).toContain("Serial number:");
+    expect(h).toContain("SER-1");
+    expect(h).toContain("PTUUID=abc");
+    expect(h).toContain("--no-reread");
+    expect(h).toContain("is mounted");
+    expect(h).toContain("This is the disk I mean: /dev/sdb, serial SER-1");
+    expect(h).not.toContain("checked");
+    expect(h).toMatch(/<button[^>]*disabled[^>]*>Apply/);
+  });
+  it("shows the refusals and no tick or Apply when the node refuses", () => {
+    const h = renderToString(<PartitionPlanView plan={{ ...plan, refusals: ["the root file system is on this disk"] }} onApply={() => {}} />);
+    expect(h).toContain("This is not changed from here");
+    expect(h).toContain("the root file system is on this disk");
+    expect(h).not.toContain("Confirm this disk");
+    expect(h).not.toContain(">Apply<");
+  });
+  it("offers rename on a GPT disk only, a type for each partition and an add for each gap", () => {
+    const h = renderToString(wrap(<PartitionChanges nodeId={1} disk={disk} />));
+    expect(h).toContain("Rename 1");
+    expect(h).toContain("Set type of 1");
+    expect(h).toContain("free");
+    expect(h).toContain("Nothing here touches the data in a partition");
+    const dos = renderToString(wrap(<PartitionChanges nodeId={1} disk={{ ...disk, table: "dos" }} />));
+    expect(dos).not.toContain("Rename 1");
+    expect(dos).toContain("Set type of 1");
+  });
+  it("offers nothing for the disk the system runs from or a disk with no table", () => {
+    expect(changeable({ ...disk, root_disk: true })).toBe(false);
+    expect(changeable({ path: "/dev/sdc" })).toBe(false);
+    expect(renderToString(wrap(<PartitionChanges nodeId={1} disk={{ ...disk, root_disk: true }} />))).toBe("");
+  });
+});

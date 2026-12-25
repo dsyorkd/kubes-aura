@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useStorageLayout, type RaidArrayInfo, type StorageDiskInfo, type StorageLayout } from "@/api/hooks";
 import { Button, Card, Empty, ErrorState, fmtBytes } from "@/components/ui";
 import { isAgentTooOld } from "./NodeSystem";
+import { PartitionChanges } from "./PartitionChange";
 
 /** Size in words, or a dash for none. Missing numbers in the node's answer are zero. */
 export const sizeText = (n?: number) => (n ? fmtBytes(n) : "–");
@@ -12,7 +13,7 @@ export function raidProgressText(a: RaidArrayInfo): string {
   return `${a.sync_action} ${(a.sync_percent && a.sync_percent > 0 ? a.sync_percent : 0).toFixed(1)}%`;
 }
 
-function DiskCard({ d }: { d: StorageDiskInfo }) {
+function DiskCard({ d, nodeId }: { d: StorageDiskInfo; nodeId?: number }) {
   const parts = d.partitions ?? [];
   return (
     <Card title={d.path ?? "disk"}>
@@ -40,6 +41,7 @@ function DiskCard({ d }: { d: StorageDiskInfo }) {
         </table>
       )}
       {(d.free?.length ?? 0) > 0 && <p className="mt-2 text-xs text-slate-400">{`Free space: ${d.free!.map((g) => fmtBytes(g.size_bytes ?? 0)).join(", ")}`}</p>}
+      {nodeId !== undefined && <PartitionChanges nodeId={nodeId} disk={d} />}
     </Card>
   );
 }
@@ -84,12 +86,13 @@ function RaidCard({ data }: { data: StorageLayout }) {
   );
 }
 
-export function StorageLayoutView({ data }: { data: StorageLayout }) {
+/** With a node id (admins only) each disk also offers partition changes. */
+export function StorageLayoutView({ data, nodeId }: { data: StorageLayout; nodeId?: number }) {
   const disks = data.disks ?? [];
   return (
     <div className="space-y-4">
       {(data.warnings ?? []).map((w) => <p key={w} className="text-sm text-amber-300">{w}</p>)}
-      {disks.length === 0 ? <Card title="Partitions"><Empty>No disks were found.</Empty></Card> : disks.map((d) => <DiskCard key={d.path} d={d} />)}
+      {disks.length === 0 ? <Card title="Partitions"><Empty>No disks were found.</Empty></Card> : disks.map((d) => <DiskCard key={d.path} d={d} nodeId={nodeId} />)}
       <LvmCard data={data} />
       <RaidCard data={data} />
       {data.truncated && <p className="text-xs text-slate-500">One of the lists was cut short.</p>}
@@ -112,7 +115,7 @@ export function StorageLayoutCard({ nodeId }: { nodeId: number }) {
         {q.isFetching && <p className="mt-2 text-sm text-slate-400">Reading the layout…</p>}
         {q.error && <ErrorState error={q.error} />}
       </Card>
-      {q.data && <StorageLayoutView data={q.data} />}
+      {q.data && <StorageLayoutView data={q.data} nodeId={nodeId} />}
     </div>
   );
 }
