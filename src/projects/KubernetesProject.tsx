@@ -10,7 +10,7 @@ import {
   PRESETS, emptyPlan, freeNodes, nextAction, isStalled, nodesNeeded, planProblems, plannedNodes, progressPercent, serversOf, suggestPlan, type Action, type Plan, type Preset,
 } from "./plan";
 import Topology, { type Slot } from "./Topology";
-import { GB } from "./format";
+import { GB, describeNode } from "./format";
 
 const STEPS = ["Layout", "Pick nodes", "Review", "Build", "Done"] as const;
 
@@ -27,7 +27,6 @@ function loadSaved(): Saved | null {
     return null;
   }
 }
-const describe = (n: PiNode) => `${n.name} · ${n.memory ? `${Math.round(n.memory / GB)} GB` : "? GB"} · ${n.ip_address}`;
 
 /** Build a Kubernetes cluster: choose a layout, choose nodes, review, watch it build, then try it. */
 export default function KubernetesProject() {
@@ -161,14 +160,14 @@ function PickStep({ preset, plan, setPlan, nodes, onBack, onNext }: {
         <Field label="Control plane" hint="The node that runs Kubernetes itself. The one with the most RAM is a good choice.">
           <select className={inputClass} value={plan.controlPlane ?? ""} onChange={(e) => setCp(Number(e.target.value))}>
             <option value="" disabled>Choose a node…</option>
-            {pool.map((n) => <option key={n.id} value={n.id}>{describe(n)}</option>)}
+            {pool.map((n) => <option key={n.id} value={n.id}>{describeNode(n)}</option>)}
           </select>
         </Field>
         {serverSlots.map((_, i) => (
           <Field key={`s${i}`} label={`Control plane server ${i + 2}`}>
             <select className={inputClass} value={plan.extraServers[i] ?? ""} onChange={(e) => setServer(i, Number(e.target.value))}>
               <option value="" disabled>Choose a node…</option>
-              {pool.filter((n) => n.id === plan.extraServers[i] || !taken().has(n.id)).map((n) => <option key={n.id} value={n.id}>{describe(n)}</option>)}
+              {pool.filter((n) => n.id === plan.extraServers[i] || !taken().has(n.id)).map((n) => <option key={n.id} value={n.id}>{describeNode(n)}</option>)}
             </select>
           </Field>
         ))}
@@ -177,7 +176,7 @@ function PickStep({ preset, plan, setPlan, nodes, onBack, onNext }: {
               <Field key={i} label={`Worker ${i + 1}`}>
                 <select className={inputClass} value={plan.workers[i] ?? ""} onChange={(e) => setWorker(i, Number(e.target.value))}>
                   <option value="" disabled>Choose a node…</option>
-                  {pool.filter((n) => n.id === plan.workers[i] || !taken().has(n.id)).map((n) => <option key={n.id} value={n.id}>{describe(n)}</option>)}
+                  {pool.filter((n) => n.id === plan.workers[i] || !taken().has(n.id)).map((n) => <option key={n.id} value={n.id}>{describeNode(n)}</option>)}
                 </select>
               </Field>
             ))
@@ -186,7 +185,7 @@ function PickStep({ preset, plan, setPlan, nodes, onBack, onNext }: {
               <legend className="font-medium">Workers</legend>
               {pool.filter((n) => n.id !== plan.controlPlane && !plan.extraServers.includes(n.id)).map((n) => (
                 <label key={n.id} className="flex items-center gap-2">
-                  <input type="checkbox" checked={plan.workers.includes(n.id)} onChange={() => toggle(n.id)} />{describe(n)}
+                  <input type="checkbox" checked={plan.workers.includes(n.id)} onChange={() => toggle(n.id)} />{describeNode(n)}
                 </label>
               ))}
             </fieldset>
