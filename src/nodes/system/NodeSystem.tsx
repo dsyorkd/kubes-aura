@@ -18,11 +18,12 @@ import { HostsCard } from "./Hosts";
 import { LocaleCard } from "./Locale";
 import { DevicesCard } from "./Devices";
 import { ModulesCard } from "./Modules";
+import { ProcessesCard } from "./Processes";
 import { SensorsCard } from "./Sensors";
 import { Fail2banControls } from "./Fail2ban";
 import type { BlockDevice, ServiceEntry, SystemInventory } from "./types";
 
-const SECTIONS = ["Storage", "Services", "Updates", "Time and DNS", "Names", "Memory", "Language", "Firewall", "SSH", "Security", "Sensors", "Users", "Kernel", "Modules", "Devices", "Boot", "Jobs", "Logs", "Power"] as const;
+const SECTIONS = ["Storage", "Services", "Updates", "Time and DNS", "Names", "Memory", "Language", "Firewall", "SSH", "Security", "Sensors", "Users", "Kernel", "Modules", "Devices", "Processes", "Boot", "Jobs", "Logs", "Power"] as const;
 type Section = (typeof SECTIONS)[number];
 
 /** The node's operating system, read live from its agent. Read only for now. */
@@ -58,7 +59,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
         )}
       </Card>
       <nav className="flex gap-1 border-b border-slate-700/60" aria-label="System sections">
-        {SECTIONS.filter((s) => (s !== "Names" && s !== "Memory" && s !== "Language" && s !== "Firewall" && s !== "SSH" && s !== "Security" && s !== "Users" && s !== "Sensors" && s !== "Kernel" && s !== "Modules" && s !== "Devices" && s !== "Boot" && s !== "Jobs" && s !== "Logs" && s !== "Power") || (s === "Sensors" ? can("operator") : can("admin"))).map((s) => (
+        {SECTIONS.filter((s) => (s !== "Names" && s !== "Memory" && s !== "Language" && s !== "Firewall" && s !== "SSH" && s !== "Security" && s !== "Users" && s !== "Sensors" && s !== "Kernel" && s !== "Modules" && s !== "Devices" && s !== "Processes" && s !== "Boot" && s !== "Jobs" && s !== "Logs" && s !== "Power") || (s === "Sensors" ? can("operator") : can("admin"))).map((s) => (
           <button key={s} type="button" onClick={() => setSection(s)} aria-current={s === section}
             className={clsx("px-3 py-2 text-sm", s === section ? "border-b-2 border-indigo-400 text-slate-100" : "text-slate-400 hover:text-slate-200")}>
             {s}{s === "Updates" && (inv.updates?.length ?? 0) > 0 ? ` (${inv.updates!.length})` : ""}
@@ -79,6 +80,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
       {section === "Kernel" && can("admin") && <SysctlCard nodeId={nodeId} />}
       {section === "Modules" && can("admin") && <ModulesCard nodeId={nodeId} />}
       {section === "Devices" && can("admin") && <DevicesCard nodeId={nodeId} />}
+      {section === "Processes" && can("admin") && <ProcessesCard nodeId={nodeId} />}
       {section === "Boot" && can("admin") && <><BootLineCard nodeId={nodeId} /><PiConfigCard nodeId={nodeId} /></>}
       {section === "Jobs" && can("admin") && <JobsCard nodeId={nodeId} />}
       {section === "Logs" && can("admin") && <LogsCard nodeId={nodeId} />}

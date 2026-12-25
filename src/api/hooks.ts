@@ -730,6 +730,19 @@ export const useDevices = (nodeId: number) =>
     retry: false,
   });
 
+export interface ProcessInfoRow { pid?: number; ppid?: number; user?: string; state?: string; name?: string; cmdline?: string; rss_kb?: number; cpu_ticks?: number; threads?: number }
+export interface ProcessesResponse { known?: boolean; processes?: ProcessInfoRow[]; total?: number; truncated?: boolean; warnings?: string[]; read?: number; incomplete?: boolean }
+
+/** The node's busiest processes, read only (admins only: command lines can hold private data). */
+export const useProcesses = (nodeId: number) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "processes"],
+    queryFn: () => api.get<ProcessesResponse>(`/nodes/${nodeId}/system/processes`),
+    enabled: valid(nodeId),
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+
 export interface LocaleResponse { known?: boolean; can_change?: boolean; can_change_keymap?: boolean; lang?: string; keymap?: string; x11_layout?: string; locales?: string[]; keymaps?: string[]; truncated?: boolean; warnings?: string[] }
 
 /** The node's language and console keyboard layout, with the choices it offers (admins only). */
