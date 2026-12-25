@@ -670,6 +670,31 @@ export function useApplyFormat(nodeId: number) {
   });
 }
 
+export interface PartitionRequest {
+  action: "add" | "label" | "type"; disk: string; number?: number; gap_start_bytes?: number; size_bytes?: number; label?: string; type_id?: string;
+  serial?: string; wwn?: string; plan_digest?: string; ack?: boolean;
+}
+export interface PartitionPlan {
+  action: string; disk: string; name: string; disk_size_bytes: number; model: string; serial: string; wwn?: string; transport?: string; table?: string;
+  summary: string; before: string; after: string; steps: string[]; warnings: string[]; refusals: string[]; ids: string[]; digest: string;
+  identity_note?: string; start_bytes?: number; size_bytes?: number;
+}
+export interface PartitionResult { disk: string; action: string; summary: string; steps: string[]; saved_table: string; restored: boolean }
+
+/** Says what a partition change would do and why it may be refused. Nothing is written (admins only). */
+export function usePlanPartition(nodeId: number) {
+  return useMutation({ mutationFn: (req: PartitionRequest) => api.post<PartitionPlan>(`/nodes/${nodeId}/system/disks/partition/plan`, req) });
+}
+
+/** Makes one partition change. The request carries the tick, the serial number and the digest of the plan that was read. */
+export function useApplyPartition(nodeId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (req: PartitionRequest) => api.post<PartitionResult>(`/nodes/${nodeId}/system/disks/partition`, req),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["nodes", nodeId, "system"] }),
+  });
+}
+
 export interface SensorReading { source?: string; name?: string; kind?: "temperature" | "fan" | "voltage" | "current" | "power"; value?: number; unit?: string; high?: number; critical?: number }
 export interface SensorThrottle { known?: boolean; raw?: string; now?: string[]; since_boot?: string[]; detail?: string }
 export interface SensorCpu { known?: boolean; current_khz?: number; min_khz?: number; max_khz?: number; governor?: string }
