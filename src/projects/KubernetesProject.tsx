@@ -30,6 +30,13 @@ function loadSaved(): Saved | null {
 const describe = (n: PiNode) => `${n.name} · ${n.memory ? `${Math.round(n.memory / GB)} GB` : "? GB"} · ${n.ip_address}`;
 
 /** Build a Kubernetes cluster: choose a layout, choose nodes, review, watch it build, then try it. */
+/** Each node is told to join by this page, so with more than one node the page has to stay open until they have. */
+export function leaveNote(nodeCount: number): string {
+  return nodeCount > 1
+    ? "Keep this page open while it works: this page sends each node its turn to join, so closing it stops the remaining nodes from joining."
+    : "You can leave the page while it works.";
+}
+
 export default function KubernetesProject() {
   const nodesQ = useNodes();
   const clustersQ = useClusters();
@@ -223,7 +230,7 @@ function ReviewStep({ preset, plan, setPlan, nodes, clusters, onBack, onBuild }:
           <input className={inputClass} value={plan.name} maxLength={63} onChange={(e) => setPlan({ ...plan, name: e.target.value.trim() })} />
         </Field>
         <p>
-          This installs K3s, a small Kubernetes, on {1 + plan.extraServers.length + plan.workers.length} {1 + plan.extraServers.length + plan.workers.length === 1 ? "node" : "nodes"}{plan.extraServers.length > 0 ? ", with a control plane that keeps working if one server fails" : ""}. It downloads from the internet and takes a few minutes. You can leave the page while it works.
+          This installs K3s, a small Kubernetes, on {1 + plan.extraServers.length + plan.workers.length} {1 + plan.extraServers.length + plan.workers.length === 1 ? "node" : "nodes"}{plan.extraServers.length > 0 ? ", with a control plane that keeps working if one server fails" : ""}. It downloads from the internet and takes a few minutes. {leaveNote(1 + plan.extraServers.length + plan.workers.length)}
         </p>
         {problems.length > 0 && <ul className="space-y-1 text-amber-800 dark:text-amber-300" role="status">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
         {!can("operator") && <p className="text-slate-500">Building needs the operator role. Ask an admin, or sign in as one.</p>}
