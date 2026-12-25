@@ -732,7 +732,7 @@ export function useApplyLvm(nodeId: number) {
 }
 
 export interface RaidRequest {
-  action: "create" | "addspare" | "remove" | "stop"; array: string; level?: string; devices?: string[]; device?: string; plan_digest?: string; ack?: boolean;
+  action: "create" | "addspare" | "remove" | "replace" | "saveconf" | "stop"; array: string; level?: string; devices?: string[]; device?: string; new_device?: string; plan_digest?: string; ack?: boolean;
 }
 export interface RaidPlan extends StoragePlan { array: string }
 export interface RaidResult { action: string; array: string; summary: string; steps: string[]; undone: boolean }

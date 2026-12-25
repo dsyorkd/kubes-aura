@@ -10,22 +10,24 @@ const LEVELS = ["raid1", "raid5", "raid6", "raid10"] as const;
 const MIN: Record<string, number> = { raid1: 2, raid5: 3, raid6: 4, raid10: 4 };
 
 /** What the person is asking for, before the node has made a plan. */
-export interface RaidForm { action: RaidRequest["action"]; array: string; level: string; devices: string[]; device: string }
+export interface RaidForm { action: RaidRequest["action"]; array: string; level: string; devices: string[]; device: string; newDevice: string }
 
-export const emptyRaidForm = (action: RaidForm["action"], array = ""): RaidForm => ({ action, array, level: "raid1", devices: [], device: "" });
+export const emptyRaidForm = (action: RaidForm["action"], array = ""): RaidForm => ({ action, array, level: "raid1", devices: [], device: "", newDevice: "" });
 
 /** Whether a plan can be asked for: the name, the level's minimum of partitions, or the one device. The node checks the rest. */
 export function raidFormComplete(f: RaidForm): boolean {
   if (f.array.trim() === "") return false;
   if (f.action === "create") return f.devices.length >= (MIN[f.level] ?? 2);
   if (f.action === "addspare" || f.action === "remove") return f.device !== "";
+  if (f.action === "replace") return f.device !== "" && f.newDevice !== "";
   return true;
 }
 
 /** The request that asks the node for a plan. The same fields go back with the tick. */
 export function raidAsk(f: RaidForm): RaidRequest {
   if (f.action === "create") return { action: "create", array: f.array.trim(), level: f.level, devices: [...f.devices] };
-  if (f.action === "stop") return { action: "stop", array: f.array };
+  if (f.action === "stop" || f.action === "saveconf") return { action: f.action, array: f.array };
+  if (f.action === "replace") return { action: "replace", array: f.array, device: f.device, new_device: f.newDevice };
   return { action: f.action, array: f.array, device: f.device };
 }
 
@@ -39,10 +41,13 @@ export function stoppable(a: RaidArrayInfo): boolean {
   return (a.mountpoints ?? []).length === 0;
 }
 
-function tickText(action: RaidForm["action"]): string {
+/** The words beside the tick for each change. */
+export function raidTick(action: RaidForm["action"]): string {
   if (action === "create") return "I have compared the devices and their ids with the disks I mean, and I understand that anything on these partitions is overwritten";
   if (action === "remove") return "I understand the array runs without this member until another one is added";
   if (action === "addspare") return "I understand anything on this partition is overwritten";
+  if (action === "replace") return "I understand anything on the new partition is overwritten, and that the old member is only marked failed when the copy ends: it stays listed until I use Take out, which removes it from the array";
+  if (action === "saveconf") return "I understand the boot image is not rebuilt from here, so the name may not hold after a restart until it is";
   return "I understand the array stops and is not started again from here";
 }
 
@@ -50,6 +55,8 @@ function title(f: RaidForm): string {
   if (f.action === "create") return "Make a RAID array";
   if (f.action === "addspare") return `Add a spare to ${f.array}`;
   if (f.action === "remove") return `Take a member out of ${f.array}`;
+  if (f.action === "replace") return `Replace ${f.device} in ${f.array}`;
+  if (f.action === "saveconf") return `Save ${f.array} in mdadm.conf`;
   return `Stop ${f.array}`;
 }
 
@@ -74,9 +81,11 @@ function RaidFields({ data, form, onChange }: { data: StorageLayout; form: RaidF
       </div>
     );
   }
-  if (form.action === "addspare") {
+  if (form.action === "addspare" || form.action === "replace") {
+    const replacing = form.action === "replace";
     return (
-      <select aria-label="Spare partition" value={form.device} onChange={(e) => set({ device: e.target.value })} className={field}>
+      <select aria-label={replacing ? "New partition" : "Spare partition"} value={replacing ? form.newDevice : form.device}
+        onChange={(e) => set(replacing ? { newDevice: e.target.value } : { device: e.target.value })} className={field}>
         <option value="">Choose a partition</option>
         {free.map((p) => <option key={p.path} value={p.path}>{`${p.path} (${fmtBytes(p.size)})`}</option>)}
       </select>
@@ -104,8 +113,12 @@ export function RaidChanges({ nodeId, data }: { nodeId: number; data: StorageLay
           <span key={a.name} className="inline-flex flex-wrap gap-1">
             <button type="button" className={btn} onClick={() => start(emptyRaidForm("addspare", a.name))}>{`Add a spare to ${a.name}`}</button>
             {(a.members ?? []).map((m) => (
-              <button key={m.device} type="button" className={btn} onClick={() => start({ ...emptyRaidForm("remove", a.name), device: m.device ?? "" })}>{`Take ${m.device} out of ${a.name}`}</button>
+              <span key={m.device} className="inline-flex gap-1">
+                <button type="button" className={btn} onClick={() => start({ ...emptyRaidForm("replace", a.name), device: m.device ?? "" })}>{`Replace ${m.device} in ${a.name}`}</button>
+                <button type="button" className={btn} onClick={() => start({ ...emptyRaidForm("remove", a.name), device: m.device ?? "" })}>{`Take ${m.device} out of ${a.name}`}</button>
+              </span>
             ))}
+            <button type="button" className={btn} onClick={() => start(emptyRaidForm("saveconf", a.name))}>{`Save ${a.name} in mdadm.conf`}</button>
             {stoppable(a) && <button type="button" className={btn} onClick={() => start(emptyRaidForm("stop", a.name))}>{`Stop ${a.name}`}</button>}
           </span>
         ))}
@@ -121,7 +134,7 @@ export function RaidChanges({ nodeId, data }: { nodeId: number; data: StorageLay
           )}
           {plan.error && <PlanError error={plan.error} />}
           {plan.data && !apply.isSuccess && (
-            <StoragePlanView key={plan.data.digest} plan={plan.data} tickText={tickText(form.action)} busy={apply.isPending}
+            <StoragePlanView key={plan.data.digest} plan={plan.data} tickText={raidTick(form.action)} busy={apply.isPending}
               onApply={(t) => apply.mutate({ ...raidAsk(form), plan_digest: plan.data!.digest, ack: t }, { onError: () => plan.reset() })} />
           )}
           {apply.error && <ErrorState error={apply.error} />}
