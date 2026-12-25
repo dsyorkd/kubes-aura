@@ -150,6 +150,7 @@ export const PROJECTS: Project[] = [
       { role: "worker", blurb: "Runs workloads", minMemoryGB: 1 },
       { role: "worker", blurb: "A second one to fail over to", minMemoryGB: 1 },
     ],
+    path: "/projects/failover-lab",
   },
   {
     id: "istio-networking",
