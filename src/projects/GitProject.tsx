@@ -70,7 +70,7 @@ export default function GitProject() {
 function Setup({ nodes, preferred, onStarted }: { nodes: PiNode[]; preferred?: number; onStarted: () => void }) {
   const { can } = useAuth();
   const deploy = useDeployApp();
-  const [form, setForm] = useState<GitForm>({ nodeId: preferred ?? nodes[0].id, ...GIT_DEFAULTS, siteUrl: "" });
+  const [form, setForm] = useState<GitForm>({ nodeId: preferred ?? nodes[0].id, ...GIT_DEFAULTS, siteUrl: "", actions: false });
   const set = (p: Partial<GitForm>) => setForm((f) => ({ ...f, ...p }));
   const problems = formProblems(form);
   const refused = deploy.error !== null && isExistingData(deploy.error);
@@ -102,6 +102,10 @@ function Setup({ nodes, preferred, onStarted }: { nodes: PiNode[]; preferred?: n
         <Field label="Site address (optional)" hint="The address people will type, such as http://git.lan:3030/. Clone links use it. Leave empty to use the node's own address and web port; it is set when the server first starts, so change it by removing and starting again.">
           <input className={inputClass} value={form.siteUrl} placeholder="http://git.lan:3030/" onChange={(e) => set({ siteUrl: e.target.value.trim() })} />
         </Field>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1" checked={form.actions} onChange={(e) => set({ actions: e.target.checked })} />
+          <span>Allow CI (Gitea Actions)<span className="block text-xs text-slate-500">Needed before a build runner can sign in to this server. It is read when the server starts, so to change it later you remove the Git server keeping its repositories and start it again (that gives a new administrator password). Repositories made while it was off need CI turned on in their own settings.</span></span>
+        </label>
         <p role="note" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-200">Sign-ins and passwords are not encrypted unless the site address starts with https://. By default this server answers over plain http, so on a network you do not fully trust, put it behind a TLS front and give that https address above.</p>
         <p className="text-xs text-slate-500">This runs Gitea in Docker on that node and installs Docker first if it is missing. The first time can take a few minutes. You get one administrator account with a password made here and shown once; sign-up is off.</p>
         {problems.length > 0 && <ul role="alert" className="list-disc pl-5 text-sm text-amber-700 dark:text-amber-400">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}

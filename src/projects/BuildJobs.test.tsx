@@ -45,6 +45,19 @@ describe("BuildJobs", () => {
     expect(out).toContain("Not tried yet on real nodes, on Raspberry Pi OS or on 64-bit ARM nodes");
     expect(out).toContain("no build runner for 32-bit nodes");
   });
+  it("says the Git server must have CI on, and what to do when it does not", () => {
+    const out = html();
+    expect(out).toContain("The Git server must have CI switched on");
+    expect(out).toContain("remove the Git server keeping its repositories, then start it again with the box ticked");
+    expect(out).toContain("turn on Actions in its own settings");
+  });
+  it("warns about plain http before the token is given, and shows the node's own warnings once on", () => {
+    expect(html()).toContain("This address is plain http");
+    state.status = { enabled: true, running: true, name: "pi-ci", git_url: "http://10.0.0.1:3030", warnings: ["The Git server is reached over plain http: sample warning"] };
+    const out = html();
+    expect(out).toContain("sample warning");
+    expect(out).not.toContain("This address is plain http");
+  });
   it("asks for the token in a password box and promises to keep no copy", () => {
     const out = html();
     expect(out).toMatch(/type="password"[^>]*autoComplete="off"|autoComplete="off"[^>]*type="password"/);

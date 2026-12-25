@@ -34,3 +34,6 @@ export const buildNodeLabel = (n: PiNode) => `${n.name} (${n.ip_address}${n.arch
 
 /** What to tell a person whose node has jobs on but whose safety check fails. */
 export const guardHint = (s: CIRunnerStatus) => (s.guard_error ? `Build jobs are stopped on this node: ${s.guard_error}` : undefined);
+
+/** True when the Git server is reached over plain http, which sends the token and the runner's later traffic unencrypted. */
+export const plainHttp = (gitUrl: string) => gitUrl.startsWith("http://");

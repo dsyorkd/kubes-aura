@@ -37,6 +37,13 @@ describe("GitProject", () => {
     expect(out).toContain("CI switched off");
     expect(out).toContain("Site address (optional)");
   });
+  it("offers CI as a box that is off, and says what turning it on later takes", () => {
+    const out = html();
+    expect(out).toContain("Allow CI (Gitea Actions)");
+    expect(out).toMatch(/type="checkbox"(?![^>]*checked)/);
+    expect(out).toContain("remove the Git server keeping its repositories and start it again");
+    expect(out).toContain("need CI turned on in their own settings");
+  });
   it("says plainly that sign-ins are not encrypted unless the site address is https", () => {
     expect(html()).toContain("Sign-ins and passwords are not encrypted unless the site address starts with https://");
   });

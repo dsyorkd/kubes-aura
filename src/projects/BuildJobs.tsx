@@ -3,7 +3,7 @@ import { useAuth } from "@/auth/AuthContext";
 import { useCIRunner, useDisableCIRunner, useEnableCIRunner } from "@/api/hooks";
 import type { PiNode } from "@/api/types";
 import { Button, Card, ErrorState, Field, Loading, StatusBadge, inputClass } from "@/components/ui";
-import { agentLacksRunner, buildNodeLabel, buildProblems, guardHint, lacksRunnerBuild } from "./buildjobs";
+import { agentLacksRunner, buildNodeLabel, buildProblems, guardHint, lacksRunnerBuild, plainHttp } from "./buildjobs";
 
 /** Build jobs for the Git server: off until an admin turns them on, on a node of their choice. */
 export default function BuildJobs({ nodes, gitNode, gitUrl }: { nodes: PiNode[]; gitNode: PiNode; gitUrl: string }) {
@@ -31,6 +31,7 @@ export default function BuildJobs({ nodes, gitNode, gitUrl }: { nodes: PiNode[];
 function Notes() {
   return (
     <ul className="list-disc space-y-1 pl-5 text-slate-600 dark:text-slate-400">
+      <li>The Git server must have CI switched on (the "Allow CI" box when it was set up). If it was started without it, remove the Git server keeping its repositories, then start it again with the box ticked: that gives a new administrator password. Then, for each repository made earlier, turn on Actions in its own settings.</li>
       <li>A job is code somebody pushed. Anyone who can push to a repository this runner serves can run commands in a container on the node, so keep the Git server private and use the node only for builds.</li>
       <li>Jobs run one at a time as an unprivileged user in rootless containers with no extra privileges and fixed limits. Network rules keep them off everything private on the node and your home network, except the Git server.</li>
       <li>Jobs can look up names on your home network: they may ask the node's own name servers (at most three) on port 53 only, and that list is fixed when jobs are turned on. If the node's name servers change later, builds stop until you turn jobs off and on again.</li>
@@ -78,6 +79,7 @@ function Off({ node, gitUrl, problems }: { node: PiNode; gitUrl: string; problem
       <Field label="Git server address" hint="Where the build node reaches the Git server. A name must have exactly one IPv4 address; an address works best.">
         <input className={inputClass} value={form.gitUrl} placeholder="http://192.168.1.20:3030" onChange={(e) => set({ gitUrl: e.target.value.trim() })} />
       </Field>
+      {plainHttp(form.gitUrl) && <p role="note" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-amber-900 dark:text-amber-200">This address is plain http: the registration token, and what the runner sends the Git server later, cross your network unencrypted. Put the Git server behind https and use its https address if your network is not fully yours.</p>}
       <Field label="Registration token" hint="On the Git server: Site Administration, Actions, Runners, Create new runner. The node uses it once to sign in and keeps no copy; neither does this page.">
         <input className={inputClass} type="password" autoComplete="off" value={form.token} onChange={(e) => set({ token: e.target.value.trim() })} />
       </Field>
@@ -101,6 +103,7 @@ function On({ node, st }: { node: PiNode; st: NonNullable<ReturnType<typeof useC
       <div className="flex items-center gap-2"><StatusBadge status={st.running ? "ready" : "pending"} /><span>{st.running ? "The runner is running." : "The runner is not running."}</span></div>
       <p>Runner <code>{st.name}</code> on {node.name}, signed in to <code>{st.git_url}</code>. Version {st.version}.</p>
       {st.name_servers && <p>Jobs may ask these name servers (port 53 only): <code>{st.name_servers}</code>. This list was fixed when jobs were turned on.</p>}
+      {(st.warnings ?? []).map((w) => <p key={w} role="note" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-amber-900 dark:text-amber-200">{w}</p>)}
       {hint && (
         <div role="alert" className="space-y-1 rounded-md bg-red-50 p-3 text-red-800 dark:bg-red-950/40 dark:text-red-300">
           <p className="font-medium">{hint}</p>

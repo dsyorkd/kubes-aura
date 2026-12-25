@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AppStatus } from "@/api/types";
 import { GIT_DEFAULTS, failureHint, formProblems, settingsOf, sshClone, webUrl, type GitForm } from "./gitserver";
 
-const ok: GitForm = { nodeId: 1, ...GIT_DEFAULTS, siteUrl: "" };
+const ok: GitForm = { nodeId: 1, ...GIT_DEFAULTS, siteUrl: "", actions: false };
 const running = { app: "gitea", node_id: 1, phase: "running", endpoints: [{ name: "web", port: 3030, protocol: "tcp" }, { name: "ssh", port: 2222, protocol: "tcp" }] } as AppStatus;
 
 describe("git server form", () => {
@@ -27,6 +27,8 @@ describe("git server form", () => {
   });
   it("always sends the password, and the data choice only when given", () => {
     expect(settingsOf(ok, "Passw0rdPassw0rd")).toEqual({ web_port: "3030", ssh_port: "2222", admin_user: "owner", admin_email: "owner@example.com", admin_password: "Passw0rdPassw0rd" });
+    expect(settingsOf(ok, "x".repeat(20))).not.toHaveProperty("actions");
+    expect(settingsOf({ ...ok, actions: true }, "x".repeat(20))).toMatchObject({ actions: "true" });
     expect(settingsOf({ ...ok, siteUrl: "http://git.lan:3030/" }, "x".repeat(20), "reuse")).toMatchObject({ site_url: "http://git.lan:3030/", existing_data: "reuse" });
   });
   it("builds the addresses from what the node reports", () => {

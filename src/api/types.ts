@@ -133,6 +133,8 @@ export interface CIRunnerStatus {
   guard_error?: string;
   /** What stops jobs from being turned on here, while they are off. */
   problems?: string[];
+  /** Things that work but that a person should know, such as a Git server reached over plain http. */
+  warnings?: string[];
 }
 
 /** An app deployed on a node by the controller (GET /nodes/{id}/apps/{app}). */
