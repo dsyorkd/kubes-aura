@@ -758,6 +758,26 @@ export const useStorageLayout = (nodeId: number, enabled: boolean) =>
     retry: false,
   });
 
+export interface SeBooleanInfo { name?: string; on?: boolean }
+export interface SePortLabelInfo { label?: string; protocol?: string; ports?: string }
+export interface SelinuxInfo {
+  present?: boolean; mode?: string; config_mode?: string; policy_type?: string; booleans_known?: boolean; booleans?: SeBooleanInfo[];
+  denials_known?: boolean; denial_count?: number; recent_denials?: string[]; ports_known?: boolean; local_ports?: SePortLabelInfo[]; truncated?: boolean;
+}
+export interface AppArmorProfileInfo { name?: string; mode?: string }
+export interface AppArmorInfo { present?: boolean; known?: boolean; profiles?: AppArmorProfileInfo[]; enforce_count?: number; complain_count?: number; other_count?: number; truncated?: boolean }
+export interface AccessControlResponse { lsms?: string[]; lsm_known?: boolean; active?: string; selinux?: SelinuxInfo; apparmor?: AppArmorInfo; warnings?: string[] }
+
+/** The node's SELinux and AppArmor state (admins only, read only). */
+export const useAccessControl = (nodeId: number) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "access-control"],
+    queryFn: () => api.get<AccessControlResponse>(`/nodes/${nodeId}/system/access-control`),
+    enabled: valid(nodeId),
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+
 export interface PiBootloaderInfo { installed?: boolean; known?: boolean; update_available?: boolean; current?: string; latest?: string; release?: string; frozen?: boolean; detail?: string }
 export interface FirmwareDeviceInfo { name?: string; id?: string; version?: string; vendor?: string; updatable?: boolean; update_version?: string; update_summary?: string }
 export interface FirmwareResponse {
