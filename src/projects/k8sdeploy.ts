@@ -94,6 +94,16 @@ for ($i = 0; $i < 300; $i++) {
 exit(4);
 `;
 
+/**
+ * Added to wp-config.php of a new WordPress site. Without it WordPress stores the address its setup was finished
+ * through (the service name, inside the cluster) as the site address, and visitors on the load balancer's address
+ * get pages that point at a name their browser cannot reach. The address comes from each request instead.
+ */
+export const WORDPRESS_ADDRESS_FROM_REQUEST =
+  "if (!empty($_SERVER['HTTP_HOST']) && preg_match('/^[A-Za-z0-9.:\\[\\]-]{1,255}$/', $_SERVER['HTTP_HOST'])) { " +
+  "$pi_scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http'; " +
+  "define('WP_HOME', $pi_scheme . '://' . $_SERVER['HTTP_HOST']); define('WP_SITEURL', WP_HOME); }";
+
 const labels = (app: string, project: string) => ({ app, [PROJECT_LABEL]: project });
 const pin = (node?: string) => (node ? { nodeSelector: { "kubernetes.io/hostname": node } } : {});
 
@@ -266,6 +276,7 @@ function baseObjects(d: WebDbDeploy, ns: string, meta: Meta): object[] {
                 { name: "WORDPRESS_DB_HOST", value: "mariadb:3306" },
                 { name: "WORDPRESS_DB_NAME", value: d.database },
                 { name: "WORDPRESS_DB_USER", value: d.user },
+                { name: "WORDPRESS_CONFIG_EXTRA", value: WORDPRESS_ADDRESS_FROM_REQUEST },
                 { name: "WORDPRESS_DB_PASSWORD", valueFrom: { secretKeyRef: { name: "db-credentials", key: "password" } } },
               ],
               readinessProbe: { tcpSocket: { port: 80 }, initialDelaySeconds: 10, periodSeconds: 5 },

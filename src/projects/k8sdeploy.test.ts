@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { KubePod, KubeService, KubeWorkload } from "@/api/types";
-import { PROJECT_LABEL, deployProblems, makePassword, manifestFor, namespaceFor, partStatus, setupState, siteAddress, webDbObjects, WORDPRESS_SETUP_PHP, type WebDbDeploy } from "./k8sdeploy";
+import { PROJECT_LABEL, deployProblems, makePassword, manifestFor, namespaceFor, partStatus, setupState, siteAddress, webDbObjects, WORDPRESS_ADDRESS_FROM_REQUEST, WORDPRESS_SETUP_PHP, type WebDbDeploy } from "./k8sdeploy";
 
 const base: WebDbDeploy = { project: "web-db-lb", webReplicas: 2, database: "app", user: "app", password: "s3cretpass", webPort: 8082 };
 const kinds = (o: object[]) => o.map((x) => (x as { kind: string }).kind);
@@ -147,5 +147,18 @@ describe("setupState", () => {
     expect(setupState([job("Pending")])).toBe("running");
     expect(setupState([job("Succeeded")])).toBe("done");
     expect(setupState([job("Failed")])).toBe("failed");
+  });
+});
+
+describe("WordPress site address", () => {
+  it("takes the address from each request, not from the setup address", () => {
+    const web = find(webDbObjects(base), "Deployment", "wordpress");
+    const env = web.spec.template.spec.containers[0].env as { name: string; value?: string }[];
+    const extra = env.find((e) => e.name === "WORDPRESS_CONFIG_EXTRA")?.value ?? "";
+    expect(extra).toBe(WORDPRESS_ADDRESS_FROM_REQUEST);
+    expect(extra).toContain("define('WP_HOME'");
+    expect(extra).toContain("define('WP_SITEURL'");
+    expect(extra).toContain("$_SERVER['HTTP_HOST']");
+    expect(extra).not.toContain("wordpress:");
   });
 });
