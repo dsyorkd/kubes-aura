@@ -107,3 +107,11 @@ export function piholeObjects(d: PiholeDeploy): object[] {
     },
   ];
 }
+
+/**
+ * The tick for port 53 says someone checked these nodes for that port. Any change to the port, even back to 53,
+ * or to another cluster, takes the tick away: it has to be given again for what is about to be built.
+ */
+export function afterDnsPortChange(value: string): { dnsPort: string; acknowledged: boolean } {
+  return { dnsPort: value, acknowledged: false };
+}

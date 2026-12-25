@@ -1,3 +1,5 @@
+import type { KubeService } from "@/api/types";
+
 /**
  * Ports a project must not ask K3s to open on every node. K3s's own load balancer redirects traffic for a service
  * port to the service before the node's own listener sees it, on every node of the cluster, so a service on one of
@@ -37,4 +39,17 @@ export function portProblem(port: number, what: string, own: number[] = []): str
   const taken = own.includes(port) ? undefined : RESERVED_PORTS[port];
   if (taken) return `${what} ${port} is used by ${taken} on the nodes. Opening it on every node would cut that off until the project is removed: pick another.`;
   return null;
+}
+
+/**
+ * A service of another project on this cluster that already opens `port`. K3s gives a host port to one service only, so
+ * the second one would get no address and nothing would say why. Only LoadBalancer services take host ports, and the
+ * project's own namespace is left out: its existing service is not a clash.
+ */
+export function portClash(port: number, what: string, services: KubeService[], ownNamespace: string): string | null {
+  const other = services.find(
+    (s) => s.type === "LoadBalancer" && s.namespace !== ownNamespace && s.ports.some((p) => Number(/^(\d+)/.exec(p)?.[1]) === port),
+  );
+  if (!other) return null;
+  return `${what} ${port} is already used by the service ${other.name} in ${other.namespace} on this cluster. Two services cannot share a port on the nodes: pick another.`;
 }

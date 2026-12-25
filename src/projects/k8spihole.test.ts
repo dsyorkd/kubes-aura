@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PROJECT_LABEL, manifestFor, namespaceFor } from "./k8sdeploy";
 import type { PiNode } from "@/api/types";
-import { fleetDnsNode, piholeObjects, piholeProblems, type PiholeDeploy } from "./k8spihole";
+import { afterDnsPortChange, fleetDnsNode, piholeObjects, piholeProblems, type PiholeDeploy } from "./k8spihole";
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const base: PiholeDeploy = { project: "pihole", password: "longenough", timezone: "America/Chicago", webPort: 8081, dnsPort: 5300 };
@@ -74,5 +74,11 @@ describe("Pi-hole on port 53", () => {
     expect(fleetDnsNode(["10.9.9.9:53"], members)).toBeUndefined();
     expect(fleetDnsNode(null, members)).toBeUndefined();
     expect(fleetDnsNode([], members)).toBeUndefined();
+  });
+});
+
+describe("the tick for port 53", () => {
+  it("is taken away by any change of the port, including going back to 53", () => {
+    for (const v of ["5300", "5", "53", ""]) expect(afterDnsPortChange(v)).toEqual({ dnsPort: v, acknowledged: false });
   });
 });

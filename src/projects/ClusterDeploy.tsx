@@ -11,7 +11,8 @@ import { FirstOpenerWarning } from "./FirstOpenerWarning";
 import { guardUnload } from "./setupFlag";
 import type { Component, Project } from "./catalog";
 import { monitoringObjects, monitoringProblems, type MonitoringDeploy } from "./k8smonitoring";
-import { fleetDnsNode, piholeObjects, piholeProblems, type PiholeDeploy } from "./k8spihole";
+import { afterDnsPortChange, fleetDnsNode, piholeObjects, piholeProblems, type PiholeDeploy } from "./k8spihole";
+import { portClash } from "./ports";
 import {
   deployProblems, makePassword, manifestFor, namespaceFor, partStatus, setupState, siteAddress, webDbObjects, type PartState, type WebDbDeploy,
 } from "./k8sdeploy";
@@ -45,16 +46,20 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
   const workloads = useWorkloads(cluster.id, ns);
   const pods = usePods(cluster.id, ns);
   const services = useKubeServices(cluster.id, ns);
+  // Every namespace: another project on the cluster may already hold a port this one is about to take.
+  const clusterServices = useKubeServices(cluster.id, "");
   const apply = useApplyManifest(cluster.id);
   const remove = useRemoveProjectNamespace(cluster.id);
 
-  const [form, setForm] = useState({ database: "app", user: "app", webPort: "8082", dbNode: "", webNode: "", replicaNode: "", grafanaPort: "3000", timezone: "UTC", dnsPort: "5300" });
+  const [form, setForm] = useState({ database: "app", user: "app", webPort: pihole ? "8081" : "8082", dbNode: "", webNode: "", replicaNode: "", grafanaPort: "3000", timezone: "UTC", dnsPort: "5300" });
   const [password, setPassword] = useState<string | null>(null);
   const [adminPassword, setAdminPassword] = useState<string | null>(null); // WordPress administrator, shown once
   const [replPassword] = useState(() => makePassword());
   const [confirming, setConfirming] = useState(false);
   const [dns53, setDns53] = useState(false);
   const dnsSd = useDnsSd();
+  // The tick says someone checked these nodes for port 53: it does not carry over to another cluster.
+  useEffect(() => setDns53(false), [cluster.id]);
   // The administrator password is shown once and kept nowhere: leaving before it is saved would lock the person out.
   const unsaved = adminPassword !== null;
   useEffect(() => {
@@ -84,7 +89,11 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
   const preview = password ?? makePassword(() => new Uint8Array(20));
   const piSettings = (pw: string): PiholeDeploy => ({ project: project.id, password: pw, timezone: form.timezone, webPort: Number(form.webPort), dnsPort: Number(form.dnsPort), node: form.dbNode || undefined });
   const dnsTaken = fleetDnsNode(dnsSd.data?.runtime.listening, members);
-  const problems = pihole ? piholeProblems(piSettings(preview), { taken: dnsTaken, acknowledged: dns53 }) : monitoring ? monitoringProblems(monSettings(preview)) : deployProblems(settings(preview, preview));
+  const clash = (port: number, what: string) => portClash(port, what, clusterServices.data ?? [], ns);
+  const clashes = (pihole ? [clash(Number(form.webPort), "The admin page port"), clash(Number(form.dnsPort), "The DNS port")] : monitoring ? [clash(Number(form.grafanaPort), "The Grafana port")] : [clash(Number(form.webPort), "The web port")])
+    .filter((c): c is string => c !== null);
+  const base = pihole ? piholeProblems(piSettings(preview), { taken: dnsTaken, acknowledged: dns53 }) : monitoring ? monitoringProblems(monSettings(preview)) : deployProblems(settings(preview, preview));
+  const problems = [...base, ...clashes];
 
   if (!can("admin")) return <p className="text-sm text-amber-700 dark:text-amber-400">Deploying onto a cluster needs an admin account.</p>;
   // Never show the build form until the cluster has said nothing is deployed: while loading or after an error it
@@ -109,7 +118,7 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
             <Field label="Timezone"><input className={inputClass} value={form.timezone} onChange={(e) => set({ timezone: e.target.value })} /></Field>
             <Field label="Admin page port" hint="8081 stays clear of port 80, which K3s keeps."><input className={inputClass} inputMode="numeric" value={form.webPort} onChange={(e) => set({ webPort: e.target.value })} /></Field>
             <Field label="DNS port" hint="K3s opens this port on every node in the cluster. 5300 is safe: it can't clash with a node that already answers DNS on 53 (such as your fleet's own DNS). Choose 53 only if your router needs it.">
-              <input className={inputClass} inputMode="numeric" value={form.dnsPort} onChange={(e) => set({ dnsPort: e.target.value })} />
+              <input className={inputClass} inputMode="numeric" value={form.dnsPort} onChange={(e) => { const next = afterDnsPortChange(e.target.value); set({ dnsPort: next.dnsPort }); setDns53(next.acknowledged); }} />
             </Field>
             <Field label="Pi-hole runs on" hint="Pinning only chooses where Pi-hole itself runs; the DNS port is still opened on every node.">
               <NodeSelect value={form.dbNode} nodes={members} onChange={(dbNode) => set({ dbNode })} />
