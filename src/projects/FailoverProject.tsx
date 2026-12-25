@@ -7,8 +7,8 @@ import { useAuth } from "@/auth/AuthContext";
 import { useApplyManifest, useKubeServices, usePods, useRemoveProjectNamespace, useWorkloads } from "@/explorer/hooks";
 import { Button, Card, ErrorState, Field, LinkButton, Loading, StatusBadge, inputClass } from "@/components/ui";
 import { deployView } from "./deployState";
-import { manifestFor, namespaceFor, siteAddress } from "./k8sdeploy";
-import { failoverNote, failoverObjects, failoverProblems, placement } from "./k8sfailover";
+import { manifestFor, namespaceFor } from "./k8sdeploy";
+import { failoverAddress, failoverNote, failoverObjects, failoverProblems, linkNodeOf, placement, workerToUnplug } from "./k8sfailover";
 
 const PROJECT = "failover-lab";
 
@@ -68,7 +68,7 @@ function Lab({ cluster, members }: { cluster: Cluster; members: PiNode[] }) {
   const apply = useApplyManifest(cluster.id);
   const remove = useRemoveProjectNamespace(cluster.id);
   const [replicas, setReplicas] = useState(String(Math.min(Math.max(members.length, 3), 6)));
-  const [port, setPort] = useState("8085");
+  const [port, setPort] = useState("8088");
   const [confirming, setConfirming] = useState(false);
 
   // Never offer the build while the cluster has not said that nothing is deployed.
@@ -79,6 +79,18 @@ function Lab({ cluster, members }: { cluster: Cluster; members: PiNode[] }) {
   const settings = { project: PROJECT, replicas: Number(replicas), port: Number(port) };
   const problems = failoverProblems(settings);
   const deployed = view === "deployed" || apply.isPending || apply.isSuccess;
+  const hasWorker = members.some((n) => n.role === "worker");
+
+  if (!deployed && !hasWorker) {
+    return (
+      <Card title="There is no worker to unplug">
+        <div className="space-y-3 text-sm">
+          <p>{cluster.name} has {members.length === 1 ? "one node" : "only control plane servers"}. The lab needs a worker to unplug: add one first, then come back.</p>
+          <LinkButton variant="outline" to="/nodes/add">Add a node</LinkButton>
+        </div>
+      </Card>
+    );
+  }
 
   if (!deployed) {
     return (
@@ -103,7 +115,9 @@ function Lab({ cluster, members }: { cluster: Cluster; members: PiNode[] }) {
 
   const wanted = workloads.data?.[0]?.desired ?? Number(replicas);
   const { rows, unplaced } = placement(pods.data ?? [], members);
-  const address = siteAddress(services.data ?? [], members[0]?.ip_address, "whoami");
+  const linkNode = linkNodeOf(members);
+  const address = failoverAddress(services.data ?? [], linkNode);
+  const unplug = workerToUnplug(members, linkNode);
 
   return (
     <div className="space-y-6">
@@ -136,7 +150,11 @@ function Lab({ cluster, members }: { cluster: Cluster; members: PiNode[] }) {
       <Card title="The experiment">
         <ol className="list-decimal space-y-2 pl-5 text-sm">
           <li>Open the page and refresh a few times. Different copies answer, on different nodes.</li>
-          <li>Unplug the power or network cable of one worker node. Not the control plane: it is what notices.</li>
+          <li>
+            {unplug
+              ? <>Unplug the power or network cable of <strong>{unplug.name}</strong> ({unplug.ip_address}). It is a worker, and the page link above goes through {linkNode?.name}, so the link keeps working.</>
+              : <>There is no ready worker to unplug right now: bring a worker back, or add one.</>}
+          </li>
           <li>After about half a minute the node turns <strong>not ready</strong> here and the cluster shows <strong>degraded</strong>. Its copies are marked lost.</li>
           <li>Twenty seconds later Kubernetes starts replacements on the other nodes. The page keeps answering the whole time, because the other copies never stopped.</li>
           <li>Plug the node back in. It becomes ready again, but Kubernetes does not move copies back by itself: spreading is decided when a copy starts.</li>

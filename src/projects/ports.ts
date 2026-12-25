@@ -1,0 +1,34 @@
+/**
+ * Ports a project must not ask K3s to open on every node. K3s's own load balancer redirects traffic for a service
+ * port to the service before the node's own listener sees it, on every node of the cluster, so a service on one of
+ * these would cut that service off everywhere until it is removed.
+ */
+export const RESERVED_PORTS: Record<number, string> = {
+  1433: "SQL Server",
+  2379: "the cluster database (etcd) client port",
+  2380: "the cluster database (etcd) peer port",
+  3000: "Grafana",
+  3306: "MariaDB",
+  5353: "mDNS",
+  6443: "the Kubernetes API",
+  8080: "the Pi Controller page",
+  8081: "the Pi-hole admin page",
+  8082: "the web server of the web and database project",
+  8085: "the load balancer of the web and database project",
+  8472: "the cluster network (flannel)",
+  9090: "the Pi Controller agent link",
+  9091: "the Pi Controller agent",
+  9100: "node metrics",
+  9345: "joining servers to the cluster",
+  10250: "the cluster's node agent (kubelet)",
+  19100: "node metrics for monitoring",
+  51820: "the cluster network (WireGuard)",
+};
+
+/** Why a port is not fit for a service on every node, or null when it is fine. `own` is the port this project's default itself uses. */
+export function portProblem(port: number, what: string): string | null {
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) return `${what} should be a number from 1024 to 65535: lower ports belong to the nodes' own services (SSH, DNS, web).`;
+  const taken = RESERVED_PORTS[port];
+  if (taken) return `${what} ${port} is used by ${taken} on the nodes. Opening it on every node would cut that off until the project is removed: pick another.`;
+  return null;
+}

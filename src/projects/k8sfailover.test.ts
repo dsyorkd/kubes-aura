@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { KubePod, PiNode } from "@/api/types";
-import { FAILOVER_TOLERATION_SECONDS, failoverNote, failoverObjects, failoverProblems, placement } from "./k8sfailover";
+import { FAILOVER_TOLERATION_SECONDS, failoverNote, failoverObjects, failoverProblems, linkNodeOf, placement, workerToUnplug } from "./k8sfailover";
+import { RESERVED_PORTS, portProblem } from "./ports";
 
 const node = (name: string, status = "ready") => ({ name, node_name: name, ip_address: `10.0.0.${name.length}`, status }) as PiNode;
 const pod = (name: string, node_name: string, status = "Running") => ({ name, namespace: "pi-failover-lab", node_name, status }) as KubePod;
@@ -17,19 +18,31 @@ describe("failoverObjects", () => {
     const keys = spec.template.spec.tolerations.map((t: { key: string; tolerationSeconds: number }) => [t.key, t.tolerationSeconds]);
     expect(keys).toEqual([["node.kubernetes.io/unreachable", FAILOVER_TOLERATION_SECONDS], ["node.kubernetes.io/not-ready", FAILOVER_TOLERATION_SECONDS]]);
   });
+  it("runs as nobody with no privileges", () => {
+    const c = objs.find((o) => o.kind === "Deployment")!.spec.template.spec.containers[0];
+    expect(c.securityContext).toMatchObject({ runAsNonRoot: true, runAsUser: 65534, allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] } });
+  });
   it("answers on the chosen port on every node, in its own project namespace", () => {
     const svc = objs.find((o) => o.kind === "Service")!;
     expect(svc.spec.type).toBe("LoadBalancer");
-    expect(svc.spec.ports[0]).toMatchObject({ port: 8085, targetPort: 80 });
+    expect(svc.spec.ports[0]).toMatchObject({ port: 8085, targetPort: 8080 });
     expect(objs.every((o) => o.kind === "Namespace" || o.metadata.namespace === "pi-failover-lab")).toBe(true);
   });
 });
 
 describe("failoverProblems", () => {
-  it("wants more than one copy and a port K3s does not keep", () => {
-    expect(failoverProblems({ project: "p", replicas: 3, port: 8085 })).toEqual([]);
-    expect(failoverProblems({ project: "p", replicas: 1, port: 8085 })).toHaveLength(1);
+  it("wants more than one copy and a port the nodes do not use", () => {
+    expect(failoverProblems({ project: "p", replicas: 3, port: 8086 })).toEqual([]);
+    expect(failoverProblems({ project: "p", replicas: 1, port: 8086 })).toHaveLength(1);
     expect(failoverProblems({ project: "p", replicas: 3, port: 80 })).toHaveLength(1);
+  });
+  it("refuses the ports that would cut a node's own service off, saying which", () => {
+    for (const port of [22, 53, 8080, 9090, 9091, 6443, 10250, 2379, 2380, 19100]) {
+      const p = failoverProblems({ project: "p", replicas: 3, port });
+      expect(p, String(port)).toHaveLength(1);
+    }
+    expect(failoverProblems({ project: "p", replicas: 3, port: 6443 })[0]).toContain("Kubernetes API");
+    expect(failoverProblems({ project: "p", replicas: 3, port: 22 })[0]).toContain("SSH");
   });
 });
 
@@ -54,5 +67,37 @@ describe("placement and failoverNote", () => {
   it("waits quietly before anything has started", () => {
     const { rows, unplaced } = placement([], nodes);
     expect(failoverNote(rows, unplaced, 3)).toBe("Waiting for the copies to start.");
+  });
+});
+
+describe("ports", () => {
+  it("accepts 1024 to 65535 and nothing outside, with the edges", () => {
+    expect(portProblem(1023, "p")).not.toBeNull();
+    expect(portProblem(1024, "p")).toBeNull();
+    expect(portProblem(65535, "p")).toBeNull();
+    expect(portProblem(65536, "p")).not.toBeNull();
+    expect(portProblem(Number.NaN, "p")).not.toBeNull();
+    expect(portProblem(8085.5, "p")).not.toBeNull();
+  });
+  it("refuses every reserved port", () => {
+    for (const port of Object.keys(RESERVED_PORTS).map(Number)) expect(portProblem(port, "p"), String(port)).toContain(String(port));
+  });
+});
+
+describe("which node to unplug", () => {
+  const n = (id: number, role: "master" | "worker", status = "ready") => ({ id, name: `n${id}`, role, status }) as PiNode;
+  it("takes the link from a server and the worker from the rest", () => {
+    const members = [n(1, "master"), n(2, "worker"), n(3, "worker")];
+    expect(linkNodeOf(members)?.id).toBe(1);
+    expect(workerToUnplug(members, linkNodeOf(members))?.id).toBe(2);
+  });
+  it("skips a server that is not ready for the link, and a worker that is already down", () => {
+    const members = [n(1, "master", "failed"), n(2, "master"), n(3, "worker", "failed"), n(4, "worker")];
+    expect(linkNodeOf(members)?.id).toBe(2);
+    expect(workerToUnplug(members, linkNodeOf(members))?.id).toBe(4);
+  });
+  it("finds no worker in a one-node or servers-only cluster", () => {
+    expect(workerToUnplug([n(1, "master")], n(1, "master"))).toBeUndefined();
+    expect(workerToUnplug([n(1, "master"), n(2, "master")], n(1, "master"))).toBeUndefined();
   });
 });
