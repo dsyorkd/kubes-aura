@@ -274,7 +274,7 @@ export function usePreviewPackages(nodeId: number) {
 }
 
 export interface SystemChangeRequest {
-  kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount" | "firewall" | "ssh" | "security" | "sysctl" | "wifi" | "account" | "hosts" | "swap" | "locale" | "module";
+  kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount" | "firewall" | "ssh" | "security" | "sysctl" | "wifi" | "account" | "hosts" | "swap" | "locale" | "module" | "certificate";
   hostname?: string; timezone?: string; ntp_servers?: string[]; dns_servers?: string[]; dns_search?: string[]; allow_netboot?: boolean;
   interface?: string; ipv4_method?: "dhcp" | "static"; ipv4_address?: string; ipv4_gateway?: string; allow_path?: boolean;
   storage_action?: "mount" | "unmount"; device?: string; mountpoint?: string; persist?: boolean; read_only?: boolean; allow_shared?: boolean;
@@ -288,6 +288,7 @@ export interface SystemChangeRequest {
   swap_action?: "create_file" | "remove_file"; swap_mb?: number;
   locale_action?: "set_locale" | "set_keymap"; locale_name?: string;
   module_action?: "load" | "unload" | "persist" | "unpersist"; module_name?: string;
+  cert_action?: "add" | "remove"; cert_pem?: string; cert_fingerprint?: string;
   account_name?: string; account_group?: string; account_shell?: string; account_comment?: string; account_groups?: string[]; account_sudo?: "yes" | "no";
   hosts_action?: "add" | "remove"; hosts_ip?: string; hosts_names?: string[];
 }
@@ -738,6 +739,19 @@ export const useProcesses = (nodeId: number) =>
   useQuery({
     queryKey: ["nodes", nodeId, "system", "processes"],
     queryFn: () => api.get<ProcessesResponse>(`/nodes/${nodeId}/system/processes`),
+    enabled: valid(nodeId),
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+
+export interface CertAnchorInfo { file?: string; subject?: string; issuer?: string; fingerprint?: string; not_before?: string; not_after?: string; is_ca?: boolean; ours?: boolean; expired?: boolean; problem?: string }
+export interface CertificatesResponse { known?: boolean; tool?: string; anchor_dir?: string; bundle_count?: number; anchors?: CertAnchorInfo[]; truncated?: boolean; can_change?: boolean; warnings?: string[] }
+
+/** The certificate authorities added by hand to a node's trusted list (admins only). */
+export const useCertificates = (nodeId: number) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "certificates"],
+    queryFn: () => api.get<CertificatesResponse>(`/nodes/${nodeId}/system/certificates`),
     enabled: valid(nodeId),
     refetchOnWindowFocus: false,
     retry: false,
