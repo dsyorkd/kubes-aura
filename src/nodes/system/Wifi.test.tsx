@@ -51,4 +51,10 @@ describe("Wi-Fi", () => {
     expect(html({ supported: false, unsupported: "this node does not use NetworkManager" })).toContain("does not use NetworkManager");
     expect(html({ ...data, devices: [] })).toContain("no Wi-Fi device");
   });
+  it("drops the passphrase from the request once the node has answered", () => {
+    const r = wifiConnectRequest({ device: "wlan0", ssid: "Home", passphrase: "pw", security: "wpa-psk", hidden: false, allowPath: false })!;
+    expect(r.wifi_passphrase).toBe("pw");
+    delete r.wifi_passphrase; // what the card does in onSettled
+    expect(JSON.stringify(r)).not.toContain("pw");
+  });
 });

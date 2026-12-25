@@ -52,7 +52,12 @@ export function WifiView({ nodeId, data }: { nodeId: number; data: WifiData }) {
     if (!r) return;
     setReq(r); apply.reset(); plan.mutate(r);
   };
-  const done = () => { setPass(""); }; // the passphrase is not kept on the page after it was sent
+  // The passphrase is not kept after it was sent: the field is emptied now, and the request object (which the plan and the
+  // mutation also hold) loses it as soon as the node has answered. A second Apply needs a new Review.
+  const send = (r: SystemChangeRequest) => {
+    setPass("");
+    apply.mutate(r, { onSettled: () => { delete r.wifi_passphrase; setReq(null); plan.reset(); } });
+  };
   const field = "rounded border border-slate-700 bg-slate-950 px-2 py-1 text-sm text-slate-100";
   if (!data.supported) return <Card title="Wi-Fi"><Empty>{data.unsupported || "This node has no Wi-Fi settings Pi Controller can change."}</Empty></Card>;
   return (
@@ -69,7 +74,7 @@ export function WifiView({ nodeId, data }: { nodeId: number; data: WifiData }) {
         </label>
         <p className="text-xs text-slate-500">{WIFI_PATH_NOTE}</p>
         {plan.error && <PlanError error={plan.error} />}
-        {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => { if (req) { apply.mutate(req); done(); } }} />}
+        {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => { if (req) send(req); }} />}
         <ChangeOutcome result={apply.data} error={apply.error} />
       </Card>
       <Card title="Saved networks">
