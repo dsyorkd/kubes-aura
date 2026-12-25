@@ -7,7 +7,7 @@ const MIB = 1024 * 1024;
 const TYPES = ["linux", "swap", "data"] as const;
 
 /** What the person is asking for, before the node has made a plan. */
-export interface PartitionForm { action: "add" | "label" | "type"; number?: number; gapStart?: number; sizeMiB: string; label: string; typeId: string }
+export interface PartitionForm { action: "add" | "label" | "type" | "grow"; number?: number; gapStart?: number; sizeMiB: string; label: string; typeId: string }
 
 const TYPE_IDS: Record<string, (typeof TYPES)[number]> = {
   "0fc63daf-8483-4772-8e79-3d69d8477de4": "linux", "83": "linux",
@@ -23,6 +23,16 @@ export function currentTypeChoice(typeId?: string): string {
 /** Whether a step of the result says the node's kernel has not taken the change: it is not "done" for that part. */
 export function kernelNotice(step: string): boolean {
   return /^(the kernel (still has|has a different|does not list)|could not tell whether the kernel)/.test(step);
+}
+
+const GROW_FS = ["ext2", "ext3", "ext4", "xfs"];
+
+/** Whether the grow button is offered: the last partition, free space right after it, a mounted ext or xfs file system. The node decides again. */
+export function growable(disk: StorageDiskInfo, p: StoragePartitionInfo): boolean {
+  const end = (p.start_bytes ?? 0) + (p.size_bytes ?? 0);
+  if ((disk.partitions ?? []).some((q) => (q.start_bytes ?? 0) > (p.start_bytes ?? 0))) return false;
+  if (!GROW_FS.includes(p.fstype ?? "") || (p.mountpoints ?? []).length === 0) return false;
+  return (disk.free ?? []).some((g) => (g.start_bytes ?? 0) === end && (g.size_bytes ?? 0) >= MIB);
 }
 
 /** Whole MiB from what was typed; a blank is the rest of the gap (0), anything else that is not a whole number is NaN. */
@@ -42,6 +52,7 @@ export function partitionAsk(disk: string, f: PartitionForm): PartitionRequest {
     r.type_id = f.typeId;
   } else {
     r.number = f.number;
+    if (f.action === "grow") return r;
     if (f.action === "label") r.label = f.label;
     else r.type_id = f.typeId;
   }
@@ -51,6 +62,7 @@ export function partitionAsk(disk: string, f: PartitionForm): PartitionRequest {
 /** Whether a form can be sent for a plan at all. */
 export function formComplete(f: PartitionForm): boolean {
   if (f.action === "add") return f.gapStart !== undefined && !Number.isNaN(mibToBytes(f.sizeMiB));
+  if (f.action === "grow") return f.number !== undefined;
   if (f.action === "label") return f.number !== undefined && f.label.trim() !== "";
   return f.number !== undefined && f.typeId !== "";
 }
@@ -91,10 +103,14 @@ export function PartitionPlanView({ plan, busy, onApply }: { plan: PartitionPlan
         <div className="text-rose-300"><p>This is not changed from here:</p><ul className="list-disc pl-5">{plan.refusals.map((r) => <li key={r}>{r}</li>)}</ul></div>
       ) : (
         <>
-          <p className="text-slate-400">The partition table is saved first and put back if the change does not work. The data in the partitions is not touched.</p>
+          {plan.action === "grow" ? (
+            <p className="font-medium text-amber-300">Growing a file system cannot be undone. The partition table is saved first and put back if the partition cannot be made larger, but not once the file system has been grown. Files are not touched.</p>
+          ) : (
+            <p className="text-slate-400">The partition table is saved first and put back if the change does not work. The data in the partitions is not touched.</p>
+          )}
           <label className="block text-slate-200">
             <input type="checkbox" aria-label="Confirm this disk" checked={ticked} onChange={(e) => setSaved({ digest: plan.digest, ticked: e.target.checked })} />
-            {` This is the disk I mean: ${plan.disk}, serial ${plan.serial || "none reported"}, ${fmtBytes(plan.disk_size_bytes ?? 0)}`}
+            {` This is the disk I mean: ${plan.disk}, serial ${plan.serial || "none reported"}, ${fmtBytes(plan.disk_size_bytes ?? 0)}${plan.action === "grow" ? ". I understand that growing the file system cannot be undone" : ""}`}
           </label>
           <Button disabled={busy || !partitionReady(plan, ticked)} onClick={() => onApply(ticked)}>Apply</Button>
         </>
@@ -126,12 +142,14 @@ function FormFields({ disk, form, onChange }: { disk: StorageDiskInfo; form: Par
       </>
     );
   }
+  if (form.action === "grow") return null;
   return form.action === "label" ? name : typePick;
 }
 
 function formTitle(f: PartitionForm, disk: StorageDiskInfo): string {
   if (f.action === "add") return `Add a partition in the free space at ${fmtBytes(f.gapStart ?? 0)}`;
   const p = (disk.partitions ?? []).find((q) => q.number === f.number);
+  if (f.action === "grow") return `Grow ${p?.path ?? "the partition"} and its file system into the free space after it`;
   return `${f.action === "label" ? "Rename" : "Set the type of"} ${p?.path ?? "partition"}`;
 }
 
@@ -159,6 +177,7 @@ export function PartitionChanges({ nodeId, disk }: { nodeId: number; disk: Stora
           <span key={p.path} className="inline-flex gap-1">
             {disk.table === "gpt" && <button type="button" className={btn} onClick={() => start({ action: "label", number: p.number, sizeMiB: "", label: p.label ?? "", typeId: "linux" })}>{`Rename ${p.number}`}</button>}
             <button type="button" className={btn} onClick={() => start({ action: "type", number: p.number, sizeMiB: "", label: "", typeId: currentTypeChoice(p.type_id) })}>{`Set type of ${p.number}`}</button>
+            {growable(disk, p) && <button type="button" className={btn} onClick={() => start({ action: "grow", number: p.number, sizeMiB: "", label: "", typeId: "" })}>{`Grow ${p.number}`}</button>}
           </span>
         ))}
         {gaps.map((g) => (
@@ -179,7 +198,7 @@ export function PartitionChanges({ nodeId, disk }: { nodeId: number; disk: Stora
           {apply.error && <ErrorState error={apply.error} />}
           {apply.data && (
             <div className="text-sm" role="status">
-              <p className="text-emerald-300">{apply.data.summary} is done in the partition table.</p>
+              <p className="text-emerald-300">{apply.data.summary} is done{apply.data.action === "grow" ? "" : " in the partition table"}.</p>
               <ul className="list-disc pl-5 text-slate-300">{apply.data.steps.filter((s) => !kernelNotice(s)).map((s) => <li key={s}>{s}</li>)}</ul>
               {apply.data.steps.filter(kernelNotice).map((s) => <p key={s} className="mt-1 text-amber-300">{`The node's kernel has not picked this up yet: ${s}`}</p>)}
               {apply.data.saved_table && <p className="text-slate-400">{`The table as it was is kept in ${apply.data.saved_table} on the node.`}</p>}
