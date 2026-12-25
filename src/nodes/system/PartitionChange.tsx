@@ -7,7 +7,7 @@ const MIB = 1024 * 1024;
 const TYPES = ["linux", "swap", "data"] as const;
 
 /** What the person is asking for, before the node has made a plan. */
-export interface PartitionForm { action: "add" | "label" | "type" | "grow" | "movebackup"; number?: number; gapStart?: number; sizeMiB: string; label: string; typeId: string }
+export interface PartitionForm { action: "add" | "label" | "type" | "grow" | "movebackup" | "delete"; number?: number; gapStart?: number; sizeMiB: string; label: string; typeId: string }
 
 const TYPE_IDS: Record<string, (typeof TYPES)[number]> = {
   "0fc63daf-8483-4772-8e79-3d69d8477de4": "linux", "83": "linux",
@@ -46,6 +46,11 @@ export function growable(disk: StorageDiskInfo, p: StoragePartitionInfo): boolea
   return (disk.free ?? []).some((g) => (g.start_bytes ?? 0) === end && (g.size_bytes ?? 0) >= MIB);
 }
 
+/** Whether the remove button is offered: not while the partition is mounted or used by something. The node decides again. */
+export function removable(p: StoragePartitionInfo): boolean {
+  return (p.mountpoints ?? []).length === 0 && (p.used_by ?? []).length === 0;
+}
+
 /** Whole MiB from what was typed; a blank is the rest of the gap (0), anything else that is not a whole number is NaN. */
 export function mibToBytes(text: string): number {
   const t = text.trim();
@@ -64,7 +69,7 @@ export function partitionAsk(disk: string, f: PartitionForm): PartitionRequest {
   } else {
     if (f.action === "movebackup") return r;
     r.number = f.number;
-    if (f.action === "grow") return r;
+    if (f.action === "grow" || f.action === "delete") return r;
     if (f.action === "label") r.label = f.label;
     else r.type_id = f.typeId;
   }
@@ -75,7 +80,7 @@ export function partitionAsk(disk: string, f: PartitionForm): PartitionRequest {
 export function formComplete(f: PartitionForm): boolean {
   if (f.action === "add") return f.gapStart !== undefined && !Number.isNaN(mibToBytes(f.sizeMiB));
   if (f.action === "movebackup") return true;
-  if (f.action === "grow") return f.number !== undefined;
+  if (f.action === "grow" || f.action === "delete") return f.number !== undefined;
   if (f.action === "label") return f.number !== undefined && f.label.trim() !== "";
   return f.number !== undefined && f.typeId !== "";
 }
@@ -118,12 +123,14 @@ export function PartitionPlanView({ plan, busy, onApply }: { plan: PartitionPlan
         <>
           {plan.action === "grow" ? (
             <p className="font-medium text-amber-300">Growing a file system cannot be undone. The partition table is saved first and put back if the partition cannot be made larger, but not once the file system has been grown. Files are not touched.</p>
+          ) : plan.action === "delete" ? (
+            <p className="font-medium text-amber-300">The data in the partition is not erased, but it can no longer be reached through the table, and anything that names the partition stops matching. The table is saved first; putting it back restores the partition as long as nothing was written to that space.</p>
           ) : (
             <p className="text-slate-400">The partition table is saved first and put back if the change does not work. The data in the partitions is not touched.</p>
           )}
           <label className="block text-slate-200">
             <input type="checkbox" aria-label="Confirm this disk" checked={ticked} onChange={(e) => setSaved({ digest: plan.digest, ticked: e.target.checked })} />
-            {` This is the disk I mean: ${plan.disk}, serial ${plan.serial || "none reported"}, ${fmtBytes(plan.disk_size_bytes ?? 0)}${plan.action === "grow" ? ". I understand that growing the file system cannot be undone" : ""}`}
+            {` This is the disk I mean: ${plan.disk}, serial ${plan.serial || "none reported"}, ${fmtBytes(plan.disk_size_bytes ?? 0)}${plan.action === "grow" ? ". I understand that growing the file system cannot be undone" : ""}${plan.action === "delete" ? ". I understand this partition will no longer be reachable through the table" : ""}`}
           </label>
           <Button disabled={busy || !partitionReady(plan, ticked)} onClick={() => onApply(ticked)}>Apply</Button>
         </>
@@ -155,13 +162,14 @@ function FormFields({ disk, form, onChange }: { disk: StorageDiskInfo; form: Par
       </>
     );
   }
-  if (form.action === "grow" || form.action === "movebackup") return null;
+  if (form.action === "grow" || form.action === "movebackup" || form.action === "delete") return null;
   return form.action === "label" ? name : typePick;
 }
 
 function formTitle(f: PartitionForm, disk: StorageDiskInfo): string {
   if (f.action === "add") return `Add a partition in the free space at ${fmtBytes(f.gapStart ?? 0)}`;
   const p = (disk.partitions ?? []).find((q) => q.number === f.number);
+  if (f.action === "delete") return `Remove ${p?.path ?? "the partition"} from the partition table`;
   if (f.action === "movebackup") return `Move the backup copy of the partition table of ${disk.path ?? "this disk"} to the end of the disk`;
   if (f.action === "grow") return `Grow ${p?.path ?? "the partition"} and its file system into the free space after it`;
   return `${f.action === "label" ? "Rename" : "Set the type of"} ${p?.path ?? "partition"}`;
@@ -191,6 +199,7 @@ export function PartitionChanges({ nodeId, disk }: { nodeId: number; disk: Stora
           <span key={p.path} className="inline-flex gap-1">
             {disk.table === "gpt" && <button type="button" className={btn} onClick={() => start({ action: "label", number: p.number, sizeMiB: "", label: p.label ?? "", typeId: "linux" })}>{`Rename ${p.number}`}</button>}
             <button type="button" className={btn} onClick={() => start({ action: "type", number: p.number, sizeMiB: "", label: "", typeId: currentTypeChoice(p.type_id) })}>{`Set type of ${p.number}`}</button>
+            {removable(p) && <button type="button" className={btn} onClick={() => start({ action: "delete", number: p.number, sizeMiB: "", label: "", typeId: "" })}>{`Remove ${p.number}`}</button>}
             {growable(disk, p) && <button type="button" className={btn} onClick={() => start({ action: "grow", number: p.number, sizeMiB: "", label: "", typeId: "" })}>{`Grow ${p.number}`}</button>}
           </span>
         ))}

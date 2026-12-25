@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { partitionApplySettled, type PartitionPlan, type StorageDiskInfo } from "@/api/hooks";
 import { ErrorState } from "@/components/ui";
-import { PartitionChanges, PartitionPlanView, changeable, backupMaybeMisplaced, currentTypeChoice, formComplete, growable, kernelNotice, mibToBytes, partitionApplyRequest, partitionAsk, partitionReady, tickFor } from "./PartitionChange";
+import { PartitionChanges, PartitionPlanView, changeable, backupMaybeMisplaced, currentTypeChoice, removable, formComplete, growable, kernelNotice, mibToBytes, partitionApplyRequest, partitionAsk, partitionReady, tickFor } from "./PartitionChange";
 
 const plan: PartitionPlan = {
   action: "add", disk: "/dev/sdb", name: "sdb", disk_size_bytes: 1000000000, model: "Test disk", serial: "SER-1", table: "gpt",
@@ -143,5 +143,17 @@ describe("partition changes", () => {
     expect(formComplete({ action: "movebackup", sizeMiB: "", label: "", typeId: "" })).toBe(true);
     expect(partitionAsk("/dev/sdb", { action: "movebackup", sizeMiB: "", label: "", typeId: "" })).toEqual({ action: "movebackup", disk: "/dev/sdb" });
     expect(renderToString(wrap(<PartitionChanges nodeId={1} disk={d} />))).toContain("Move backup table to the end");
+  });
+  it("offers Remove only for a partition that is not mounted or used, and the tick says it can no longer be reached", () => {
+    expect(removable({ number: 2 })).toBe(true);
+    expect(removable({ number: 2, mountpoints: ["/mnt/x"] })).toBe(false);
+    expect(removable({ number: 2, used_by: ["md0"] })).toBe(false);
+    expect(formComplete({ action: "delete", number: 2, sizeMiB: "", label: "", typeId: "" })).toBe(true);
+    expect(formComplete({ action: "delete", sizeMiB: "", label: "", typeId: "" })).toBe(false);
+    expect(partitionAsk("/dev/sdb", { action: "delete", number: 2, sizeMiB: "", label: "", typeId: "" })).toEqual({ action: "delete", disk: "/dev/sdb", number: 2 });
+    const h = renderToString(<PartitionPlanView plan={{ ...plan, action: "delete", refusals: [] }} onApply={() => {}} />);
+    expect(h).toContain("I understand this partition will no longer be reachable through the table");
+    expect(h).toContain("it can no longer be reached through the table");
+    expect(h).not.toContain("The data in the partitions is not touched");
   });
 });
