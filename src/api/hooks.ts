@@ -700,6 +700,31 @@ export function useApplyPartition(nodeId: number) {
   });
 }
 
+export interface LvmRequest {
+  action: "createvg" | "createlv" | "extendlv"; vg: string; lv?: string; devices?: string[]; size_bytes?: number; use_all_free?: boolean; fstype?: string; grow_fs?: boolean;
+  plan_digest?: string; ack?: boolean;
+}
+/** What the node says an LVM or RAID change would do: the same shape for both. */
+export interface StoragePlan {
+  action: string; summary: string; before: string; after: string; steps: string[]; warnings: string[]; refusals: string[]; ids: string[]; digest: string; size_bytes?: number; needs_ack?: boolean;
+}
+export interface LvmPlan extends StoragePlan { vg: string; lv?: string }
+export interface LvmResult { action: string; vg: string; lv?: string; summary: string; steps: string[]; undone: boolean }
+
+/** Says what an LVM change would do and why it may be refused. Nothing is written (admins only). */
+export function usePlanLvm(nodeId: number) {
+  return useMutation({ mutationFn: (req: LvmRequest) => api.post<LvmPlan>(`/nodes/${nodeId}/system/disks/lvm/plan`, req) });
+}
+
+/** Makes one LVM change. The request carries the tick and the digest of the plan that was read. */
+export function useApplyLvm(nodeId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (req: LvmRequest) => api.post<LvmResult>(`/nodes/${nodeId}/system/disks/lvm`, req),
+    onSettled: () => partitionApplySettled(qc, nodeId),
+  });
+}
+
 export interface SensorReading { source?: string; name?: string; kind?: "temperature" | "fan" | "voltage" | "current" | "power"; value?: number; unit?: string; high?: number; critical?: number }
 export interface SensorThrottle { known?: boolean; raw?: string; now?: string[]; since_boot?: string[]; detail?: string }
 export interface SensorCpu { known?: boolean; current_khz?: number; min_khz?: number; max_khz?: number; governor?: string }
