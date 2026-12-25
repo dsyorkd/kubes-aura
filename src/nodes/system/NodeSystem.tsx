@@ -18,6 +18,7 @@ import { HostsCard } from "./Hosts";
 import { LocaleCard } from "./Locale";
 import { CertificatesCard } from "./Certificates";
 import { DevicesCard } from "./Devices";
+import { StorageLayoutCard } from "./StorageLayout";
 import { ModulesCard } from "./Modules";
 import { ProcessesCard } from "./Processes";
 import { SensorsCard } from "./Sensors";
@@ -67,7 +68,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
           </button>
         ))}
       </nav>
-      {section === "Storage" && <><DiskHealthCard nodeId={nodeId} /><Storage inv={inv} />{can("admin") && <MountControls nodeId={nodeId} inv={inv} />}{can("admin") && <FormatCard nodeId={nodeId} inv={inv} />}</>}
+      {section === "Storage" && <><DiskHealthCard nodeId={nodeId} /><Storage inv={inv} />{can("admin") && <MountControls nodeId={nodeId} inv={inv} />}{can("admin") && <FormatCard nodeId={nodeId} inv={inv} />}{can("admin") && <StorageLayoutCard nodeId={nodeId} />}</>}
       {section === "Services" && <ServicesWithActions inv={inv} nodeId={nodeId} />}
       {section === "Updates" && <><Updates inv={inv} />{can("admin") && inv.package_manager && <PackageActions nodeId={nodeId} inv={inv} />}</>}
       {section === "Names" && can("admin") && <HostsCard nodeId={nodeId} />}
