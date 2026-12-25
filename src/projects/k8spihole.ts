@@ -1,4 +1,6 @@
+import type { PiNode } from "@/api/types";
 import { PROJECT_LABEL, namespaceFor } from "./k8sdeploy";
+import { portProblem } from "./ports";
 
 /** What the Pi-hole project needs to build its manifests. */
 export interface PiholeDeploy {
@@ -18,12 +20,37 @@ export interface PiholeDeploy {
 
 const DNS_LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
-export function piholeProblems(d: PiholeDeploy): string[] {
+/** What the page knows about port 53 on the cluster's nodes, which decides whether Pi-hole may answer there. */
+export interface DnsContext {
+  /** A node of this cluster that answers fleet DNS, or already has something listening on port 53. */
+  taken?: PiNode;
+  /** The person ticked that Pi-hole takes port 53 on every node of the cluster. */
+  acknowledged?: boolean;
+}
+
+/**
+ * The node of the cluster that answers the fleet's DNS, found from the addresses the controller listens on
+ * ("192.168.4.12:53"). This is the only node the page can see: what listens on the other nodes it cannot tell.
+ */
+export function fleetDnsNode(listening: string[] | null | undefined, members: PiNode[]): PiNode | undefined {
+  const hosts = (listening ?? []).filter((a) => a.endsWith(":53")).map((a) => a.slice(0, -3).replace(/^\[|\]$/g, ""));
+  return members.find((n) => hosts.includes(n.ip_address));
+}
+
+export function piholeProblems(d: PiholeDeploy, dns: DnsContext = {}): string[] {
   const out: string[] = [];
   if (!/^[\x21-\x7e]{8,128}$/.test(d.password)) out.push("The Pi-hole password should be 8 to 128 printable characters without spaces.");
   if (!/^[A-Za-z0-9_+\-/]{1,64}$/.test(d.timezone)) out.push("The timezone should look like Europe/London or America/Chicago.");
-  if (!Number.isInteger(d.webPort) || d.webPort < 1 || d.webPort > 65535 || d.webPort === 53) out.push("The web port should be a number from 1 to 65535, and not 53 (that is DNS).");
-  if (!Number.isInteger(d.dnsPort) || d.dnsPort < 1 || d.dnsPort > 65535) out.push("The DNS port should be a number from 1 to 65535.");
+  const web = portProblem(d.webPort, "The admin page port", [8081]);
+  if (web) out.push(web);
+  if (d.dnsPort === 53) {
+    // Most phones and routers can only use a DNS server on port 53, so it is allowed, but never where it would break a node.
+    if (dns.taken) out.push(`${dns.taken.name} already answers DNS on port 53 (the fleet's own DNS). K3s would open port 53 there too and one of them would stop working: use another port, or another cluster.`);
+    else if (!dns.acknowledged) out.push("Port 53 is taken on every node of the cluster. Tick the box to say you checked that no node uses it.");
+  } else {
+    const dnsPort = portProblem(d.dnsPort, "The DNS port", [5300]);
+    if (dnsPort) out.push(dnsPort);
+  }
   if (d.dnsPort === d.webPort) out.push("The DNS port and the admin page port should be different.");
   if (d.node && !DNS_LABEL.test(d.node.toLowerCase())) out.push(`"${d.node}" is not a node name Kubernetes can use.`);
   return out;
@@ -79,4 +106,12 @@ export function piholeObjects(d: PiholeDeploy): object[] {
       },
     },
   ];
+}
+
+/**
+ * The tick for port 53 says someone checked these nodes for that port. Any change to the port, even back to 53,
+ * or to another cluster, takes the tick away: it has to be given again for what is about to be built.
+ */
+export function afterDnsPortChange(value: string): { dnsPort: string; acknowledged: boolean } {
+  return { dnsPort: value, acknowledged: false };
 }

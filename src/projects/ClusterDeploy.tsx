@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ExternalLink } from "lucide-react";
 import type { Cluster, PiNode } from "@/api/types";
 import { useAuth } from "@/auth/AuthContext";
+import { useDnsSd } from "@/discovery/hooks";
 import { useApplyManifest, useKubeServices, usePods, useRemoveProjectNamespace, useWorkloads } from "@/explorer/hooks";
 import { Button, ErrorState, Field, Loading, StatusBadge, inputClass } from "@/components/ui";
 import { deployView } from "./deployState";
@@ -10,7 +11,8 @@ import { FirstOpenerWarning } from "./FirstOpenerWarning";
 import { guardUnload } from "./setupFlag";
 import type { Component, Project } from "./catalog";
 import { monitoringObjects, monitoringProblems, type MonitoringDeploy } from "./k8smonitoring";
-import { piholeObjects, piholeProblems, type PiholeDeploy } from "./k8spihole";
+import { afterDnsPortChange, fleetDnsNode, piholeObjects, piholeProblems, type PiholeDeploy } from "./k8spihole";
+import { portClash } from "./ports";
 import {
   deployProblems, makePassword, manifestFor, namespaceFor, partStatus, setupState, siteAddress, webDbObjects, type PartState, type WebDbDeploy,
 } from "./k8sdeploy";
@@ -44,14 +46,20 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
   const workloads = useWorkloads(cluster.id, ns);
   const pods = usePods(cluster.id, ns);
   const services = useKubeServices(cluster.id, ns);
+  // Every namespace: another project on the cluster may already hold a port this one is about to take.
+  const clusterServices = useKubeServices(cluster.id, "");
   const apply = useApplyManifest(cluster.id);
   const remove = useRemoveProjectNamespace(cluster.id);
 
-  const [form, setForm] = useState({ database: "app", user: "app", webPort: "8082", dbNode: "", webNode: "", replicaNode: "", grafanaPort: "3000", timezone: "UTC", dnsPort: "5300" });
+  const [form, setForm] = useState({ database: "app", user: "app", webPort: pihole ? "8081" : "8082", dbNode: "", webNode: "", replicaNode: "", grafanaPort: "3000", timezone: "UTC", dnsPort: "5300" });
   const [password, setPassword] = useState<string | null>(null);
   const [adminPassword, setAdminPassword] = useState<string | null>(null); // WordPress administrator, shown once
   const [replPassword] = useState(() => makePassword());
   const [confirming, setConfirming] = useState(false);
+  const [dns53, setDns53] = useState(false);
+  const dnsSd = useDnsSd();
+  // The tick says someone checked these nodes for port 53: it does not carry over to another cluster.
+  useEffect(() => setDns53(false), [cluster.id]);
   // The administrator password is shown once and kept nowhere: leaving before it is saved would lock the person out.
   const unsaved = adminPassword !== null;
   useEffect(() => {
@@ -80,7 +88,12 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
   });
   const preview = password ?? makePassword(() => new Uint8Array(20));
   const piSettings = (pw: string): PiholeDeploy => ({ project: project.id, password: pw, timezone: form.timezone, webPort: Number(form.webPort), dnsPort: Number(form.dnsPort), node: form.dbNode || undefined });
-  const problems = pihole ? piholeProblems(piSettings(preview)) : monitoring ? monitoringProblems(monSettings(preview)) : deployProblems(settings(preview, preview));
+  const dnsTaken = fleetDnsNode(dnsSd.data?.runtime.listening, members);
+  const clash = (port: number, what: string) => portClash(port, what, clusterServices.data ?? [], ns);
+  const clashes = (pihole ? [clash(Number(form.webPort), "The admin page port"), clash(Number(form.dnsPort), "The DNS port")] : monitoring ? [clash(Number(form.grafanaPort), "The Grafana port")] : [clash(Number(form.webPort), "The web port")])
+    .filter((c): c is string => c !== null);
+  const base = pihole ? piholeProblems(piSettings(preview), { taken: dnsTaken, acknowledged: dns53 }) : monitoring ? monitoringProblems(monSettings(preview)) : deployProblems(settings(preview, preview));
+  const problems = [...base, ...clashes];
 
   if (!can("admin")) return <p className="text-sm text-amber-700 dark:text-amber-400">Deploying onto a cluster needs an admin account.</p>;
   // Never show the build form until the cluster has said nothing is deployed: while loading or after an error it
@@ -104,16 +117,26 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Timezone"><input className={inputClass} value={form.timezone} onChange={(e) => set({ timezone: e.target.value })} /></Field>
             <Field label="Admin page port" hint="8081 stays clear of port 80, which K3s keeps."><input className={inputClass} inputMode="numeric" value={form.webPort} onChange={(e) => set({ webPort: e.target.value })} /></Field>
-            <Field label="DNS port" hint="K3s opens this port on every node in the cluster. 5300 is safe: it can't clash with a node that already answers DNS on 53 (such as your fleet's own DNS).">
-              <input className={inputClass} inputMode="numeric" value={form.dnsPort} onChange={(e) => set({ dnsPort: e.target.value })} />
+            <Field label="DNS port" hint="K3s opens this port on every node in the cluster. 5300 is safe: it can't clash with a node that already answers DNS on 53 (such as your fleet's own DNS). Choose 53 only if your router needs it.">
+              <input className={inputClass} inputMode="numeric" value={form.dnsPort} onChange={(e) => { const next = afterDnsPortChange(e.target.value); set({ dnsPort: next.dnsPort }); setDns53(next.acknowledged); }} />
             </Field>
             <Field label="Pi-hole runs on" hint="Pinning only chooses where Pi-hole itself runs; the DNS port is still opened on every node.">
               <NodeSelect value={form.dbNode} nodes={members} onChange={(dbNode) => set({ dbNode })} />
             </Field>
             {Number(form.dnsPort) === 53 && (
-              <p role="alert" className="text-sm text-amber-700 dark:text-amber-400 sm:col-span-2">
-                Port 53 will be opened on every node in this cluster. A node that already answers DNS there (for example the one serving your fleet's DNS or the router's forward) can fail to start its own DNS or keep it from answering. Only use 53 if no node in the cluster does that.
-              </p>
+              <div role="alert" className="space-y-2 text-sm text-amber-700 dark:text-amber-400 sm:col-span-2">
+                {dnsTaken ? (
+                  <p>{dnsTaken.name} already answers DNS on port 53 (the fleet's own DNS). Port 53 can't be used on this cluster: K3s would open it there too and one of them would stop working. Use another port, or another cluster.</p>
+                ) : (
+                  <>
+                    <p>Port 53 is opened on every node of this cluster, so each node's own DNS on 53 would stop answering. Most phones and routers can only use a DNS server on port 53, so it is allowed once you confirm.</p>
+                    <p>{dnsSd.isError || !dnsSd.data
+                      ? "This page could not check whether the fleet's DNS runs on one of these nodes."
+                      : "This page can only see whether the controller's own node answers the fleet's DNS. It can't see what is listening on the other nodes: check each with `ss -lntu | grep ':53 '`."}</p>
+                    <label className="flex items-center gap-2"><input type="checkbox" checked={dns53} onChange={(e) => setDns53(e.target.checked)} /> Nothing on these nodes uses port 53: take it on every node.</label>
+                  </>
+                )}
+              </div>
             )}
           </div>
         ) : monitoring ? (

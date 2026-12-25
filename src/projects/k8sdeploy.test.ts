@@ -44,6 +44,8 @@ describe("webDbObjects", () => {
 describe("deployProblems", () => {
   it("accepts good settings", () => expect(deployProblems(base)).toEqual([]));
   it("rejects bad names, port, password and counts", () => {
+    expect(deployProblems({ ...base, webPort: 8082 })).toEqual([]);
+    for (const webPort of [22, 8080, 6443, 3000, 8081, 1023]) expect(deployProblems({ ...base, webPort }), String(webPort)).toHaveLength(1);
     expect(deployProblems({ ...base, database: "Bad-Name", user: "1x", webPort: 0, password: "short", webReplicas: 9 })).toHaveLength(5);
   });
   it("rejects a node name Kubernetes cannot use", () => expect(deployProblems({ ...base, dbNode: "bad node!" })).toHaveLength(1));

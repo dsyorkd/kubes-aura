@@ -5,6 +5,8 @@ import type { Cluster, KubePod, KubeService, KubeWorkload, PiNode } from "@/api/
 import ClusterDeploy from "./ClusterDeploy";
 import { PROJECTS } from "./catalog";
 
+const dns = { data: undefined as unknown, isError: false };
+vi.mock("@/discovery/hooks", () => ({ useDnsSd: () => dns }));
 vi.mock("@/auth/AuthContext", () => ({ useAuth: () => ({ can: () => true }) }));
 
 const state = { workloads: [] as KubeWorkload[], pods: [] as KubePod[], services: [] as KubeService[] };
@@ -54,5 +56,51 @@ describe("ClusterDeploy WordPress setup", () => {
   it("keeps the warning while the job is still running", () => {
     state.pods.push(pod("wordpress-setup-x", "Running"));
     expect(html()).toContain("Finish the WordPress setup yourself");
+  });
+});
+
+describe("ClusterDeploy Pi-hole form", () => {
+  it("shows the DNS port form with 5300 and no port 53 warning, even before the fleet DNS status is known", () => {
+    state.workloads = [];
+    state.pods = [];
+    state.services = [];
+    const piholeProject = PROJECTS.find((p) => p.id === "pihole")!;
+    const out = renderToString(<MemoryRouter><ClusterDeploy project={piholeProject} comps={[{ role: "DNS server" }] as never} cluster={cluster} members={members} /></MemoryRouter>);
+    expect(out).toContain("DNS port");
+    expect(out).toContain('value="5300"');
+    expect(out).not.toContain("Port 53 is opened");
+  });
+});
+
+describe("ClusterDeploy ports", () => {
+  const form = (id: string, comps: unknown[]) => {
+    const p = PROJECTS.find((x) => x.id === id)!;
+    return renderToString(<MemoryRouter><ClusterDeploy project={p} comps={comps as never} cluster={cluster} members={members} /></MemoryRouter>).split("<!-- -->").join("");
+  };
+  const other = (name: string, namespace: string, port: number) => ({ name, namespace, type: "LoadBalancer", cluster_ip: "10.1.1.9", external_ips: [], ports: [`${port}:30001/TCP`], created_at: "" }) as KubeService;
+  beforeEach(() => {
+    state.workloads = [];
+    state.pods = [];
+    state.services = [];
+  });
+
+  it("starts every project's form from its own defaults, with nothing to fix", () => {
+    for (const [id, comps] of [["pihole", [{ role: "DNS server" }]], ["monitoring", [{ role: "monitoring" }]], ["web-db-lb", [{ role: "web server" }, { role: "database" }]]] as const) {
+      const out = form(id, [...comps]);
+      expect(out, id).not.toContain('<ul role="alert"');
+    }
+  });
+
+  it("starts Pi-hole's admin page on 8081 and the web and database project on 8082", () => {
+    expect(form("pihole", [{ role: "DNS server" }])).toContain('value="8081"');
+    expect(form("web-db-lb", [{ role: "web server" }, { role: "database" }])).toContain('value="8082"');
+  });
+
+  it("names the service of another project that already has the port, and not the project's own", () => {
+    state.services = [other("grafana", "pi-monitoring", 8082)];
+    const out = form("web-db-lb", [{ role: "web server" }, { role: "database" }]);
+    expect(out).toContain("already used by the service grafana in pi-monitoring");
+    state.services = [other("wordpress", "pi-web-db-lb", 8082)];
+    expect(form("web-db-lb", [{ role: "web server" }, { role: "database" }])).not.toContain("already used by the service");
   });
 });

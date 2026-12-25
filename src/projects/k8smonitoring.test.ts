@@ -54,6 +54,8 @@ describe("monitoringObjects", () => {
 describe("monitoringProblems", () => {
   it("accepts good settings", () => expect(monitoringProblems(base)).toEqual([]));
   it("rejects a short password, bad port and bad node", () => {
+    expect(monitoringProblems(base)).toEqual([]);
+    for (const grafanaPort of [22, 6443, 8080, 8081, 19999, 31999, 1023]) expect(monitoringProblems({ ...base, grafanaPort }), String(grafanaPort)).toHaveLength(1);
     expect(monitoringProblems({ ...base, password: "short", grafanaPort: 0, grafanaNode: "bad node" })).toHaveLength(3);
   });
 });

@@ -1,3 +1,5 @@
+import type { KubeService } from "@/api/types";
+
 /**
  * Ports a project must not ask K3s to open on every node. K3s's own load balancer redirects traffic for a service
  * port to the service before the node's own listener sees it, on every node of the cluster, so a service on one of
@@ -9,6 +11,7 @@ export const RESERVED_PORTS: Record<number, string> = {
   2380: "the cluster database (etcd) peer port",
   3000: "Grafana",
   3306: "MariaDB",
+  5300: "Pi-hole's DNS port",
   5353: "mDNS",
   6443: "the Kubernetes API",
   8080: "the Pi Controller page",
@@ -22,13 +25,31 @@ export const RESERVED_PORTS: Record<number, string> = {
   9345: "joining servers to the cluster",
   10250: "the cluster's node agent (kubelet)",
   19100: "node metrics for monitoring",
+  19999: "Netdata",
+  31999: "Netdata on the lab's monitoring node",
   51820: "the cluster network (WireGuard)",
 };
 
-/** Why a port is not fit for a service on every node, or null when it is fine. `own` is the port this project's default itself uses. */
-export function portProblem(port: number, what: string): string | null {
+/**
+ * Why a port is not fit for a service on every node, or null when it is fine. `own` lists the ports this project may
+ * use even though they are on the list, because they are its own defaults (Pi-hole on 5300, Grafana on 3000).
+ */
+export function portProblem(port: number, what: string, own: number[] = []): string | null {
   if (!Number.isInteger(port) || port < 1024 || port > 65535) return `${what} should be a number from 1024 to 65535: lower ports belong to the nodes' own services (SSH, DNS, web).`;
-  const taken = RESERVED_PORTS[port];
+  const taken = own.includes(port) ? undefined : RESERVED_PORTS[port];
   if (taken) return `${what} ${port} is used by ${taken} on the nodes. Opening it on every node would cut that off until the project is removed: pick another.`;
   return null;
+}
+
+/**
+ * A service of another project on this cluster that already opens `port`. K3s gives a host port to one service only, so
+ * the second one would get no address and nothing would say why. Only LoadBalancer services take host ports, and the
+ * project's own namespace is left out: its existing service is not a clash.
+ */
+export function portClash(port: number, what: string, services: KubeService[], ownNamespace: string): string | null {
+  const other = services.find(
+    (s) => s.type === "LoadBalancer" && s.namespace !== ownNamespace && s.ports.some((p) => Number(/^(\d+)/.exec(p)?.[1]) === port),
+  );
+  if (!other) return null;
+  return `${what} ${port} is already used by the service ${other.name} in ${other.namespace} on this cluster. Two services cannot share a port on the nodes: pick another.`;
 }

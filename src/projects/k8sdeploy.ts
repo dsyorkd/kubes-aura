@@ -1,4 +1,5 @@
 import type { KubePod, KubeService, KubeWorkload } from "@/api/types";
+import { portProblem } from "./ports";
 
 /** Label that marks a namespace a project created; the controller removes only namespaces carrying it. */
 export const PROJECT_LABEL = "pi-controller.io/project";
@@ -39,7 +40,8 @@ export function deployProblems(d: WebDbDeploy): string[] {
   if (!DNS_LABEL.test(namespaceFor(d.project))) out.push("The project name is not a valid namespace.");
   if (!IDENT.test(d.database)) out.push("The database name should be lowercase letters, digits and underscores, starting with a letter.");
   if (!IDENT.test(d.user)) out.push("The database user should be lowercase letters, digits and underscores, starting with a letter.");
-  if (!Number.isInteger(d.webPort) || d.webPort < 1 || d.webPort > 65535) out.push("The web port should be a number from 1 to 65535.");
+  const web = portProblem(d.webPort, "The web port", [8082]);
+  if (web) out.push(web);
   if (!/^[\x21-\x7e]{8,128}$/.test(d.password)) out.push("The database password should be 8 to 128 printable characters without spaces.");
   if (!Number.isInteger(d.webReplicas) || d.webReplicas < 1 || d.webReplicas > 5) out.push("Run between 1 and 5 web servers.");
   if (d.adminPassword !== undefined && !/^[\x21-\x7e]{8,128}$/.test(d.adminPassword)) out.push("The WordPress administrator password should be 8 to 128 printable characters without spaces.");
