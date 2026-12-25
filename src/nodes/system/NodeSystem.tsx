@@ -9,6 +9,7 @@ import { Button, Card, CodeBlock, DataTable, Empty, ErrorState, Loading, StatusB
 import { BootLineCard } from "./BootLine";
 import { PiConfigCard } from "./PiConfig";
 import { SysctlCard } from "./Sysctl";
+import { WifiCard } from "./Wifi";
 import { AccountsCard } from "./Accounts";
 import { JobsCard } from "./Jobs";
 import { LogsCard } from "./Logs";
@@ -72,7 +73,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
       {section === "Jobs" && can("admin") && <JobsCard nodeId={nodeId} />}
       {section === "Logs" && can("admin") && <LogsCard nodeId={nodeId} />}
       {section === "Power" && can("admin") && <PowerCard nodeId={nodeId} />}
-      {section === "Time and DNS" && <><TimeAndDns inv={inv} />{can("admin") && <SystemChanges nodeId={nodeId} inv={inv} />}</>}
+      {section === "Time and DNS" && <><TimeAndDns inv={inv} />{can("admin") && <SystemChanges nodeId={nodeId} inv={inv} />}{can("admin") && <WifiCard nodeId={nodeId} />}</>}
     </div>
   );
 }

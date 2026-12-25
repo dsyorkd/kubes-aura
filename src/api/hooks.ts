@@ -136,6 +136,21 @@ export const useSysctl = (nodeId: number) =>
     retry: false,
   });
 
+export interface WifiDevice { name: string; state?: string; connection?: string; ssid?: string }
+export interface WifiProfile { name: string; uuid: string; ssid?: string; security?: string; autoconnect?: boolean; device?: string; active?: boolean; ours?: boolean }
+export interface WifiNetwork { ssid: string; signal?: number; security?: string; channel?: string; in_use?: boolean; saved?: boolean }
+export interface WifiView { supported?: boolean; unsupported?: string; radio_enabled?: boolean; devices?: WifiDevice[]; profiles?: WifiProfile[]; networks?: WifiNetwork[]; warnings?: string[]; networks_truncated?: boolean }
+
+/** The node's Wi-Fi devices, saved networks and the networks in range (admins only). It never carries a passphrase. */
+export const useWifi = (nodeId: number) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "wifi"],
+    queryFn: () => api.get<WifiView>(`/nodes/${nodeId}/system/wifi`),
+    enabled: valid(nodeId),
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+
 export interface AccountUser {
   name: string; uid: number; gid: number; comment?: string; home?: string; shell?: string; groups?: string[];
   password?: "set" | "locked" | "none" | "empty" | "unknown"; login?: boolean; sudo?: boolean; home_exists?: boolean; system?: boolean; disabled?: boolean; warnings?: string[];
@@ -259,7 +274,7 @@ export function usePreviewPackages(nodeId: number) {
 }
 
 export interface SystemChangeRequest {
-  kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount" | "firewall" | "ssh" | "security" | "sysctl" | "account";
+  kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount" | "firewall" | "ssh" | "security" | "sysctl" | "wifi" | "account";
   hostname?: string; timezone?: string; ntp_servers?: string[]; dns_servers?: string[]; dns_search?: string[]; allow_netboot?: boolean;
   interface?: string; ipv4_method?: "dhcp" | "static"; ipv4_address?: string; ipv4_gateway?: string; allow_path?: boolean;
   storage_action?: "mount" | "unmount"; device?: string; mountpoint?: string; persist?: boolean; read_only?: boolean; allow_shared?: boolean;
@@ -268,6 +283,7 @@ export interface SystemChangeRequest {
   ssh_user?: string; ssh_key?: string; ssh_fingerprint?: string;
   security_action?: "auto_updates" | "fail2ban_ban" | "fail2ban_unban"; security_enabled?: "yes" | "no"; security_jail?: string; security_ip?: string;
   sysctl_action?: "set" | "remove"; sysctl_key?: string; sysctl_value?: string; ack_risk?: boolean;
+  wifi_action?: "connect" | "use_saved"; wifi_ssid?: string; wifi_passphrase?: string; wifi_security?: "open" | "wpa-psk" | "sae"; wifi_hidden?: boolean; wifi_profile?: string;
   account_action?: "create_user" | "delete_user" | "disable_user" | "enable_user" | "set_shell" | "add_to_group" | "remove_from_group" | "set_sudo" | "create_group" | "delete_group";
   account_name?: string; account_group?: string; account_shell?: string; account_comment?: string; account_groups?: string[]; account_sudo?: "yes" | "no";
 }
