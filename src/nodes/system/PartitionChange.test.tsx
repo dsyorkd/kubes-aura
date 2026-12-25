@@ -55,6 +55,7 @@ describe("partition changes", () => {
     expect(h).toContain("PTUUID=abc");
     expect(h).toContain("--no-reread");
     expect(h).toContain("is mounted");
+    expect(h.indexOf("is mounted")).toBeLessThan(h.indexOf("--no-reread")); // the warning comes before the steps
     expect(h).toContain("This is the disk I mean: /dev/sdb, serial SER-1");
     expect(h).not.toContain("checked");
     expect(h).toMatch(/<button[^>]*disabled[^>]*>Apply/);

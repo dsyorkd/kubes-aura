@@ -29,6 +29,11 @@ export function raidAsk(f: RaidForm): RaidRequest {
   return { action: f.action, array: f.array, device: f.device };
 }
 
+/** The array the node runs from: nothing is offered for it, whatever the node would say. */
+export function isRootArray(a: RaidArrayInfo): boolean {
+  return (a.mountpoints ?? []).includes("/");
+}
+
 /** Whether an array can be stopped from here: nothing is mounted on it. The node checks the rest. */
 export function stoppable(a: RaidArrayInfo): boolean {
   return (a.mountpoints ?? []).length === 0;
@@ -95,7 +100,7 @@ export function RaidChanges({ nodeId, data }: { nodeId: number; data: StorageLay
       <p className="text-xs text-slate-400">Changes to software RAID. Nothing is reshaped or forced from here.</p>
       <div className="mt-1 flex flex-wrap gap-1">
         <button type="button" className={btn} onClick={() => start(emptyRaidForm("create"))}>Make an array</button>
-        {(data.raids ?? []).map((a) => (
+        {(data.raids ?? []).filter((a) => !isRootArray(a)).map((a) => (
           <span key={a.name} className="inline-flex flex-wrap gap-1">
             <button type="button" className={btn} onClick={() => start(emptyRaidForm("addspare", a.name))}>{`Add a spare to ${a.name}`}</button>
             {(a.members ?? []).map((m) => (

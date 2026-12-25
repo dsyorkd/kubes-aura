@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { StorageLayout } from "@/api/hooks";
-import { RaidChanges, emptyRaidForm, raidAsk, raidFormComplete, stoppable } from "./RaidChange";
+import { RaidChanges, emptyRaidForm, raidAsk, isRootArray, raidFormComplete, stoppable } from "./RaidChange";
 
 const wrap = (el: React.ReactElement) => <QueryClientProvider client={new QueryClient()}>{el}</QueryClientProvider>;
 const data: StorageLayout = {
@@ -10,6 +10,7 @@ const data: StorageLayout = {
   disks: [{ path: "/dev/sdb", partitions: [{ path: "/dev/sdb1", number: 1, size_bytes: 1048576 }] }],
   raids: [
     { name: "md0", level: "raid1", members: [{ device: "/dev/sdd1", state: "in_sync" }, { device: "/dev/sde1", state: "in_sync" }] },
+    { name: "md9", level: "raid1", mountpoints: ["/"], members: [{ device: "/dev/sdg1", state: "in_sync" }] },
     { name: "md1", level: "raid1", mountpoints: ["/data"], members: [{ device: "/dev/sdf1", state: "in_sync" }] },
   ],
 };
@@ -42,5 +43,13 @@ describe("RAID changes", () => {
     expect(html).toContain("Stop md0");
     expect(html).not.toContain("Stop md1");
     expect(renderToString(wrap(<RaidChanges nodeId={1} data={{ ...data, mdadm_installed: false }} />))).toBe("");
+  });
+  it("offers nothing for the array the node runs from", () => {
+    expect(isRootArray({ name: "md9", mountpoints: ["/boot", "/"] })).toBe(true);
+    expect(isRootArray({ name: "md1", mountpoints: ["/data"] })).toBe(false);
+    const h = renderToString(wrap(<RaidChanges nodeId={1} data={data} />));
+    expect(h).not.toContain("md9");
+    expect(h).not.toContain("/dev/sdg1");
+    expect(h).toContain("Add a spare to md0");
   });
 });

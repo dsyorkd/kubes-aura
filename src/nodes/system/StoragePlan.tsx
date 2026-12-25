@@ -22,10 +22,11 @@ export function StoragePlanView({ plan, tickText, busy, onApply }: { plan: Stora
   return (
     <div className="mt-3 space-y-2 rounded-lg border border-indigo-500/50 bg-slate-950/60 p-3 text-sm" role="group" aria-label="Review the change">
       <p className="font-medium text-slate-100">{plan.summary || "Change"}</p>
+      {/* What can lose data comes first, before the detail */}
+      {(plan.warnings ?? []).map((w) => <p key={w} className="text-amber-300">{w}</p>)}
       <p className="text-slate-300">{`${plan.before || ""} → ${plan.after || ""}`}</p>
       {(plan.ids ?? []).length > 0 && <ul className="list-disc pl-5 font-mono text-xs text-slate-300">{plan.ids.map((i) => <li key={i}>{i}</li>)}</ul>}
       {(plan.steps ?? []).length > 0 && <ol className="list-decimal pl-5 text-slate-300">{plan.steps.map((s) => <li key={s}>{s}</li>)}</ol>}
-      {(plan.warnings ?? []).map((w) => <p key={w} className="text-amber-300">{w}</p>)}
       {(plan.refusals ?? []).length > 0 ? (
         <div className="text-rose-300"><p>This is not changed from here:</p><ul className="list-disc pl-5">{plan.refusals.map((r) => <li key={r}>{r}</li>)}</ul></div>
       ) : (
