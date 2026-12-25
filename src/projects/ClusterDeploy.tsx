@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ExternalLink } from "lucide-react";
 import type { Cluster, PiNode } from "@/api/types";
@@ -7,6 +7,7 @@ import { useApplyManifest, useKubeServices, usePods, useRemoveProjectNamespace, 
 import { Button, ErrorState, Field, Loading, StatusBadge, inputClass } from "@/components/ui";
 import { deployView } from "./deployState";
 import { FirstOpenerWarning } from "./FirstOpenerWarning";
+import { guardUnload } from "./setupFlag";
 import type { Component, Project } from "./catalog";
 import { monitoringObjects, monitoringProblems, type MonitoringDeploy } from "./k8smonitoring";
 import { piholeObjects, piholeProblems, type PiholeDeploy } from "./k8spihole";
@@ -51,6 +52,12 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
   const [adminPassword, setAdminPassword] = useState<string | null>(null); // WordPress administrator, shown once
   const [replPassword] = useState(() => makePassword());
   const [confirming, setConfirming] = useState(false);
+  // The administrator password is shown once and kept nowhere: leaving before it is saved would lock the person out.
+  const unsaved = adminPassword !== null;
+  useEffect(() => {
+    if (!unsaved) return;
+    return guardUnload();
+  }, [unsaved]);
   const set = (p: Partial<typeof form>) => setForm((f) => ({ ...f, ...p }));
 
   const webReplicas = Math.max(1, comps.filter((c) => c.role === "web server").length);
@@ -191,7 +198,12 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
           {copy.service === "wordpress" && setup === "done" ? "Open the site" : copy.open} <ExternalLink size={14} aria-hidden />
         </a>
       )}
-      {adminPassword && (
+      {copy.service === "wordpress" && setup === "done" && !adminPassword && (
+        <p role="note" className="rounded border border-slate-500/40 bg-slate-500/10 p-3 text-sm text-slate-700 dark:text-slate-300">
+          WordPress is already set up, with an administrator password that was shown once when it was built. If you did not save it, delete the site and its database data and build again.
+        </p>
+      )}
+      {adminPassword && setup !== "failed" && (
         <div className="space-y-2 rounded-md bg-slate-100 p-3 text-sm dark:bg-slate-800">
           <p>WordPress administrator password. Sign in as <strong>admin</strong>. Write it down: it is shown only here, and stays in a secret on the cluster.</p>
           <p className="select-all font-mono">{adminPassword}</p>
