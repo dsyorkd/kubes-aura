@@ -149,7 +149,7 @@ describe("partition changes", () => {
     expect(removable({ number: 2, mountpoints: ["/mnt/x"] })).toBe(false);
     expect(removable({ number: 2, used_by: ["md0"] })).toBe(false);
     for (const fstype of ["swap", "LVM2_member", "crypto_LUKS", "linux_raid_member"]) expect(removable({ number: 2, fstype })).toBe(false);
-    expect(removable({ number: 1, type_id: "C12A7328-F81F-11D2-BA4B-B9D2D8F1AA5D" })).toBe(false);
+    expect(removable({ number: 1, type_id: "C12A7328-F81F-11D2-BA4B-00A0C93EC93B" })).toBe(false);
     expect(removable({ number: 1, type_id: "21686148-6449-6E6F-744E-656564454649" })).toBe(false);
     expect(removable({ number: 1, type_id: "ef" })).toBe(false);
     expect(removable({ number: 2, fstype: "ext4", type_id: "0fc63daf-8483-4772-8e79-3d69d8477de4" })).toBe(true);

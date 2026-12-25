@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useStorageLayout, type RaidArrayInfo, type StorageDiskInfo, type StorageLayout } from "@/api/hooks";
 import { Button, Card, Empty, ErrorState, fmtBytes } from "@/components/ui";
 import { isAgentTooOld } from "./NodeSystem";
+import { LvmChanges } from "./LvmChange";
 import { PartitionChanges } from "./PartitionChange";
 
 /** Size in words, or a dash for none. Missing numbers in the node's answer are zero. */
@@ -46,12 +47,17 @@ function DiskCard({ d, nodeId }: { d: StorageDiskInfo; nodeId?: number }) {
   );
 }
 
-function LvmCard({ data }: { data: StorageLayout }) {
+function LvmCard({ data, nodeId }: { data: StorageLayout; nodeId?: number }) {
   if (!data.lvm_installed) return <Card title="LVM"><Empty>The LVM tools are not installed on this node.</Empty></Card>;
   if (!data.lvm_known) {
     // The node says why LVM was not read when it could not; only without such a note was LVM not looked for.
     const noted = (data.warnings ?? []).some((w) => /lvm/i.test(w));
-    return <Card title="LVM"><Empty>{noted ? "LVM was not read: see the note above." : "No LVM volumes were seen on this node, so the LVM tools were not run."}</Empty></Card>;
+    return (
+      <Card title="LVM">
+        <Empty>{noted ? "LVM was not read: see the note above." : "No LVM volumes were seen on this node, so the LVM tools were not run."}</Empty>
+        {nodeId !== undefined && !noted && <LvmChanges nodeId={nodeId} data={data} />}
+      </Card>
+    );
   }
   return (
     <Card title="LVM">
@@ -64,6 +70,7 @@ function LvmCard({ data }: { data: StorageLayout }) {
           </li>
         ))}
       </ul>
+      {nodeId !== undefined && <LvmChanges nodeId={nodeId} data={data} />}
     </Card>
   );
 }
@@ -93,7 +100,7 @@ export function StorageLayoutView({ data, nodeId }: { data: StorageLayout; nodeI
     <div className="space-y-4">
       {(data.warnings ?? []).map((w) => <p key={w} className="text-sm text-amber-300">{w}</p>)}
       {disks.length === 0 ? <Card title="Partitions"><Empty>No disks were found.</Empty></Card> : disks.map((d) => <DiskCard key={d.path} d={d} nodeId={nodeId} />)}
-      <LvmCard data={data} />
+      <LvmCard data={data} nodeId={nodeId} />
       <RaidCard data={data} />
       {data.truncated && <p className="text-xs text-slate-500">One of the lists was cut short.</p>}
     </div>

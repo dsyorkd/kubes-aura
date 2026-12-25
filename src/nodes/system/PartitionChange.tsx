@@ -56,7 +56,7 @@ export function removable(p: StoragePartitionInfo): boolean {
 /** File systems that mark swap, LVM, LUKS and RAID members: the node refuses these, so no button. */
 const KEPT_FS = ["swap", "lvm2_member", "crypto_luks", "linux_raid_member"];
 /** EFI system, BIOS boot (GPT GUIDs) and the DOS EFI byte. */
-const KEPT_TYPES = ["c12a7328-f81f-11d2-ba4b-b9d2d8f1aa5d", "21686148-6449-6e6f-744e-656564454649", "ef", "0xef"];
+const KEPT_TYPES = ["c12a7328-f81f-11d2-ba4b-00a0c93ec93b", "21686148-6449-6e6f-744e-656564454649", "ef", "0xef"];
 
 /** Whole MiB from what was typed; a blank is the rest of the gap (0), anything else that is not a whole number is NaN. */
 export function mibToBytes(text: string): number {
