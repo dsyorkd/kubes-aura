@@ -202,6 +202,7 @@ export const PROJECTS: Project[] = [
       { role: "git server", blurb: "Holds your repositories", minMemoryGB: 2 },
       { role: "build runner", blurb: "Runs your CI jobs", minMemoryGB: 2 },
     ],
+    path: "/projects/git",
   },
   {
     id: "file-server",

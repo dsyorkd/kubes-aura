@@ -4,7 +4,8 @@ import { useQueries } from "@tanstack/react-query";
 import { useAuth } from "@/auth/AuthContext";
 import { appStatusQuery, useDeployApp, useNodes, useRemoveApp } from "@/api/hooks";
 import type { AppStatus, PiNode } from "@/api/types";
-import { Button, Card, ErrorState, Field, LinkButton, Loading, StatusBadge, inputClass } from "@/components/ui";
+import { Button, Card, ErrorState, Field, Loading, StatusBadge, inputClass } from "@/components/ui";
+import { KeptSettingsChoice, NeedNode, PasswordOnce } from "./AppParts";
 import { clearOnSignOut } from "@/lib/sessionSecrets";
 import { usableNodes } from "./catalog";
 import { agentLacksApp, appBadge, describeNode } from "./format";
@@ -46,10 +47,7 @@ export default function FileServerProject() {
         </p>
       </div>
       {nodes.length === 0 ? (
-        <Card>
-          <p className="text-sm">You need a node first. It takes one command to add.</p>
-          <div className="mt-3">{can("admin") ? <LinkButton to="/nodes/add">Add a node</LinkButton> : <p className="text-sm text-slate-500">Ask an administrator to add one.</p>}</div>
-        </Card>
+        <NeedNode canAdd={can("admin")} />
       ) : checking ? (
         <Loading />
       ) : node && status && !(retrying && status.phase === "failed") ? (
@@ -103,14 +101,7 @@ function Setup({ nodes, preferred, onStarted }: { nodes: PiNode[]; preferred?: n
         <p className="text-xs text-slate-500">There is no guest access. This runs Samba in Docker on that node, and installs Docker first if it is missing. The first time can take a few minutes. Removing it later never deletes your files.</p>
         {problems.length > 0 && <ul role="alert" className="list-disc pl-5 text-sm text-amber-700 dark:text-amber-400">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
         {refused ? (
-          <div role="alert" className="space-y-3 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-200">
-            <p className="font-medium">This node still has settings from an earlier file server.</p>
-            <p>Your files are not touched either way. Reusing the settings keeps them as they are; moving them aside keeps a copy on the node and starts clean. Either way you get a new password.</p>
-            <div className="flex flex-wrap gap-2">
-              <Button disabled={problems.length > 0 || deploy.isPending} onClick={() => start("reuse")}>Reuse the settings</Button>
-              <Button variant="outline" disabled={problems.length > 0 || deploy.isPending} onClick={() => start("move_aside")}>Move them aside and start clean</Button>
-            </div>
-          </div>
+          <KeptSettingsChoice what="settings" disabled={problems.length > 0 || deploy.isPending} onReuse={() => start("reuse")} onFresh={() => start("move_aside")} />
         ) : (
           <>
             {agentLacksApp(deploy.error, APP) ? (
@@ -164,12 +155,8 @@ function Installed({ node, status, onRetry }: { node: PiNode; status: AppStatus;
       </Card>
 
       {status.phase === "running" && saved && (
-        <Card title="Your password">
-          <p className="text-sm">Write this down now. For safety it is shown only here, and is gone once you reload or leave this page.</p>
-          <p className="mt-2 text-sm">User: <code>{saved.user}</code></p>
-          <p className="mt-2 select-all rounded-md bg-slate-100 p-3 font-mono text-sm dark:bg-slate-800">{saved.password}</p>
-          <div className="mt-3"><Button variant="outline" onClick={forget}>I have saved it</Button></div>
-        </Card>
+        <PasswordOnce title="Your password" user={saved.user} password={saved.password} onSaved={forget}
+          note="Write it down before you leave: it is not kept anywhere else." />
       )}
 
       {status.phase === "running" && (

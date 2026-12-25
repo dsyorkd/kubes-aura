@@ -27,12 +27,13 @@ const lazyPages = {
   IstioProject: lazy(() => import("@/projects/IstioProject")),
   FailoverProject: lazy(() => import("@/projects/FailoverProject")),
   FileServerProject: lazy(() => import("@/projects/FileServerProject")),
+  GitProject: lazy(() => import("@/projects/GitProject")),
   Observability: lazy(() => import("@/observability/Observability")),
   NetworkMapPage: lazy(() => import("@/pages/NetworkMapPage")),
   ProjectPage: lazy(() => import("@/projects/ProjectPage")),
   Projects: lazy(() => import("@/projects/Projects")),
 };
-const { ClusterExplorer, KubernetesProject, LedProject, PiholeProject, IstioProject, FailoverProject, FileServerProject, Observability, NetworkMapPage, ProjectPage, Projects } = lazyPages;
+const { ClusterExplorer, KubernetesProject, LedProject, PiholeProject, IstioProject, FailoverProject, FileServerProject, GitProject, Observability, NetworkMapPage, ProjectPage, Projects } = lazyPages;
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
@@ -56,6 +57,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="projects/istio" element={<IstioProject />} />
               <Route path="projects/failover-lab" element={<FailoverProject />} />
               <Route path="projects/file-server" element={<FileServerProject />} />
+              <Route path="projects/git" element={<GitProject />} />
               <Route path="projects/:id/place" element={<ProjectPage />} />
               <Route path="projects/:id" element={<ProjectPage />} />
               <Route path="setup" element={<Navigate to="/projects/kubernetes" replace />} />
