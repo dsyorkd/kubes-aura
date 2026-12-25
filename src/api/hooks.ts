@@ -153,6 +153,45 @@ export const useAccounts = (nodeId: number) =>
     retry: false,
   });
 
+export interface JobTimer { unit: string; activates?: string; description?: string; enabled?: string; active?: string; next_unix?: number; last_unix?: number }
+export interface JobCron { schedule: string; user?: string; command?: string; file?: string; line?: number; user_crontab?: boolean }
+export interface JobPeriodic { folder: string; scripts?: string[] }
+export interface JobsResponse { timers_known?: boolean; cron_known?: boolean; timers?: JobTimer[]; cron?: JobCron[]; periodic?: JobPeriodic[]; warnings?: string[]; truncated?: boolean }
+
+/** What the node has scheduled: systemd timers, cron and the run-parts folders (admins only, read only). */
+export const useJobs = (nodeId: number) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "jobs"],
+    queryFn: () => api.get<JobsResponse>(`/nodes/${nodeId}/system/jobs`),
+    enabled: valid(nodeId),
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+
+export interface LogFilter { unit?: string; priority?: number; since?: string; boot?: string; kernel?: boolean; text?: string; lines?: number }
+export interface LogEntry { time_ms: number; priority: number; source: string; message: string }
+export interface LogsResponse { entries: LogEntry[]; truncated: boolean; scanned: number }
+
+/** The journal through the filters given (admins only, read only). It is read when asked, not on a timer. */
+export const useLogs = (nodeId: number, f: LogFilter | null) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "logs", f],
+    queryFn: () => {
+      const p = new URLSearchParams();
+      if (f?.unit) p.set("unit", f.unit);
+      if (f?.priority !== undefined) p.set("priority", String(f.priority));
+      if (f?.since) p.set("since", f.since);
+      if (f?.boot) p.set("boot", f.boot);
+      if (f?.kernel) p.set("kernel", "true");
+      if (f?.text) p.set("text", f.text);
+      if (f?.lines) p.set("lines", String(f.lines));
+      return api.get<LogsResponse>(`/nodes/${nodeId}/system/logs?${p.toString()}`);
+    },
+    enabled: valid(nodeId) && f !== null,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+
 export const useDiskHealth = (nodeId: number) =>
   useQuery({
     queryKey: ["nodes", nodeId, "system", "disk-health"],
