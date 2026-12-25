@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { BootLineView as Data, BootSetting } from "@/api/hooks";
-import { BootLineView, BootPreview, TRIAL_HANG_NOTE, bootNeedsAck, bootRequest, bootStateText, nodeIsRestarting, RestartingNote } from "./BootLine";
+import { BootLineView, BootPreview, TRIAL_HANG_NOTE, bootNeedsAck, bootRequest, bootStateText, nodeIsRestarting, RestartingNote, NotBackNote, RESTART_LIMIT_MS, keepAsking } from "./BootLine";
 import { powerRequest } from "./NodeSystem";
 
 const settings: BootSetting[] = [
@@ -76,11 +76,22 @@ describe("kernel command line", () => {
 });
 
 describe("a node that is restarting for a trial boot", () => {
+  const answered = 1_000_000;
   it("is not an error while the last answer said the trial boot was under way", () => {
-    expect(nodeIsRestarting("waiting", new Error("bad gateway"))).toBe(true);
-    expect(nodeIsRestarting("waiting", null)).toBe(false);
-    expect(nodeIsRestarting("staged", new Error("bad gateway"))).toBe(false);
-    expect(nodeIsRestarting(undefined, new Error("bad gateway"))).toBe(false);
+    expect(nodeIsRestarting("waiting", new Error("bad gateway"), answered, answered + 60_000)).toBe(true);
+    expect(nodeIsRestarting("waiting", null, answered, answered + 60_000)).toBe(false);
+    expect(nodeIsRestarting("staged", new Error("bad gateway"), answered, answered + 60_000)).toBe(false);
+    expect(nodeIsRestarting(undefined, new Error("bad gateway"), answered, answered + 60_000)).toBe(false);
     expect(renderToString(<RestartingNote />)).toContain("The node is restarting");
+  });
+  it("gives up after five minutes, on both sides of the limit, and stops asking", () => {
+    expect(nodeIsRestarting("waiting", new Error("x"), answered, answered + RESTART_LIMIT_MS - 1)).toBe(true);
+    expect(nodeIsRestarting("waiting", new Error("x"), answered, answered + RESTART_LIMIT_MS)).toBe(false);
+    expect(keepAsking("waiting", answered, answered + RESTART_LIMIT_MS - 1)).toBe(true);
+    expect(keepAsking("waiting", answered, answered + RESTART_LIMIT_MS)).toBe(false);
+    expect(keepAsking("staged", answered, answered + 1)).toBe(false);
+    const h = renderToString(<NotBackNote />);
+    expect(h).toContain("did not come back");
+    expect(h).toContain("goes back to the old setting by itself");
   });
 });

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useApplyPower, usePiConfig, usePiConfigAction, usePlanTrialReboot, usePowerState, type PiConfigRequest, type PiConfigSetting, type PiConfigView as PiConfigData } from "@/api/hooks";
 import { Button, Card, Empty, ErrorState } from "@/components/ui";
 import { PlanError, PowerPlanView, PowerProgress, isAgentTooOld } from "./NodeSystem";
-import { RestartingNote, TRIAL_HANG_NOTE, nodeIsRestarting } from "./BootLine";
+import { NotBackNote, RestartingNote, TRIAL_HANG_NOTE, nodeIsRestarting } from "./BootLine";
 
 const STATE_TEXT: Record<string, string> = {
   none: "Nothing is staged.",
@@ -146,7 +146,8 @@ export function PiConfigCard({ nodeId }: { nodeId: number }) {
   const q = usePiConfig(nodeId);
   if (q.isLoading) return <Card title="Raspberry Pi hardware settings"><Empty>Reading config.txt…</Empty></Card>;
   if (isAgentTooOld(q.error)) return null; // the kernel command line card above already says the agent is old
-  if (q.data && nodeIsRestarting(q.data.state, q.error)) return <Card title="Raspberry Pi hardware settings"><RestartingNote /></Card>;
+  if (q.data && nodeIsRestarting(q.data.state, q.error, q.dataUpdatedAt)) return <Card title="Raspberry Pi hardware settings"><RestartingNote /></Card>;
+  if (q.data && q.error && q.data.state === "waiting") return <Card title="Raspberry Pi hardware settings"><NotBackNote /><ErrorState error={q.error} /></Card>;
   if (q.error || !q.data) return <Card title="Raspberry Pi hardware settings"><ErrorState error={q.error ?? new Error("No answer")} /></Card>;
   if (!q.data.supported && /not a Raspberry Pi/i.test(q.data.unsupported ?? "")) return null;
   return <PiConfigView nodeId={nodeId} view={q.data} />;

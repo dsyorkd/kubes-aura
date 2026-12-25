@@ -31,17 +31,31 @@ const STATE_TEXT: Record<string, string> = {
   changed: "A change was made. The line from before it is kept so it can be put back.",
 };
 
+/** How long a node is given to come back from a trial boot before the page stops saying it is restarting. */
+export const RESTART_LIMIT_MS = 5 * 60_000;
+
 /**
  * True while a trial boot is under way and the node cannot be reached: it is restarting, which is not an error.
- * The last answer is kept by the query, so its state says a trial boot was started.
+ * The last good answer is kept by the query, so its state says a trial boot was started and when it was read. After
+ * the limit the node is not called restarting any more.
  */
-export function nodeIsRestarting(state: string | undefined, error: unknown): boolean {
-  return !!error && state === "waiting";
+export function nodeIsRestarting(state: string | undefined, error: unknown, answeredAt = 0, now = Date.now()): boolean {
+  return !!error && state === "waiting" && now - answeredAt < RESTART_LIMIT_MS;
+}
+
+/** Whether the page keeps asking: only while a trial boot is under way and the limit has not passed. */
+export function keepAsking(state: string | undefined, answeredAt: number, now = Date.now()): boolean {
+  return state === "waiting" && now - answeredAt < RESTART_LIMIT_MS;
 }
 
 /** Shown in place of an error box while a node restarts for a trial boot. */
 export function RestartingNote() {
   return <p className="rounded-md bg-sky-400/10 p-2 text-sm text-sky-200 ring-1 ring-inset ring-sky-400/30" role="status">The node is restarting for the trial boot. This page checks again every few seconds and updates when it is back.</p>;
+}
+
+/** Shown when the node has not come back within the limit. */
+export function NotBackNote() {
+  return <p className="rounded-md bg-amber-400/10 p-2 text-sm text-amber-300 ring-1 ring-inset ring-amber-400/30" role="alert">The node did not come back from the trial boot within five minutes. Check it with its console, or switch its power off and on. A trial boot that does not finish goes back to the old setting by itself at the next start.</p>;
 }
 
 export function bootStateText(v: BootLineData): string { return STATE_TEXT[v.state ?? "none"] ?? ""; }
@@ -167,7 +181,8 @@ export function BootLineCard({ nodeId }: { nodeId: number }) {
   const q = useBootLine(nodeId);
   if (q.isLoading) return <Card title="Kernel command line"><Empty>Reading the kernel command line…</Empty></Card>;
   if (isAgentTooOld(q.error)) return <AgentTooOld />;
-  if (q.data && nodeIsRestarting(q.data.state, q.error)) return <Card title="Kernel command line"><RestartingNote /></Card>;
+  if (q.data && nodeIsRestarting(q.data.state, q.error, q.dataUpdatedAt)) return <Card title="Kernel command line"><RestartingNote /></Card>;
+  if (q.data && q.error && q.data.state === "waiting") return <Card title="Kernel command line"><NotBackNote /><ErrorState error={q.error} /></Card>;
   if (q.error || !q.data) return <Card title="Kernel command line"><ErrorState error={q.error ?? new Error("No answer")} /></Card>;
   return <BootLineView nodeId={nodeId} view={q.data} />;
 }

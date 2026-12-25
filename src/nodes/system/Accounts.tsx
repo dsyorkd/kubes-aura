@@ -23,6 +23,16 @@ export function accountRequest(action: Action, f: { name: string; group?: string
   return r;
 }
 
+/** True when the node refused the plan only until the person confirms it (powerful groups, sudo, deleting an account). */
+export function needsConfirm(plan?: { refused?: string }): boolean {
+  return !!plan?.refused && /confirm/i.test(plan.refused);
+}
+
+/** The same request with the person's confirmation for this plan only. */
+export function withAck(r: SystemChangeRequest, ack: boolean): SystemChangeRequest {
+  return { ...r, ack_risk: ack || undefined };
+}
+
 /** Splits "devs, ops" the way people type it. */
 export function splitGroups(s: string): string[] {
   return s.split(/[\s,]+/).map((g) => g.trim()).filter(Boolean);
@@ -98,7 +108,7 @@ export function AccountsView({ nodeId, data }: { nodeId: number; data: AccountsR
   const plan = usePlanSystemChange(nodeId);
   const apply = useApplySystemChange(nodeId);
   const [req, setReq] = useState<SystemChangeRequest | null>(null);
-  const [ack, setAck] = useState(false);
+  const [ack, setAck] = useState(false); // belongs to the plan in front of the person: every new change starts unticked
   const [name, setName] = useState("");
   const [comment, setComment] = useState("");
   const [shell, setShell] = useState("");
@@ -108,8 +118,13 @@ export function AccountsView({ nodeId, data }: { nodeId: number; data: AccountsR
   const canChange = !!data.can_change;
   const start = (r: SystemChangeRequest | null) => {
     if (!r) return;
-    const withAck = { ...r, ack_risk: ack || undefined };
-    setReq(withAck); apply.reset(); plan.mutate(withAck);
+    const fresh = withAck(r, false);
+    setAck(false); setReq(fresh); apply.reset(); plan.mutate(fresh);
+  };
+  const confirmPlan = (on: boolean) => {
+    if (!req) return;
+    const next = withAck(req, on);
+    setAck(on); setReq(next); plan.mutate(next);
   };
   const users = data.users ?? [];
   return (
@@ -119,15 +134,15 @@ export function AccountsView({ nodeId, data }: { nodeId: number; data: AccountsR
         {!data.known && <p className="mt-2 text-sm text-amber-300">The node's user list could not be read.</p>}
         {data.known && !canChange && <p className="mt-2 text-sm text-amber-300">This node does not have the tools to change accounts (useradd, usermod, userdel, groupadd, groupdel, gpasswd), so they are only listed.</p>}
         {(data.warnings ?? []).map((w) => <p key={w} className="mt-2 text-sm text-amber-300">{w}</p>)}
-        {canChange && (
-          <label className="mt-3 flex items-center gap-2 text-sm text-slate-300">
-            <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} /> I accept the warnings about powerful groups, sudo and deleting an account
-          </label>
-        )}
         {users.length === 0 ? <Empty>No users were listed.</Empty> : <ul className="mt-2">{users.map((u) => <UserRow key={u.name} u={u} data={data} canChange={canChange} onStart={start} />)}</ul>}
         {data.truncated && <p className="mt-2 text-xs text-slate-500">The list was cut short.</p>}
         {plan.error && <PlanError error={plan.error} />}
-        {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => req && apply.mutate(req)} />}
+        {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => { if (req) { apply.mutate(req); setAck(false); } }} />}
+        {plan.data && (needsConfirm(plan.data) || ack) && (
+          <label className="mt-2 flex items-center gap-2 text-sm text-amber-300">
+            <input type="checkbox" checked={ack} disabled={plan.isPending} onChange={(e) => confirmPlan(e.target.checked)} /> I read the warning for this change and accept it
+          </label>
+        )}
         <ChangeOutcome result={apply.data} error={apply.error} />
       </Card>
       {canChange && (

@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { AccountsResponse } from "@/api/hooks";
-import { AccountsView, accountRequest, passwordText, splitGroups, userState } from "./Accounts";
+import { AccountsView, accountRequest, needsConfirm, passwordText, splitGroups, userState, withAck } from "./Accounts";
 
 const data: AccountsResponse = {
   known: true, can_change: true, sudo_group: "sudo", shells: ["/bin/bash", "/usr/sbin/nologin"],
@@ -27,6 +27,19 @@ describe("users and groups", () => {
     expect(accountRequest("set_shell", { name: "ana" }, false)).toBeNull();
     expect(accountRequest("create_user", { name: " " }, false)).toBeNull();
     expect(accountRequest("create_user", { name: "x" }, false)?.account_sudo).toBeUndefined();
+  });
+  it("asks for a confirmation only for the plan the node refused until it is given, and never carries one over", () => {
+    expect(needsConfirm({ refused: "sudo lets the account run anything as root. Read the warning and confirm it" })).toBe(true);
+    expect(needsConfirm({ refused: "there is no group named devs" })).toBe(false);
+    expect(needsConfirm({})).toBe(false);
+    const first = withAck(accountRequest("set_sudo", { name: "ana", sudo: true }, false)!, true);
+    expect(first.ack_risk).toBe(true);
+    const second = withAck(accountRequest("delete_user", { name: "olga" }, false)!, false);
+    expect(second.ack_risk).toBeUndefined();
+  });
+  it("has no standing confirmation box on the page", () => {
+    expect(html(data)).not.toContain("I accept the warnings");
+    expect(html(data)).not.toContain("accept it");
   });
   it("reads groups the way people type them", () => {
     expect(splitGroups("devs, ops  web,")).toEqual(["devs", "ops", "web"]);

@@ -576,7 +576,7 @@ export const useBootLine = (nodeId: number) =>
     queryFn: () => api.get<BootLineView>(`/nodes/${nodeId}/system/bootline`),
     enabled: valid(nodeId),
     refetchOnWindowFocus: false,
-    refetchInterval: (q) => (q.state.data?.state === "waiting" ? 5_000 : false),
+    refetchInterval: (q) => (q.state.data?.state === "waiting" && Date.now() - q.state.dataUpdatedAt < 5 * 60_000 ? 5_000 : false),
     retry: false,
   });
 
@@ -644,7 +644,7 @@ export const usePiConfig = (nodeId: number) =>
     queryFn: () => api.get<PiConfigView>(`/nodes/${nodeId}/system/piconfig`),
     enabled: valid(nodeId),
     refetchOnWindowFocus: false,
-    refetchInterval: (q) => (q.state.data?.state === "waiting" ? 5_000 : false),
+    refetchInterval: (q) => (q.state.data?.state === "waiting" && Date.now() - q.state.dataUpdatedAt < 5 * 60_000 ? 5_000 : false),
     retry: false,
   });
 
