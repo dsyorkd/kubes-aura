@@ -7,7 +7,7 @@ const MIB = 1024 * 1024;
 const TYPES = ["linux", "swap", "data"] as const;
 
 /** What the person is asking for, before the node has made a plan. */
-export interface PartitionForm { action: "add" | "label" | "type" | "grow"; number?: number; gapStart?: number; sizeMiB: string; label: string; typeId: string }
+export interface PartitionForm { action: "add" | "label" | "type" | "grow" | "movebackup"; number?: number; gapStart?: number; sizeMiB: string; label: string; typeId: string }
 
 const TYPE_IDS: Record<string, (typeof TYPES)[number]> = {
   "0fc63daf-8483-4772-8e79-3d69d8477de4": "linux", "83": "linux",
@@ -23,6 +23,17 @@ export function currentTypeChoice(typeId?: string): string {
 /** Whether a step of the result says the node's kernel has not taken the change: it is not "done" for that part. */
 export function kernelNotice(step: string): boolean {
   return /^(the kernel (still has|has a different|does not list)|could not tell whether the kernel)/.test(step);
+}
+
+/**
+ * Whether the disk may have its backup partition table away from the end, as after cloning onto a larger card: a GPT
+ * with a good stretch of the disk after everything the table reaches. The node decides; this only chooses whether to
+ * offer the button.
+ */
+export function backupMaybeMisplaced(disk: StorageDiskInfo): boolean {
+  if (disk.table !== "gpt" || !disk.size_bytes) return false;
+  const ends = [...(disk.partitions ?? []).map((p) => (p.start_bytes ?? 0) + (p.size_bytes ?? 0)), ...(disk.free ?? []).map((g) => (g.start_bytes ?? 0) + (g.size_bytes ?? 0))];
+  return disk.size_bytes - Math.max(0, ...ends) > 2 * MIB;
 }
 
 const GROW_FS = ["ext2", "ext3", "ext4", "xfs"];
@@ -51,6 +62,7 @@ export function partitionAsk(disk: string, f: PartitionForm): PartitionRequest {
     if (f.label) r.label = f.label;
     r.type_id = f.typeId;
   } else {
+    if (f.action === "movebackup") return r;
     r.number = f.number;
     if (f.action === "grow") return r;
     if (f.action === "label") r.label = f.label;
@@ -62,6 +74,7 @@ export function partitionAsk(disk: string, f: PartitionForm): PartitionRequest {
 /** Whether a form can be sent for a plan at all. */
 export function formComplete(f: PartitionForm): boolean {
   if (f.action === "add") return f.gapStart !== undefined && !Number.isNaN(mibToBytes(f.sizeMiB));
+  if (f.action === "movebackup") return true;
   if (f.action === "grow") return f.number !== undefined;
   if (f.action === "label") return f.number !== undefined && f.label.trim() !== "";
   return f.number !== undefined && f.typeId !== "";
@@ -142,13 +155,14 @@ function FormFields({ disk, form, onChange }: { disk: StorageDiskInfo; form: Par
       </>
     );
   }
-  if (form.action === "grow") return null;
+  if (form.action === "grow" || form.action === "movebackup") return null;
   return form.action === "label" ? name : typePick;
 }
 
 function formTitle(f: PartitionForm, disk: StorageDiskInfo): string {
   if (f.action === "add") return `Add a partition in the free space at ${fmtBytes(f.gapStart ?? 0)}`;
   const p = (disk.partitions ?? []).find((q) => q.number === f.number);
+  if (f.action === "movebackup") return `Move the backup copy of the partition table of ${disk.path ?? "this disk"} to the end of the disk`;
   if (f.action === "grow") return `Grow ${p?.path ?? "the partition"} and its file system into the free space after it`;
   return `${f.action === "label" ? "Rename" : "Set the type of"} ${p?.path ?? "partition"}`;
 }
@@ -180,6 +194,7 @@ export function PartitionChanges({ nodeId, disk }: { nodeId: number; disk: Stora
             {growable(disk, p) && <button type="button" className={btn} onClick={() => start({ action: "grow", number: p.number, sizeMiB: "", label: "", typeId: "" })}>{`Grow ${p.number}`}</button>}
           </span>
         ))}
+        {backupMaybeMisplaced(disk) && <button type="button" className={btn} onClick={() => start({ action: "movebackup", sizeMiB: "", label: "", typeId: "" })}>Move backup table to the end</button>}
         {gaps.map((g) => (
           <button key={g.start_bytes ?? 0} type="button" className={btn} onClick={() => start({ action: "add", gapStart: g.start_bytes ?? 0, sizeMiB: "", label: "", typeId: "linux" })}>{`Add in ${fmtBytes(g.size_bytes ?? 0)} free`}</button>
         ))}
