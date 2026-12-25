@@ -11,7 +11,7 @@ import type { Component, Project } from "./catalog";
 import { monitoringObjects, monitoringProblems, type MonitoringDeploy } from "./k8smonitoring";
 import { piholeObjects, piholeProblems, type PiholeDeploy } from "./k8spihole";
 import {
-  deployProblems, makePassword, manifestFor, namespaceFor, partStatus, siteAddress, webDbObjects, type PartState, type WebDbDeploy,
+  deployProblems, makePassword, manifestFor, namespaceFor, partStatus, setupState, siteAddress, webDbObjects, type PartState, type WebDbDeploy,
 } from "./k8sdeploy";
 
 const BADGE: Record<PartState, string> = { waiting: "provisioning", starting: "provisioning", running: "ready", failed: "failed" };
@@ -48,6 +48,7 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
 
   const [form, setForm] = useState({ database: "app", user: "app", webPort: "8082", dbNode: "", webNode: "", replicaNode: "", grafanaPort: "3000", timezone: "UTC", dnsPort: "5300" });
   const [password, setPassword] = useState<string | null>(null);
+  const [adminPassword, setAdminPassword] = useState<string | null>(null); // WordPress administrator, shown once
   const [replPassword] = useState(() => makePassword());
   const [confirming, setConfirming] = useState(false);
   const set = (p: Partial<typeof form>) => setForm((f) => ({ ...f, ...p }));
@@ -57,9 +58,11 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
   const deployed = wl.length > 0;
   const statuses = PARTS.map((p) => ({ ...p, ...partStatus(p.app, wl, pods.data ?? []) }));
   const allRunning = statuses.every((s) => s.state === "running");
+  const setup = setupState(pods.data ?? []);
   const site = allRunning ? siteAddress(services.data ?? [], members[0]?.ip_address, copy.service) : undefined;
 
-  const settings = (pw: string): WebDbDeploy => ({
+  const settings = (pw: string, admin?: string): WebDbDeploy => ({
+    adminPassword: admin,
     project: project.id, webReplicas, database: form.database, user: form.user, password: pw, webPort: Number(form.webPort),
     dbNode: form.dbNode || undefined, webNode: form.webNode || undefined,
     dbReplica, replPassword, replicaNode: form.replicaNode || undefined,
@@ -70,7 +73,7 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
   });
   const preview = password ?? makePassword(() => new Uint8Array(20));
   const piSettings = (pw: string): PiholeDeploy => ({ project: project.id, password: pw, timezone: form.timezone, webPort: Number(form.webPort), dnsPort: Number(form.dnsPort), node: form.dbNode || undefined });
-  const problems = pihole ? piholeProblems(piSettings(preview)) : monitoring ? monitoringProblems(monSettings(preview)) : deployProblems(settings(preview));
+  const problems = pihole ? piholeProblems(piSettings(preview)) : monitoring ? monitoringProblems(monSettings(preview)) : deployProblems(settings(preview, preview));
 
   if (!can("admin")) return <p className="text-sm text-amber-700 dark:text-amber-400">Deploying onto a cluster needs an admin account.</p>;
   // Never show the build form until the cluster has said nothing is deployed: while loading or after an error it
@@ -82,7 +85,9 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
   function start() {
     const pw = makePassword();
     setPassword(pw);
-    apply.mutate({ manifest: manifestFor(pihole ? piholeObjects(piSettings(pw)) : monitoring ? monitoringObjects(monSettings(pw)) : webDbObjects(settings(pw))), namespace: ns });
+    const admin = copy.service === "wordpress" ? makePassword() : undefined;
+    setAdminPassword(admin ?? null);
+    apply.mutate({ manifest: manifestFor(pihole ? piholeObjects(piSettings(pw)) : monitoring ? monitoringObjects(monSettings(pw)) : webDbObjects(settings(pw, admin))), namespace: ns });
   }
 
   if (!deployed && !apply.isPending && !apply.isSuccess) {
@@ -175,11 +180,23 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
         </p>
       )}
       {!allRunning && !statuses.some((s) => s.state === "failed") && <p className="text-sm text-slate-500">Starting. The first time can take a few minutes while images download.</p>}
-      {site && copy.service === "wordpress" && <FirstOpenerWarning />}
+      {site && copy.service === "wordpress" && setup !== "done" && <FirstOpenerWarning />}
+      {copy.service === "wordpress" && setup === "failed" && (
+        <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-800 dark:bg-red-950/40 dark:text-red-300">
+          The job that finishes WordPress&apos;s setup did not succeed. Open the site and finish the setup yourself right away, or read the job&apos;s log in the cluster explorer.
+        </p>
+      )}
       {site && (
         <a className="inline-flex items-center gap-1 text-sm text-indigo-600 hover:underline dark:text-indigo-400" href={site} target="_blank" rel="noreferrer">
-          {copy.open} <ExternalLink size={14} aria-hidden />
+          {copy.service === "wordpress" && setup === "done" ? "Open the site" : copy.open} <ExternalLink size={14} aria-hidden />
         </a>
+      )}
+      {adminPassword && (
+        <div className="space-y-2 rounded-md bg-slate-100 p-3 text-sm dark:bg-slate-800">
+          <p>WordPress administrator password. Sign in as <strong>admin</strong>. Write it down: it is shown only here, and stays in a secret on the cluster.</p>
+          <p className="select-all font-mono">{adminPassword}</p>
+          <Button variant="outline" onClick={() => setAdminPassword(null)}>I have saved it</Button>
+        </div>
       )}
       {password && (
         <div className="space-y-2 rounded-md bg-slate-100 p-3 text-sm dark:bg-slate-800">
@@ -195,7 +212,7 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
         ) : (
           <>
             <span className="text-sm">{copy.remove}</span>
-            <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate(ns, { onSuccess: () => { setConfirming(false); setPassword(null); apply.reset(); } })}>Delete everything</Button>
+            <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate(ns, { onSuccess: () => { setConfirming(false); setPassword(null); setAdminPassword(null); apply.reset(); } })}>Delete everything</Button>
             <Button variant="outline" onClick={() => setConfirming(false)}>Cancel</Button>
           </>
         )}
