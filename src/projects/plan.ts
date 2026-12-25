@@ -1,4 +1,4 @@
-import type { Cluster, PiNode } from "@/api/types";
+import type { Cluster, PiNode, PlannedNode } from "@/api/types";
 
 export interface Preset {
   id: string;
@@ -31,6 +31,12 @@ export interface Plan {
   workers: number[];
   /** The cluster this plan created, remembered so resuming never mistakes another cluster of the same name for it. */
   clusterId?: number;
+}
+
+/** The nodes of a plan in the order the controller should join them: the first server, more servers, then workers. */
+export function plannedNodes(plan: Plan): PlannedNode[] {
+  const ids = (list: number[], role: PlannedNode["role"]) => list.map((node_id) => ({ node_id, role }));
+  return [...(plan.controlPlane === undefined ? [] : ids([plan.controlPlane], "master")), ...ids(plan.extraServers, "master"), ...ids(plan.workers, "worker")];
 }
 
 /** The cluster this plan is building: the one it created, or (before the id was saved) the one with its name. */
@@ -92,12 +98,15 @@ export function planProblems(plan: Plan, nodes: PiNode[], preset: Preset, cluste
   return problems;
 }
 
+type BootstrapAction = { kind: "bootstrap"; clusterId: number; nodeId: number; ha: boolean };
+type JoinAction = { kind: "join"; clusterId: number; nodeId: number; role: "worker" | "master" };
+
 export type Action =
   | { kind: "create" }
-  | { kind: "bootstrap"; clusterId: number; nodeId: number; ha: boolean }
-  | { kind: "join"; clusterId: number; nodeId: number; role: "worker" | "master" }
+  | BootstrapAction
+  | JoinAction
   | { kind: "wait"; reason: string }
-  | { kind: "failed"; reason: string; retry?: { kind: "bootstrap"; clusterId: number; nodeId: number; ha: boolean } }
+  | { kind: "failed"; reason: string; retry?: BootstrapAction | JoinAction }
   | { kind: "done"; clusterId: number };
 
 /**
@@ -129,11 +138,18 @@ export function nextAction(plan: Plan, clusters: Cluster[], nodes: PiNode[]): Ac
   const find = (ids: number[]) => ids.map((id) => nodes.find((n) => n.id === id)).filter((n): n is PiNode => !!n);
   const members = [...find(plan.extraServers).map((n) => ({ n, role: "master" as const })), ...find(plan.workers).map((n) => ({ n, role: "worker" as const }))];
   const failedMember = members.find(({ n }) => n.cluster_id === cluster.id && n.status === "failed");
-  if (failedMember) return { kind: "failed", reason: `${failedMember.n.name} could not join the cluster.` };
+  if (failedMember) {
+    return { kind: "failed", reason: `${failedMember.n.name} could not join the cluster.`, retry: { kind: "join", clusterId: cluster.id, nodeId: failedMember.n.id, role: failedMember.role } };
+  }
   const joining = members.find(({ n }) => n.cluster_id === cluster.id && n.status === "provisioning");
   if (joining) return { kind: "wait", reason: `${joining.n.name} is joining.` };
   const next = members.find(({ n }) => n.cluster_id !== cluster.id);
-  if (next) return { kind: "join", clusterId: cluster.id, nodeId: next.n.id, role: next.role };
+  if (next) {
+    // The controller joins the nodes it was given when the cluster was created, one after another, with this page
+    // closed or open. Only a node it is not going to join (an older build of this page, or one it gave up on) is sent from here.
+    if (cluster.planned_nodes?.some((p) => p.node_id === next.n.id)) return { kind: "wait", reason: `${next.n.name} is waiting its turn to join.` };
+    return { kind: "join", clusterId: cluster.id, nodeId: next.n.id, role: next.role };
+  }
   return { kind: "done", clusterId: cluster.id };
 }
 

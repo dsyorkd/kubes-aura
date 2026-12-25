@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Cluster, PiNode } from "@/api/types";
-import { PRESETS, freeNodes, nextAction, nodesNeeded, planProblems, progressPercent, suggestPlan, type Plan } from "./plan";
+import { PRESETS, freeNodes, nextAction, nodesNeeded, planProblems, plannedNodes, progressPercent, suggestPlan, type Plan } from "./plan";
 
 const GB = 1024 ** 3;
 const pi = (id: number, gb: number, extra: Partial<PiNode> = {}) => ({ id, name: `pi${id}`, memory: gb * GB, status: "ready", ...extra } as PiNode);
@@ -59,9 +59,20 @@ describe("nextAction", () => {
     const a = nextAction(plan, [cl("failed", { status_message: "no network" })], nodes());
     expect(a).toMatchObject({ kind: "failed", reason: "no network", retry: { kind: "bootstrap", clusterId: 7, nodeId: 1, ha: false } });
   });
-  it("reports a worker that failed to join", () => {
+  it("reports a worker that failed to join, and offers to send just that node again", () => {
     const a = nextAction(plan, [cl("active")], nodes([{ cluster_id: 7 }, { cluster_id: 7, status: "failed" }, {}]));
-    expect(a).toMatchObject({ kind: "failed", reason: "pi2 could not join the cluster." });
+    expect(a).toMatchObject({ kind: "failed", reason: "pi2 could not join the cluster.", retry: { kind: "join", clusterId: 7, nodeId: 2, role: "worker" } });
+  });
+  it("waits for nodes the controller is going to join, and does not send them from the page", () => {
+    const planned = cl("active", { planned_nodes: [{ node_id: 2, role: "worker" }, { node_id: 3, role: "worker" }] });
+    expect(nextAction(plan, [planned], nodes([{ cluster_id: 7 }, {}, {}]))).toMatchObject({ kind: "wait", reason: "pi2 is waiting its turn to join." });
+    expect(nextAction(plan, [cl("active", { planned_nodes: [] })], nodes([{ cluster_id: 7 }, {}, {}]))).toMatchObject({ kind: "join", nodeId: 2 });
+  });
+  it("lists the nodes in joining order for the controller: first server, more servers, workers", () => {
+    expect(plannedNodes({ name: "lab", controlPlane: 1, extraServers: [2], workers: [3, 4] })).toEqual([
+      { node_id: 1, role: "master" }, { node_id: 2, role: "master" }, { node_id: 3, role: "worker" }, { node_id: 4, role: "worker" },
+    ]);
+    expect(plannedNodes({ name: "lab", extraServers: [], workers: [] })).toEqual([]);
   });
   it("is done straight away for a single-node plan once active", () => {
     expect(nextAction({ name: "lab", controlPlane: 1, extraServers: [], workers: [] }, [cl("degraded")], nodes())).toEqual({ kind: "done", clusterId: 7 });
