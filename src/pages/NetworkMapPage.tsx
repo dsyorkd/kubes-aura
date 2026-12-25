@@ -9,6 +9,7 @@ import { layoutNetwork } from "@/network/layout";
 import { DevicePanel, deviceTitle, NodePanel, primaryAddress, SegmentPanel, segmentLabel } from "@/network/panels";
 import { fetchNetObjects, useNetObjectMutations, useNetObjects } from "@/network/hooks";
 import { keyPick } from "@/network/keyPick";
+import { moveFailureMessage, sendInOrder } from "@/network/moves";
 import ObjectModal, { applyEdit, diffEdit, type ModalResult, type ModalTarget } from "@/network/ObjectModal";
 import { hitGroup, isGroup, KINDS, proposedCount, summary, type ToolItem } from "@/network/objects";
 import Toolbox, { DRAG_TYPE } from "@/network/Toolbox";
@@ -26,6 +27,7 @@ export default function NetworkMapPage() {
   const canEdit = can("operator");
   const [edit, setEdit] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [moveError, setMoveError] = useState<string | null>(null);
   const [sel, setSel] = useState<Selection>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -123,11 +125,15 @@ export default function NetworkMapPage() {
     }
     const moved = { ...o, x: o.x + d.dx, y: o.y + d.dy };
     const parent = isGroup(o.kind) ? undefined : hitGroup(objects, moved.x + o.w / 2, moved.y + o.h / 2, o.id);
-    m.update.mutate({ ...base, id: o.id, x: moved.x, y: moved.y, w: o.w, h: o.h, parent_id: isGroup(o.kind) ? o.parent_id : parent?.id });
+    const steps = [{ label: o.name, update: { ...base, id: o.id, x: moved.x, y: moved.y, w: o.w, h: o.h, parent_id: isGroup(o.kind) ? o.parent_id : parent?.id } }];
     if (isGroup(o.kind)) {
-      objects.filter((c) => c.parent_id === o.id).forEach((c) =>
-        m.update.mutate({ kind: c.kind, name: c.name, links: c.links, config: c.config, parent_id: c.parent_id, id: c.id, x: c.x + d.dx, y: c.y + d.dy, w: c.w, h: c.h }));
+      for (const c of objects.filter((c) => c.parent_id === o.id)) {
+        steps.push({ label: c.name, update: { kind: c.kind, name: c.name, links: c.links, config: c.config, parent_id: c.parent_id, id: c.id, x: c.x + d.dx, y: c.y + d.dy, w: c.w, h: c.h } });
+      }
     }
+    // One at a time, so a failure is not hidden by the success that follows it.
+    setMoveError(null);
+    void sendInOrder(steps, (u) => m.update.mutateAsync(u)).then((failed) => setMoveError(moveFailureMessage(steps.length, failed)));
   }
 
   const node = sel?.type === "node" ? data.nodes.find((n) => n.id === sel.id) : undefined;
@@ -248,7 +254,8 @@ export default function NetworkMapPage() {
       </div>
       {can("admin") && <UnifiCard error={data.unifi?.error} />}
       {pending && <ObjectModal target={pending} onCancel={() => { setPending(null); setSaveError(null); }} onSave={save} error={saveError} />}
-      {(m.create.isError || m.update.isError) && <p className="text-sm text-rose-300">Couldn't save that change: {String((m.create.error ?? m.update.error)?.message ?? "")}</p>}
+      {moveError ? <p role="alert" className="text-sm text-rose-300">{moveError}</p>
+        : (m.create.isError || m.update.isError) && <p className="text-sm text-rose-300">Couldn't save that change: {String((m.create.error ?? m.update.error)?.message ?? "")}</p>}
     </div>
   );
 }
