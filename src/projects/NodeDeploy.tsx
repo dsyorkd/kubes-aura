@@ -19,6 +19,7 @@ import { watchState } from "./deployState";
 import { ExistingDataChoice } from "./ExistingDataChoice";
 import { FirstOpenerWarning } from "./FirstOpenerWarning";
 import { AddWebServer } from "./AddWebServer";
+import { clearSetupHanded, dropAdminHandover, guardUnload, markSetupHanded, setupWasHanded } from "./setupFlag";
 import { messageOf, removeInOrder } from "./removeInOrder";
 
 const badge = (s?: AppStatus) => (s?.phase === "running" ? "ready" : s?.phase === "failed" ? "failed" : s?.phase === "stopped" ? "maintenance" : "provisioning");
@@ -80,7 +81,8 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
         }
         const noSetup = withoutSetupSettings(settings, error); // an agent from before WordPress setup was finished on deploy
         if (noSetup) {
-          build.setupDone = false;
+          // Nothing was handed over, so the password shown would belong to no administrator: forget it.
+          dropAdminHandover(build, projectId);
           redraw((n) => n + 1);
           return deploy.mutateAsync({ nodeId: part.node.id, app: part.app, settings: noSetup }).catch(named);
         }
@@ -91,7 +93,13 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
         return deploy.mutateAsync({ nodeId: part.node.id, app: part.app, settings: older }).catch(named);
       });
     }
-  }, [step, deploy, pending, build]);
+  }, [step, deploy, pending, build, projectId]);
+  // The administrator password is shown once and kept nowhere: leaving before it is saved would lock the person out.
+  const unsaved = shownAdminPassword !== null;
+  useEffect(() => {
+    if (!unsaved) return;
+    return guardUnload();
+  }, [unsaved]);
   useEffect(() => {
     if (step?.kind === "done") { build.pending = null; redraw((n) => n + 1); }
   }, [step, build]);
@@ -112,6 +120,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
     const adminPassword = kind === "web" ? makePassword() : null;
     build.shownAdminPassword = adminPassword;
     build.setupDone = adminPassword !== null;
+    if (adminPassword) markSetupHanded(projectId); else clearSetupHanded(projectId);
     requested.current = new Set();
     olderAgents.clear();
     build.refused = new Set();
@@ -128,6 +137,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
       // Reused data already has its administrator, so WordPress's setup is not ours to finish.
       build.shownAdminPassword = null;
       build.setupDone = false;
+      clearSetupHanded(projectId);
       build.pending = { ...build.pending, settings: { ...build.pending.settings, adminPassword: undefined } };
     }
     build.dataChoice = choice;
@@ -140,7 +150,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
     const jobs = removalOrder(found); // the front door first, then the web servers, the database last, one at a time
     const res = await removeInOrder(jobs, (p) => remove.mutateAsync({ nodeId: p.node.id, app: p.app, purge }));
     if (res) addProblem(`${res.failed.label} on ${res.failed.node.name} could not be removed: ${messageOf(res.error)}.${res.notRun.length > 0 ? " Nothing after it was removed." : ""}`);
-    else { build.shownPassword = null; setConfirming(false); }
+    else { build.shownPassword = null; build.shownAdminPassword = null; build.setupDone = false; clearSetupHanded(projectId); setConfirming(false); }
     redraw((n) => n + 1);
   }
 
@@ -213,6 +223,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
   const url = siteUrl(parts, (p) => statusOf(p.node, p.app));
   const allRunning = parts.length > 0 && parts.every((p) => statusOf(p.node, p.app)?.phase === "running");
   // A node that could not finish WordPress's setup says so in its status, and the person has to do it right away.
+  const handed = build.setupDone || setupWasHanded(projectId);
   const setupProblem = parts.filter((p) => p.app === "wordpress").map((p) => statusOf(p.node, p.app)?.message ?? "").find((m) => /first-time setup was not finished|already set up by someone else/i.test(m));
   const busy = parts.some((p) => ["deploying", "removing"].includes(statusOf(p.node, p.app)?.phase ?? ""));
   const failed = parts.map((p) => ({ p, s: statusOf(p.node, p.app) })).filter((x) => x.s?.phase === "failed");
@@ -262,13 +273,18 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
         </div>
       ))}
       {setupProblem && <p role="alert" className="rounded border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-800 dark:text-red-300">{setupProblem}</p>}
-      {allRunning && url && !monitoring && !build.setupDone && <FirstOpenerWarning />}
+      {allRunning && url && !monitoring && !handed && <FirstOpenerWarning />}
+      {allRunning && !monitoring && handed && !shownAdminPassword && !setupProblem && (
+        <p role="note" className="rounded border border-slate-500/40 bg-slate-500/10 p-3 text-sm text-slate-700 dark:text-slate-300">
+          WordPress is already set up, with an administrator password that was shown once when it was built. If you did not save it, remove the web server and its data and build again.
+        </p>
+      )}
       {allRunning && url && (
         <a className="inline-flex items-center gap-1 text-sm text-indigo-600 hover:underline dark:text-indigo-400" href={url} target="_blank" rel="noreferrer">
-          {monitoring ? "Open Grafana" : build.setupDone ? "Open the site" : "Open the site and finish WordPress setup"} <ExternalLink size={14} aria-hidden />
+          {monitoring ? "Open Grafana" : handed ? "Open the site" : "Open the site and finish WordPress setup"} <ExternalLink size={14} aria-hidden />
         </a>
       )}
-      {shownAdminPassword && (
+      {shownAdminPassword && !setupProblem && (
         <div className="space-y-2 rounded-md bg-slate-100 p-3 text-sm dark:bg-slate-800">
           <p>WordPress administrator password. Sign in as <strong>admin</strong>. Write it down: it is shown only here and is gone once you reload or leave this page.</p>
           <p className="select-all font-mono">{shownAdminPassword}</p>
