@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { KubePod, KubeService, KubeWorkload } from "@/api/types";
-import { PROJECT_LABEL, deployProblems, makePassword, manifestFor, namespaceFor, partStatus, siteAddress, webDbObjects, type WebDbDeploy } from "./k8sdeploy";
+import { PROJECT_LABEL, deployProblems, makePassword, manifestFor, namespaceFor, partStatus, setupState, siteAddress, webDbObjects, WORDPRESS_ADDRESS_FROM_REQUEST, WORDPRESS_SETUP_PHP, type WebDbDeploy } from "./k8sdeploy";
 
 const base: WebDbDeploy = { project: "web-db-lb", webReplicas: 2, database: "app", user: "app", password: "s3cretpass", webPort: 8082 };
 const kinds = (o: object[]) => o.map((x) => (x as { kind: string }).kind);
@@ -105,5 +105,60 @@ describe("database replica", () => {
     expect(webDbObjects(base)).toHaveLength(7);
     expect(deployProblems({ ...base, dbReplica: true })).toHaveLength(1);
     expect(deployProblems({ ...base, dbReplica: true, replPassword: "replpass12" })).toEqual([]);
+  });
+});
+
+describe("WordPress setup job", () => {
+  const withAdmin: WebDbDeploy = { ...base, adminPassword: "AdminPass123" };
+  it("adds no job and no admin secret without a password, as before", () => {
+    expect(kinds(webDbObjects(base))).not.toContain("Job");
+    expect(JSON.stringify(webDbObjects(base))).not.toContain("wordpress-admin");
+  });
+  it("adds a secret and a job that reach the site by its own service name", () => {
+    const o = webDbObjects(withAdmin);
+    expect(find(o, "Secret", "wordpress-admin").stringData).toEqual({ password: "AdminPass123" });
+    const job = find(o, "Job", "wordpress-setup");
+    const c = job.spec.template.spec.containers[0];
+    expect(job.spec.backoffLimit).toBe(0);
+    expect(job.spec.template.spec.restartPolicy).toBe("Never");
+    expect(c.image).toBe(find(o, "Deployment", "wordpress").spec.template.spec.containers[0].image);
+    expect(c.env).toContainEqual({ name: "WP_URL", value: "http://wordpress:8082" });
+    expect(job.metadata.labels[PROJECT_LABEL]).toBe("web-db-lb");
+  });
+  it("keeps the password out of the job's command and plain environment", () => {
+    const job = find(webDbObjects(withAdmin), "Job", "wordpress-setup");
+    const c = job.spec.template.spec.containers[0];
+    expect(JSON.stringify(c.command)).not.toContain("AdminPass123");
+    expect(c.env.find((e: Obj) => e.name === "WP_ADMIN_PASSWORD")).toEqual({ name: "WP_ADMIN_PASSWORD", valueFrom: { secretKeyRef: { name: "wordpress-admin", key: "password" } } });
+    expect(c.command.slice(0, 2)).toEqual(["php", "-r"]);
+    expect(WORDPRESS_SETUP_PHP).toContain("getenv(\"WP_ADMIN_PASSWORD\")");
+  });
+  it("is also added with a database replica, and a bad password is refused", () => {
+    expect(kinds(webDbObjects({ ...withAdmin, dbReplica: true, replPassword: "replpass12" }))).toContain("Job");
+    expect(deployProblems({ ...withAdmin, adminPassword: "short" })).toEqual([expect.stringMatching(/administrator password/)]);
+  });
+});
+
+describe("setupState", () => {
+  const job = (phase: string) => ({ ...pod("wordpress-setup-x", phase), phase });
+  it("is none without a setup pod, running while it works, done only when it succeeded", () => {
+    expect(setupState([pod("wordpress-a", "Running")])).toBe("none");
+    expect(setupState([job("Running")])).toBe("running");
+    expect(setupState([job("Pending")])).toBe("running");
+    expect(setupState([job("Succeeded")])).toBe("done");
+    expect(setupState([job("Failed")])).toBe("failed");
+  });
+});
+
+describe("WordPress site address", () => {
+  it("takes the address from each request, not from the setup address", () => {
+    const web = find(webDbObjects(base), "Deployment", "wordpress");
+    const env = web.spec.template.spec.containers[0].env as { name: string; value?: string }[];
+    const extra = env.find((e) => e.name === "WORDPRESS_CONFIG_EXTRA")?.value ?? "";
+    expect(extra).toBe(WORDPRESS_ADDRESS_FROM_REQUEST);
+    expect(extra).toContain("define('WP_HOME'");
+    expect(extra).toContain("define('WP_SITEURL'");
+    expect(extra).toContain("$_SERVER['HTTP_HOST']");
+    expect(extra).not.toContain("wordpress:");
   });
 });

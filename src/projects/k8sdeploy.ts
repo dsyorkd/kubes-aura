@@ -21,6 +21,11 @@ export interface WebDbDeploy {
   /** Used between the primary and the replica. */
   replPassword?: string;
   replicaNode?: string;
+  /**
+   * Password for WordPress's administrator. With it a Job finishes the site's setup as soon as the site answers, so
+   * the setup page is never open to whoever finds it first. Left out, the owner has to finish the setup themselves.
+   */
+  adminPassword?: string;
 }
 
 export const namespaceFor = (project: string) => `pi-${project}`;
@@ -37,6 +42,7 @@ export function deployProblems(d: WebDbDeploy): string[] {
   if (!Number.isInteger(d.webPort) || d.webPort < 1 || d.webPort > 65535) out.push("The web port should be a number from 1 to 65535.");
   if (!/^[\x21-\x7e]{8,128}$/.test(d.password)) out.push("The database password should be 8 to 128 printable characters without spaces.");
   if (!Number.isInteger(d.webReplicas) || d.webReplicas < 1 || d.webReplicas > 5) out.push("Run between 1 and 5 web servers.");
+  if (d.adminPassword !== undefined && !/^[\x21-\x7e]{8,128}$/.test(d.adminPassword)) out.push("The WordPress administrator password should be 8 to 128 printable characters without spaces.");
   if (d.dbReplica && !/^[\x21-\x7e]{8,128}$/.test(d.replPassword ?? "")) out.push("The replication password should be 8 to 128 printable characters without spaces.");
   for (const n of [d.dbNode, d.webNode, d.replicaNode]) if (n && !DNS_LABEL.test(n.toLowerCase())) out.push(`"${n}" is not a node name Kubernetes can use.`);
   return out;
@@ -47,6 +53,56 @@ export function makePassword(random: (n: number) => Uint8Array = (n) => crypto.g
   const alphabet = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   return Array.from(random(20), (b) => alphabet[b % alphabet.length]).join("");
 }
+
+const WORDPRESS_IMAGE = "wordpress:latest@sha256:02ef7e6591ddaf2d34d17412c4b2119a49097a125739e59ff4cac4c7866e47e8";
+
+/**
+ * Finishes WordPress's first-time setup through its own setup form, using PHP from the same image. The login page
+ * redirects to the setup page until a site exists, and answers 200 after; a good login redirects into wp-admin. It
+ * exits 0 only when the administrator made for this deploy can sign in, 3 when someone else's setup got there first,
+ * and 4 when the site never answered. The password comes from the environment, never from the command line.
+ */
+export const WORDPRESS_SETUP_PHP = String.raw`
+$u = getenv("WP_URL"); $p = getenv("WP_ADMIN_PASSWORD"); $user = "admin";
+function req($m, $path, $data = null, $cookie = false) {
+  global $u;
+  $h = "Content-Type: application/x-www-form-urlencoded\r\n" . ($cookie ? "Cookie: wordpress_test_cookie=WP Cookie check\r\n" : "");
+  $o = ["http" => ["method" => $m, "follow_location" => 0, "ignore_errors" => true, "timeout" => 30, "header" => $h]];
+  if ($data !== null) $o["http"]["content"] = http_build_query($data);
+  @file_get_contents($u . $path, false, stream_context_create($o));
+  $code = 0; $loc = "";
+  foreach (($http_response_header ?? []) as $l) {
+    if (preg_match("#^HTTP/\S+ (\d+)#", $l, $x)) $code = (int)$x[1];
+    if (stripos($l, "Location:") === 0) $loc = trim(substr($l, 9));
+  }
+  return [$code, $loc];
+}
+function mine($user, $p) {
+  [$c, $l] = req("POST", "/wp-login.php", ["log" => $user, "pwd" => $p, "wp-submit" => "Log In", "testcookie" => "1"], true);
+  return $c >= 300 && $c < 400 && strpos($l, "wp-admin") !== false;
+}
+for ($i = 0; $i < 300; $i++) {
+  [$c] = req("GET", "/wp-login.php");
+  if ($c == 200) exit(mine($user, $p) ? 0 : 3);
+  if ($c >= 300 && $c < 400) {
+    req("POST", "/wp-admin/install.php?step=2", ["weblog_title" => "My site", "user_name" => $user, "admin_password" => $p, "admin_password2" => $p, "admin_email" => "admin@example.com", "blog_public" => "0", "Submit" => "Install WordPress", "language" => ""]);
+    [$c2] = req("GET", "/wp-login.php");
+    if ($c2 == 200) exit(mine($user, $p) ? 0 : 3);
+  }
+  sleep(3);
+}
+exit(4);
+`;
+
+/**
+ * Added to wp-config.php of a new WordPress site. Without it WordPress stores the address its setup was finished
+ * through (the service name, inside the cluster) as the site address, and visitors on the load balancer's address
+ * get pages that point at a name their browser cannot reach. The address comes from each request instead.
+ */
+export const WORDPRESS_ADDRESS_FROM_REQUEST =
+  "if (!empty($_SERVER['HTTP_HOST']) && preg_match('/^[A-Za-z0-9.:\\[\\]-]{1,255}$/', $_SERVER['HTTP_HOST'])) { " +
+  "$pi_scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http'; " +
+  "define('WP_HOME', $pi_scheme . '://' . $_SERVER['HTTP_HOST']); define('WP_SITEURL', WP_HOME); }";
 
 const labels = (app: string, project: string) => ({ app, [PROJECT_LABEL]: project });
 const pin = (node?: string) => (node ? { nodeSelector: { "kubernetes.io/hostname": node } } : {});
@@ -60,10 +116,49 @@ export function webDbObjects(d: WebDbDeploy): object[] {
   const ns = namespaceFor(d.project);
   const meta = (name: string, app = name) => ({ name, namespace: ns, labels: labels(app, d.project) });
   const objects = baseObjects(d, ns, meta);
-  return d.dbReplica ? [...replicate(objects, d, meta)] : objects;
+  const all = d.dbReplica ? [...replicate(objects, d, meta)] : objects;
+  return d.adminPassword ? [...all, ...setupObjects(d, meta)] : all;
 }
 
 type Meta = (name: string, app?: string) => object;
+
+/** The administrator's password in a secret, and the Job that finishes the site's setup with it. */
+function setupObjects(d: WebDbDeploy, meta: Meta): object[] {
+  return [
+    { apiVersion: "v1", kind: "Secret", metadata: meta("wordpress-admin"), type: "Opaque", stringData: { password: d.adminPassword } },
+    {
+      apiVersion: "batch/v1", kind: "Job", metadata: meta("wordpress-setup"),
+      spec: {
+        backoffLimit: 0, activeDeadlineSeconds: 1800,
+        template: {
+          metadata: { labels: labels("wordpress-setup", d.project) },
+          spec: {
+            restartPolicy: "Never",
+            containers: [{
+              name: "setup", image: WORDPRESS_IMAGE, command: ["php", "-r", WORDPRESS_SETUP_PHP],
+              env: [
+                { name: "WP_URL", value: `http://wordpress:${d.webPort}` },
+                { name: "WP_ADMIN_PASSWORD", valueFrom: { secretKeyRef: { name: "wordpress-admin", key: "password" } } },
+              ],
+              resources: { requests: { memory: "32Mi", cpu: "10m" } },
+            }],
+          },
+        },
+      },
+    },
+  ];
+}
+
+export type SetupState = "none" | "running" | "done" | "failed";
+
+/** How the setup Job is doing, read from its pod: done only when it exited 0. */
+export function setupState(pods: KubePod[]): SetupState {
+  const mine = pods.filter((p) => p.name.startsWith("wordpress-setup-"));
+  if (mine.length === 0) return "none";
+  if (mine.some((p) => p.phase === "Succeeded")) return "done";
+  if (mine.some((p) => p.phase === "Failed")) return "failed";
+  return "running";
+}
 
 /** Init scripts MariaDB runs on first start. The replica replays the primary's log from its first entry, so it gets the database and users without a dump. */
 const PRIMARY_INIT = `docker_process_sql <<EOSQL
@@ -176,11 +271,12 @@ function baseObjects(d: WebDbDeploy, ns: string, meta: Meta): object[] {
           spec: {
             ...pin(d.webNode),
             containers: [{
-              name: "wordpress", image: "wordpress:latest@sha256:02ef7e6591ddaf2d34d17412c4b2119a49097a125739e59ff4cac4c7866e47e8", ports: [{ containerPort: 80 }],
+              name: "wordpress", image: WORDPRESS_IMAGE, ports: [{ containerPort: 80 }],
               env: [
                 { name: "WORDPRESS_DB_HOST", value: "mariadb:3306" },
                 { name: "WORDPRESS_DB_NAME", value: d.database },
                 { name: "WORDPRESS_DB_USER", value: d.user },
+                { name: "WORDPRESS_CONFIG_EXTRA", value: WORDPRESS_ADDRESS_FROM_REQUEST },
                 { name: "WORDPRESS_DB_PASSWORD", valueFrom: { secretKeyRef: { name: "db-credentials", key: "password" } } },
               ],
               readinessProbe: { tcpSocket: { port: 80 }, initialDelaySeconds: 10, periodSeconds: 5 },

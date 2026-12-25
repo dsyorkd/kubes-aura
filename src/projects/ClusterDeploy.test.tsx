@@ -1,0 +1,58 @@
+import { renderToString } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Cluster, KubePod, KubeService, KubeWorkload, PiNode } from "@/api/types";
+import ClusterDeploy from "./ClusterDeploy";
+import { PROJECTS } from "./catalog";
+
+vi.mock("@/auth/AuthContext", () => ({ useAuth: () => ({ can: () => true }) }));
+
+const state = { workloads: [] as KubeWorkload[], pods: [] as KubePod[], services: [] as KubeService[] };
+vi.mock("@/explorer/hooks", () => ({
+  useWorkloads: () => ({ data: state.workloads, isPending: false, isError: false }),
+  usePods: () => ({ data: state.pods }),
+  useKubeServices: () => ({ data: state.services }),
+  useApplyManifest: () => ({ mutate: () => {}, isPending: false, isSuccess: false, error: null, reset: () => {} }),
+  useRemoveProjectNamespace: () => ({ mutate: () => {}, isPending: false, error: null }),
+}));
+
+const project = PROJECTS.find((p) => p.id === "web-db-lb")!;
+const cluster = { id: 1, name: "lab" } as unknown as Cluster;
+const members = [{ id: 1, name: "n1", ip_address: "10.0.0.1" }] as unknown as PiNode[];
+const wl = (name: string): KubeWorkload => ({ kind: "Deployment", name, namespace: "pi-web-db-lb", ready: 1, desired: 1, images: [], created_at: "" });
+const pod = (name: string, phase: string): KubePod => ({ name, namespace: "pi-web-db-lb", phase, status: phase, ready: "1/1", restarts: 0, node_name: "n1", pod_ip: "", containers: [], created_at: "" });
+const svc = { name: "wordpress", namespace: "pi-web-db-lb", type: "LoadBalancer", cluster_ip: "10.1.1.1", external_ips: ["10.0.0.1"], ports: ["8082:30000/TCP"] } as unknown as KubeService;
+const html = () => renderToString(<MemoryRouter><ClusterDeploy project={project} comps={[{ role: "web server" }, { role: "database" }] as never} cluster={cluster} members={members} /></MemoryRouter>).split("<!-- -->").join("");
+
+describe("ClusterDeploy WordPress setup", () => {
+  beforeEach(() => {
+    state.workloads = [wl("mariadb"), wl("wordpress")];
+    state.services = [svc];
+    state.pods = [pod("mariadb-a", "Running"), pod("wordpress-a", "Running")];
+  });
+
+  it("asks the owner to finish the setup when no setup job exists", () => {
+    const out = html();
+    expect(out).toContain("Finish the WordPress setup yourself");
+    expect(out).toContain("Open the site and finish WordPress setup");
+  });
+  it("after a reload, once the job has succeeded, says the password was shown once instead", () => {
+    state.pods.push(pod("wordpress-setup-x", "Succeeded"));
+    const out = html();
+    expect(out).toContain("already set up");
+    expect(out).toContain("build again");
+    expect(out).not.toContain("Finish the WordPress setup yourself");
+    expect(out).toContain("Open the site");
+    expect(out).not.toContain("finish WordPress setup");
+  });
+  it("keeps the warning and says so when the job did not succeed", () => {
+    state.pods.push(pod("wordpress-setup-x", "Failed"));
+    const out = html();
+    expect(out).toContain("did not succeed");
+    expect(out).toContain("Finish the WordPress setup yourself");
+  });
+  it("keeps the warning while the job is still running", () => {
+    state.pods.push(pod("wordpress-setup-x", "Running"));
+    expect(html()).toContain("Finish the WordPress setup yourself");
+  });
+});
