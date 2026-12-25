@@ -25,6 +25,26 @@ describe("join requests", () => {
     const changed = replacementNotice({ replaces_node: { id: 1, name: "pi-4", role: "worker", fingerprint_changed: true } });
     expect(changed?.text).toContain("different certificate");
   });
+  it("explains a match by name only, with the node's current MAC address", () => {
+    const n = replacementNotice({ replaces_node: { id: 1, name: "pi-7", role: "worker", fingerprint_changed: false, by_name: true, mac_address: "aa:bb:cc:00:01:07" } });
+    expect(n?.blocked).toBe(false);
+    expect(n?.text).toContain("different MAC address");
+    expect(n?.text).toContain("aa:bb:cc:00:01:07");
+    expect(n?.text).toContain("another machine");
+  });
+  it("keeps the certificate warning when the match is by name only", () => {
+    const n = replacementNotice({ replaces_node: { id: 1, name: "pi-7", role: "worker", fingerprint_changed: true, by_name: true, mac_address: "aa:bb:cc:00:01:07" } });
+    expect(n?.text).toContain("different MAC address");
+    expect(n?.text).toContain("different certificate");
+    const without = replacementNotice({ replaces_node: { id: 1, name: "pi-7", role: "worker", fingerprint_changed: false, by_name: true } });
+    expect(without?.text).not.toContain("certificate");
+  });
+  it("blocks a cluster server matched by name too, without saying it is the same machine", () => {
+    const n = replacementNotice({ replaces_node: { id: 2, name: "pi-1", role: "master", cluster_id: 3, fingerprint_changed: false, by_name: true } });
+    expect(n?.blocked).toBe(true);
+    expect(n?.text).toContain("different MAC address");
+    expect(n?.text).toContain("Remove it from the cluster");
+  });
   it("blocks replacing a cluster server", () => {
     const n = replacementNotice({ replaces_node: { id: 2, name: "pi-1", role: "master", cluster_id: 3, fingerprint_changed: false } });
     expect(n?.blocked).toBe(true);
