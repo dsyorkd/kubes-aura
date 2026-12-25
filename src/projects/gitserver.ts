@@ -77,3 +77,8 @@ export function failureHint(message?: string): string {
   if (m.includes("docker")) return "Installing or starting Docker failed on that node. Check it has internet access and enough free space, then try again.";
   return "Try again, and check the node's internet access and free disk space.";
 }
+
+/** The agent says this when the server runs but its first account was not finished: no password made here can be trusted. */
+export function setupUnfinished(message: string | undefined): boolean {
+  return !!message && message.includes("first-time setup was not finished");
+}

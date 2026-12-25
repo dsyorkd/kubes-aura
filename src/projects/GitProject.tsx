@@ -10,7 +10,7 @@ import { clearOnSignOut } from "@/lib/sessionSecrets";
 import { KeptSettingsChoice, NeedNode, PasswordOnce } from "./AppParts";
 import { usableNodes } from "./catalog";
 import { agentLacksApp, appBadge, describeNode } from "./format";
-import { GIT_DEFAULTS, failureHint, formProblems, isPresent, phaseLabel, settingsOf, sshClone, webUrl, type GitForm } from "./gitserver";
+import { GIT_DEFAULTS, failureHint, formProblems, isPresent, phaseLabel, settingsOf, setupUnfinished, sshClone, webUrl, type GitForm } from "./gitserver";
 import { makePassword } from "./k8sdeploy";
 import { isExistingData } from "./nodeBuild";
 import { guardUnload } from "./setupFlag";
@@ -22,6 +22,8 @@ export const DELETE_WORDS = "delete repositories";
 /** The password is shown once and kept in this tab's memory only. */
 let fresh: { nodeId: number; password: string; user: string } | null = null;
 clearOnSignOut(() => { fresh = null; });
+/** Keeps the made password for the page that shows it once. */
+export function keepFresh(nodeId: number, user: string, password: string) { fresh = { nodeId, password, user }; }
 const savedFor = (nodeId: number) => (fresh?.nodeId === nodeId ? fresh : null);
 
 /** Host your own Git repositories on a node. */
@@ -75,7 +77,7 @@ function Setup({ nodes, preferred, onStarted }: { nodes: PiNode[]; preferred?: n
     const password = makePassword();
     deploy.mutate(
       { nodeId: form.nodeId, app: APP, settings: settingsOf(form, password, choice) },
-      { onSuccess: () => { fresh = { nodeId: form.nodeId, password, user: form.adminUser }; onStarted(); } },
+      { onSuccess: () => { keepFresh(form.nodeId, form.adminUser, password); onStarted(); } },
     );
   }
 
@@ -129,11 +131,14 @@ function Installed({ node, status, onRetry }: { node: PiNode; status: AppStatus;
     if (!unsaved) return;
     return guardUnload();
   }, [unsaved]);
+  // A failed start, or a server that runs without its first account finished (setup stopped between the two password
+  // steps), has no password worth showing: the one made here may not be the one that works.
+  const unfinished = status.phase === "running" && setupUnfinished(status.message);
   useEffect(() => {
-    if (status.phase !== "failed") return;
+    if (status.phase !== "failed" && !unfinished) return;
     fresh = null;
     setSaved(null);
-  }, [status.phase]);
+  }, [status.phase, unfinished]);
 
   const forget = () => { fresh = null; setSaved(null); };
   const done = () => { forget(); setConfirming(false); setTyped(""); };
@@ -143,7 +148,14 @@ function Installed({ node, status, onRetry }: { node: PiNode; status: AppStatus;
       <Card title={`Git server on ${node.name}`} action={<StatusBadge status={appBadge(status)} />}>
         <div className="space-y-3 text-sm">
           <p>{phaseLabel(status.phase)}{busy && "… this can take a few minutes the first time."}</p>
-          {status.message && status.phase !== "failed" && <p className="text-slate-600 dark:text-slate-400">{status.message}</p>}
+          {unfinished && (
+            <div role="alert" className="space-y-1 rounded-md bg-red-50 p-3 text-red-800 dark:bg-red-950/40 dark:text-red-300">
+              <p className="font-medium">The server is running but its first account was not finished. No password is shown, because the one made here may not work.</p>
+              <p className="break-words font-mono text-xs">{status.message}</p>
+              <p>Remove the Git server keeping its repositories and start it again to get a working password.</p>
+            </div>
+          )}
+          {status.message && status.phase !== "failed" && !unfinished && <p className="text-slate-600 dark:text-slate-400">{status.message}</p>}
           {status.phase === "failed" && (
             <div role="alert" className="space-y-2 rounded-md bg-red-50 p-3 text-red-800 dark:bg-red-950/40 dark:text-red-300">
               <p className="font-medium">{failureHint(status.message)}</p>
@@ -160,7 +172,7 @@ function Installed({ node, status, onRetry }: { node: PiNode; status: AppStatus;
         </div>
       </Card>
 
-      {status.phase === "running" && saved && (
+      {status.phase === "running" && !unfinished && saved && (
         <PasswordOnce title="Your administrator password" user={saved.user} password={saved.password} onSaved={forget}
           note="Write it down before you leave: it is not kept anywhere else." />
       )}

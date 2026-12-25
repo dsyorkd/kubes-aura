@@ -2,7 +2,7 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppStatus, PiNode } from "@/api/types";
-import GitProject, { DELETE_WORDS } from "./GitProject";
+import GitProject, { DELETE_WORDS, keepFresh } from "./GitProject";
 
 const auth = { admin: true };
 vi.mock("@/auth/AuthContext", () => ({ useAuth: () => ({ can: () => auth.admin }) }));
@@ -59,5 +59,20 @@ describe("GitProject", () => {
     state.deployError = null;
     state.status = { app: "gitea", node_id: 1, phase: "running", endpoints: [{ name: "web", port: 3030, protocol: "tcp" }] } as AppStatus;
     expect(html()).toContain("Lost the password? Remove the Git server keeping its repositories");
+  });
+  it("shows the made password once running, but never when setup stopped between the two password steps", () => {
+    const run = (message?: string) => {
+      state.status = { app: "gitea", node_id: 1, phase: "running", message, endpoints: [{ name: "web", port: 3030, protocol: "tcp" }] } as AppStatus;
+      return html();
+    };
+    keepFresh(1, "owner", "Made-Password-12345678");
+    expect(run()).toContain("Made-Password-12345678");
+    const message = "The app is running but its first-time setup was not finished by Pi Controller: could not set the password. Finish it yourself right away.";
+    keepFresh(1, "owner", "Made-Password-12345678");
+    const out = run(message);
+    expect(out).not.toContain("Made-Password-12345678");
+    expect(out).not.toContain("Your administrator password");
+    expect(out).toContain("first account was not finished");
+    expect(out).toContain("could not set the password");
   });
 });
