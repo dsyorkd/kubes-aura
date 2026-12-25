@@ -9,6 +9,22 @@ const TYPES = ["linux", "swap", "data"] as const;
 /** What the person is asking for, before the node has made a plan. */
 export interface PartitionForm { action: "add" | "label" | "type"; number?: number; gapStart?: number; sizeMiB: string; label: string; typeId: string }
 
+const TYPE_IDS: Record<string, (typeof TYPES)[number]> = {
+  "0fc63daf-8483-4772-8e79-3d69d8477de4": "linux", "83": "linux",
+  "0657fd6d-a4ab-43c4-84e5-0933c84b4f4f": "swap", "82": "swap",
+  "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7": "data", "07": "data",
+};
+
+/** The choice that matches a partition's current type, or no choice ("") when it is not one of the three or not known. */
+export function currentTypeChoice(typeId?: string): string {
+  return TYPE_IDS[(typeId ?? "").trim().toLowerCase()] ?? "";
+}
+
+/** Whether a step of the result says the node's kernel has not taken the change: it is not "done" for that part. */
+export function kernelNotice(step: string): boolean {
+  return /^(the kernel (still has|has a different|does not list)|could not tell whether the kernel)/.test(step);
+}
+
 /** Whole MiB from what was typed; a blank is the rest of the gap (0), anything else that is not a whole number is NaN. */
 export function mibToBytes(text: string): number {
   const t = text.trim();
@@ -94,6 +110,7 @@ function FormFields({ disk, form, onChange }: { disk: StorageDiskInfo; form: Par
   const gpt = disk.table === "gpt";
   const typePick = (
     <select aria-label="Partition type" value={form.typeId} onChange={(e) => set({ typeId: e.target.value })} className={field}>
+      {form.typeId === "" && <option value="">Choose a type</option>}
       {TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
     </select>
   );
@@ -141,7 +158,7 @@ export function PartitionChanges({ nodeId, disk }: { nodeId: number; disk: Stora
         {parts.map((p: StoragePartitionInfo) => (
           <span key={p.path} className="inline-flex gap-1">
             {disk.table === "gpt" && <button type="button" className={btn} onClick={() => start({ action: "label", number: p.number, sizeMiB: "", label: p.label ?? "", typeId: "linux" })}>{`Rename ${p.number}`}</button>}
-            <button type="button" className={btn} onClick={() => start({ action: "type", number: p.number, sizeMiB: "", label: "", typeId: "linux" })}>{`Set type of ${p.number}`}</button>
+            <button type="button" className={btn} onClick={() => start({ action: "type", number: p.number, sizeMiB: "", label: "", typeId: currentTypeChoice(p.type_id) })}>{`Set type of ${p.number}`}</button>
           </span>
         ))}
         {gaps.map((g) => (
@@ -157,13 +174,14 @@ export function PartitionChanges({ nodeId, disk }: { nodeId: number; disk: Stora
           </div>
           {plan.error && <PlanError error={plan.error} />}
           {plan.data && !apply.isSuccess && (
-            <PartitionPlanView key={plan.data.digest} plan={plan.data} busy={apply.isPending} onApply={(t) => apply.mutate(partitionApplyRequest(partitionAsk(disk.path!, form), plan.data!, t))} />
+            <PartitionPlanView key={plan.data.digest} plan={plan.data} busy={apply.isPending} onApply={(t) => apply.mutate(partitionApplyRequest(partitionAsk(disk.path!, form), plan.data!, t), { onError: () => plan.reset() })} />
           )}
           {apply.error && <ErrorState error={apply.error} />}
           {apply.data && (
-            <div className="text-sm text-emerald-300" role="status">
-              <p>{apply.data.summary} is done.</p>
-              <ul className="list-disc pl-5 text-slate-300">{apply.data.steps.map((s) => <li key={s}>{s}</li>)}</ul>
+            <div className="text-sm" role="status">
+              <p className="text-emerald-300">{apply.data.summary} is done in the partition table.</p>
+              <ul className="list-disc pl-5 text-slate-300">{apply.data.steps.filter((s) => !kernelNotice(s)).map((s) => <li key={s}>{s}</li>)}</ul>
+              {apply.data.steps.filter(kernelNotice).map((s) => <p key={s} className="mt-1 text-amber-300">{`The node's kernel has not picked this up yet: ${s}`}</p>)}
               {apply.data.saved_table && <p className="text-slate-400">{`The table as it was is kept in ${apply.data.saved_table} on the node.`}</p>}
             </div>
           )}

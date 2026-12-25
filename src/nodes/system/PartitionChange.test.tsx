@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { PartitionPlan, StorageDiskInfo } from "@/api/hooks";
-import { PartitionChanges, PartitionPlanView, changeable, formComplete, mibToBytes, partitionApplyRequest, partitionAsk, partitionReady, tickFor } from "./PartitionChange";
+import { PartitionChanges, PartitionPlanView, changeable, currentTypeChoice, formComplete, kernelNotice, mibToBytes, partitionApplyRequest, partitionAsk, partitionReady, tickFor } from "./PartitionChange";
 
 const plan: PartitionPlan = {
   action: "add", disk: "/dev/sdb", name: "sdb", disk_size_bytes: 1000000000, model: "Test disk", serial: "SER-1", table: "gpt",
@@ -79,5 +79,21 @@ describe("partition changes", () => {
     expect(changeable({ ...disk, root_disk: true })).toBe(false);
     expect(changeable({ path: "/dev/sdc" })).toBe(false);
     expect(renderToString(wrap(<PartitionChanges nodeId={1} disk={{ ...disk, root_disk: true }} />))).toBe("");
+  });
+  it("starts a type change on the partition's current type, or on no choice when it is not known", () => {
+    expect(currentTypeChoice("0FC63DAF-8483-4772-8E79-3D69D8477DE4")).toBe("linux");
+    expect(currentTypeChoice("82")).toBe("swap");
+    expect(currentTypeChoice("EBD0A0A2-B9E5-4433-87C0-68B6B72699C7")).toBe("data");
+    expect(currentTypeChoice("c12a7328-f81f-11d2-ba4b-00a0c93ec93b")).toBe("");
+    expect(currentTypeChoice(undefined)).toBe("");
+    expect(formComplete({ action: "type", number: 1, sizeMiB: "", label: "", typeId: "" })).toBe(false);
+  });
+  it("tells the steps where the kernel has not taken the change from the others", () => {
+    expect(kernelNotice("the kernel still has the old table for this disk because a partition of it is in use: the new name shows")).toBe(true);
+    expect(kernelNotice("the kernel has a different partition with this number (sdb2: start 1, size 2 sectors)")).toBe(true);
+    expect(kernelNotice("the kernel does not list the new partition (sdb2) yet: it is in the table")).toBe(true);
+    expect(kernelNotice("could not tell whether the kernel lists the new partition")).toBe(true);
+    expect(kernelNotice("the kernel lists the new partition (sdb2)")).toBe(false);
+    expect(kernelNotice("read the table back: it is as planned")).toBe(false);
   });
 });
