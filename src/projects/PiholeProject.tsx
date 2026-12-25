@@ -9,7 +9,7 @@ import { Button, Card, ErrorState, Field, LinkButton, Loading, StatusBadge, inpu
 import { usableNodes } from "./catalog";
 import { adminUrl, failureHint, formProblems, isPresent, phaseLabel, settingsOf } from "./pihole";
 import { clearOnSignOut } from "@/lib/sessionSecrets";
-import { GB } from "./format";
+import { appBadge, describeNode } from "./format";
 
 const APP = "pihole";
 
@@ -22,7 +22,6 @@ let freshPassword: { nodeId: number; password: string } | null = null;
 clearOnSignOut(() => { freshPassword = null; });
 const savedPassword = (nodeId: number): string | null => (freshPassword?.nodeId === nodeId ? freshPassword.password : null);
 
-const describe = (n: PiNode) => `${n.name} · ${n.memory ? `${Math.round(n.memory / GB)} GB` : "? GB"} · ${n.ip_address}`;
 
 /** Make a node your network's DNS server and ad blocker. */
 export default function PiholeProject() {
@@ -98,7 +97,7 @@ function Setup({ nodes, preferred, onStarted }: { nodes: PiNode[]; preferred?: n
       <div className="space-y-4">
         <Field label="Which node should be the DNS server?" hint="Give it a fixed address on your router so it never changes.">
           <select className={inputClass} value={nodeId} onChange={(e) => setNodeId(Number(e.target.value))}>
-            {nodes.map((n) => <option key={n.id} value={n.id}>{describe(n)}</option>)}
+            {nodes.map((n) => <option key={n.id} value={n.id}>{describeNode(n)}</option>)}
           </select>
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -135,7 +134,7 @@ function Installed({ node, status, onRetry }: { node: PiNode; status: AppStatus;
 
   return (
     <div className="space-y-4">
-      <Card title={`Pi-hole on ${node.name}`} action={<StatusBadge status={status.phase === "running" ? "ready" : status.phase === "failed" ? "failed" : status.phase === "stopped" ? "maintenance" : "provisioning"} />}>
+      <Card title={`Pi-hole on ${node.name}`} action={<StatusBadge status={appBadge(status)} />}>
         <div className="space-y-3 text-sm">
           <p>{phaseLabel(status.phase)}{busy && "… this can take a few minutes the first time."}</p>
           {status.phase === "failed" && (

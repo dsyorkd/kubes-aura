@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 import { appStatusQuery, useDeployApp, useRemoveApp } from "@/api/hooks";
-import type { AppStatus, PiNode } from "@/api/types";
+import type { PiNode } from "@/api/types";
+import { appBadge } from "./format";
 import { useAuth } from "@/auth/AuthContext";
 import { Button, Field, StatusBadge, inputClass } from "@/components/ui";
 import { makePassword } from "./k8sdeploy";
@@ -22,7 +23,6 @@ import { AddWebServer } from "./AddWebServer";
 import { clearSetupHanded, dropAdminHandover, guardUnload, markSetupHanded, setupWasHanded } from "./setupFlag";
 import { messageOf, removeInOrder } from "./removeInOrder";
 
-const badge = (s?: AppStatus) => (s?.phase === "running" ? "ready" : s?.phase === "failed" ? "failed" : s?.phase === "stopped" ? "maintenance" : "provisioning");
 
 /**
  * What this tab is in the middle of building. The password is kept in memory only: the controller never stores it,
@@ -249,7 +249,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
           return (
             <li key={p.key} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-800">
               <span>{p.label} on {p.node.name}: {s ? phaseLabel(s.phase) : "Waiting for its turn"}</span>
-              <StatusBadge status={badge(s)} />
+              <StatusBadge status={appBadge(s)} />
             </li>
           );
         })}
