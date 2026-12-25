@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { KubePod, PiNode } from "@/api/types";
 import { FAILOVER_TOLERATION_SECONDS, failoverNote, failoverObjects, failoverProblems, linkNodeOf, placement, workerToUnplug } from "./k8sfailover";
 import { RESERVED_PORTS, portProblem } from "./ports";
+import { manifestFor } from "./k8sdeploy";
 
 const node = (name: string, status = "ready") => ({ name, node_name: name, ip_address: `10.0.0.${name.length}`, status }) as PiNode;
 const pod = (name: string, node_name: string, status = "Running") => ({ name, namespace: "pi-failover-lab", node_name, status }) as KubePod;
@@ -99,5 +101,15 @@ describe("which node to unplug", () => {
   it("finds no worker in a one-node or servers-only cluster", () => {
     expect(workerToUnplug([n(1, "master")], n(1, "master"))).toBeUndefined();
     expect(workerToUnplug([n(1, "master"), n(2, "master")], n(1, "master"))).toBeUndefined();
+  });
+});
+
+// The same manifest is applied to a real K3s by pi-controller's end-to-end test, from a copy of this file kept there
+// (test/e2e/testdata/failover-lab.manifest.yaml). When this fails, the manifest changed: write the new output to this
+// file and copy it to that one, so the real cluster keeps being asked for what the page really builds.
+describe("the manifest the real-cluster test applies", () => {
+  it("is exactly what the page builds with its defaults", () => {
+    const file = readFileSync(new URL("./testdata/failover-lab.manifest.yaml", import.meta.url), "utf8");
+    expect(file).toBe(manifestFor(failoverObjects({ project: "failover-lab", replicas: 3, port: 8088 })) + "\n");
   });
 });
