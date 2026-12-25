@@ -274,7 +274,7 @@ export function usePreviewPackages(nodeId: number) {
 }
 
 export interface SystemChangeRequest {
-  kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount" | "firewall" | "ssh" | "security" | "sysctl" | "wifi" | "account" | "hosts" | "swap";
+  kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount" | "firewall" | "ssh" | "security" | "sysctl" | "wifi" | "account" | "hosts" | "swap" | "module";
   hostname?: string; timezone?: string; ntp_servers?: string[]; dns_servers?: string[]; dns_search?: string[]; allow_netboot?: boolean;
   interface?: string; ipv4_method?: "dhcp" | "static"; ipv4_address?: string; ipv4_gateway?: string; allow_path?: boolean;
   storage_action?: "mount" | "unmount"; device?: string; mountpoint?: string; persist?: boolean; read_only?: boolean; allow_shared?: boolean;
@@ -286,6 +286,7 @@ export interface SystemChangeRequest {
   wifi_action?: "connect" | "use_saved"; wifi_ssid?: string; wifi_passphrase?: string; wifi_security?: "open" | "wpa-psk" | "sae"; wifi_hidden?: boolean; wifi_profile?: string;
   account_action?: "create_user" | "delete_user" | "disable_user" | "enable_user" | "set_shell" | "add_to_group" | "remove_from_group" | "set_sudo" | "create_group" | "delete_group";
   swap_action?: "create_file" | "remove_file"; swap_mb?: number;
+  module_action?: "load" | "unload" | "persist" | "unpersist"; module_name?: string;
   account_name?: string; account_group?: string; account_shell?: string; account_comment?: string; account_groups?: string[]; account_sudo?: "yes" | "no";
   hosts_action?: "add" | "remove"; hosts_ip?: string; hosts_names?: string[];
 }
@@ -695,6 +696,20 @@ export const useHosts = (nodeId: number) =>
   useQuery({
     queryKey: ["nodes", nodeId, "system", "hosts"],
     queryFn: () => api.get<HostsResponse>(`/nodes/${nodeId}/system/hosts`),
+    enabled: valid(nodeId),
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+
+export interface ModuleInfo { name: string; size_bytes?: number; used_count?: number; used_by?: string[]; state?: string }
+export interface ModulePersisted { name: string; file?: string; ours?: boolean }
+export interface ModulesResponse { known?: boolean; can_change?: boolean; loaded?: ModuleInfo[]; persisted?: ModulePersisted[]; truncated?: boolean; netboot?: boolean; warnings?: string[] }
+
+/** The node's loaded kernel modules and those listed to load at start (admins only). */
+export const useModules = (nodeId: number) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "modules"],
+    queryFn: () => api.get<ModulesResponse>(`/nodes/${nodeId}/system/modules`),
     enabled: valid(nodeId),
     refetchOnWindowFocus: false,
     retry: false,
