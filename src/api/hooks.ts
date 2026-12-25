@@ -274,7 +274,7 @@ export function usePreviewPackages(nodeId: number) {
 }
 
 export interface SystemChangeRequest {
-  kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount" | "firewall" | "ssh" | "security" | "sysctl" | "wifi" | "account";
+  kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount" | "firewall" | "ssh" | "security" | "sysctl" | "wifi" | "account" | "swap";
   hostname?: string; timezone?: string; ntp_servers?: string[]; dns_servers?: string[]; dns_search?: string[]; allow_netboot?: boolean;
   interface?: string; ipv4_method?: "dhcp" | "static"; ipv4_address?: string; ipv4_gateway?: string; allow_path?: boolean;
   storage_action?: "mount" | "unmount"; device?: string; mountpoint?: string; persist?: boolean; read_only?: boolean; allow_shared?: boolean;
@@ -285,6 +285,7 @@ export interface SystemChangeRequest {
   sysctl_action?: "set" | "remove"; sysctl_key?: string; sysctl_value?: string; ack_risk?: boolean;
   wifi_action?: "connect" | "use_saved"; wifi_ssid?: string; wifi_passphrase?: string; wifi_security?: "open" | "wpa-psk" | "sae"; wifi_hidden?: boolean; wifi_profile?: string;
   account_action?: "create_user" | "delete_user" | "disable_user" | "enable_user" | "set_shell" | "add_to_group" | "remove_from_group" | "set_sudo" | "create_group" | "delete_group";
+  swap_action?: "create_file" | "remove_file"; swap_mb?: number;
   account_name?: string; account_group?: string; account_shell?: string; account_comment?: string; account_groups?: string[]; account_sudo?: "yes" | "no";
 }
 export interface SystemChangePlan { summary: string; before: string; after: string; steps: string[]; warnings: string[]; refused?: string; in_fstab?: boolean; shared_kind?: string; kept_open?: string[] }
@@ -670,6 +671,20 @@ export interface SensorThrottle { known?: boolean; raw?: string; now?: string[];
 export interface SensorCpu { known?: boolean; current_khz?: number; min_khz?: number; max_khz?: number; governor?: string }
 export interface SensorSupply { name?: string; type?: string; status?: string; capacity_percent?: number; online?: boolean; online_known?: boolean }
 export interface SensorsResponse { readings?: SensorReading[]; throttle?: SensorThrottle; cpu?: SensorCpu; supplies?: SensorSupply[]; warnings?: string[]; pi?: boolean; truncated?: boolean }
+
+export interface SwapDevice { name: string; kind?: string; size_kb?: number; used_kb?: number; priority?: number; zram?: boolean; ours?: boolean }
+export interface SwapSaved { spec: string; ours?: boolean }
+export interface SwapResponse { memory_kb?: number; available_kb?: number; devices?: SwapDevice[]; saved?: SwapSaved[]; fs_type?: string; free_bytes?: number; netboot?: boolean; zram_config?: string; can_change?: boolean; warnings?: string[] }
+
+/** The node's swap areas and the one swap file this page can make (admins only). */
+export const useSwap = (nodeId: number) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "swap"],
+    queryFn: () => api.get<SwapResponse>(`/nodes/${nodeId}/system/swap`),
+    enabled: valid(nodeId),
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
 
 /** Temperatures, fans, voltages, power and throttling, read live from the node (operators and up). Never changes anything. */
 export const useSensors = (nodeId: number) =>
