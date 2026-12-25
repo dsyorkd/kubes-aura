@@ -321,17 +321,23 @@ export function useRetryRollback(nodeId: number) {
   });
 }
 
+/**
+ * The newest change on the node, or null when none has been made yet. The controller answers 204 for that; a controller
+ * from before that change answered 404, which still means the same.
+ */
+export async function fetchLatestSystemChange(nodeId: number): Promise<SystemChangeResult | null> {
+  try {
+    return (await api.get<SystemChangeResult | undefined>(`/nodes/${nodeId}/system/changes/latest`)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** The newest change on the node, so one that is waiting, rolling back or stuck stays visible. */
 export function useLatestSystemChange(nodeId: number) {
   return useQuery({
     queryKey: ["nodes", nodeId, "system", "latest-change"],
-    queryFn: async () => {
-      try {
-        return await api.get<SystemChangeResult>(`/nodes/${nodeId}/system/changes/latest`);
-      } catch {
-        return null; // no change has been made on this node yet
-      }
-    },
+    queryFn: () => fetchLatestSystemChange(nodeId),
     enabled: valid(nodeId),
     refetchInterval: (q) => (["pending_confirm", "reverting", "applying"].includes(q.state.data?.state ?? "") ? 5_000 : 60_000),
     retry: false,
