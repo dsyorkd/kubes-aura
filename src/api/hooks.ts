@@ -274,7 +274,7 @@ export function usePreviewPackages(nodeId: number) {
 }
 
 export interface SystemChangeRequest {
-  kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount" | "firewall" | "ssh" | "security" | "sysctl" | "wifi" | "account";
+  kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount" | "firewall" | "ssh" | "security" | "sysctl" | "wifi" | "account" | "hosts";
   hostname?: string; timezone?: string; ntp_servers?: string[]; dns_servers?: string[]; dns_search?: string[]; allow_netboot?: boolean;
   interface?: string; ipv4_method?: "dhcp" | "static"; ipv4_address?: string; ipv4_gateway?: string; allow_path?: boolean;
   storage_action?: "mount" | "unmount"; device?: string; mountpoint?: string; persist?: boolean; read_only?: boolean; allow_shared?: boolean;
@@ -286,6 +286,7 @@ export interface SystemChangeRequest {
   wifi_action?: "connect" | "use_saved"; wifi_ssid?: string; wifi_passphrase?: string; wifi_security?: "open" | "wpa-psk" | "sae"; wifi_hidden?: boolean; wifi_profile?: string;
   account_action?: "create_user" | "delete_user" | "disable_user" | "enable_user" | "set_shell" | "add_to_group" | "remove_from_group" | "set_sudo" | "create_group" | "delete_group";
   account_name?: string; account_group?: string; account_shell?: string; account_comment?: string; account_groups?: string[]; account_sudo?: "yes" | "no";
+  hosts_action?: "add" | "remove"; hosts_ip?: string; hosts_names?: string[];
 }
 export interface SystemChangePlan { summary: string; before: string; after: string; steps: string[]; warnings: string[]; refused?: string; in_fstab?: boolean; shared_kind?: string; kept_open?: string[] }
 export interface SystemChangeResult { change_id: string; kind: string; summary: string; state: string; detail?: string; deadline?: string; can_retry_rollback?: boolean }
@@ -670,6 +671,19 @@ export interface SensorThrottle { known?: boolean; raw?: string; now?: string[];
 export interface SensorCpu { known?: boolean; current_khz?: number; min_khz?: number; max_khz?: number; governor?: string }
 export interface SensorSupply { name?: string; type?: string; status?: string; capacity_percent?: number; online?: boolean; online_known?: boolean }
 export interface SensorsResponse { readings?: SensorReading[]; throttle?: SensorThrottle; cpu?: SensorCpu; supplies?: SensorSupply[]; warnings?: string[]; pi?: boolean; truncated?: boolean }
+
+export interface HostsEntry { ip: string; names?: string[]; comment?: string; line?: number; ours?: boolean; locked?: boolean }
+export interface HostsResponse { known?: boolean; can_change?: boolean; hostname?: string; entries?: HostsEntry[]; warnings?: string[]; truncated?: boolean }
+
+/** The node's hosts file, line by line (admins only). */
+export const useHosts = (nodeId: number) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "hosts"],
+    queryFn: () => api.get<HostsResponse>(`/nodes/${nodeId}/system/hosts`),
+    enabled: valid(nodeId),
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
 
 /** Temperatures, fans, voltages, power and throttling, read live from the node (operators and up). Never changes anything. */
 export const useSensors = (nodeId: number) =>
