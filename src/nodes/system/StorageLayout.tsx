@@ -4,6 +4,7 @@ import { Button, Card, Empty, ErrorState, fmtBytes } from "@/components/ui";
 import { isAgentTooOld } from "./NodeSystem";
 import { LvmChanges } from "./LvmChange";
 import { PartitionChanges } from "./PartitionChange";
+import { RaidChanges } from "./RaidChange";
 
 /** Size in words, or a dash for none. Missing numbers in the node's answer are zero. */
 export const sizeText = (n?: number) => (n ? fmtBytes(n) : "–");
@@ -75,10 +76,11 @@ function LvmCard({ data, nodeId }: { data: StorageLayout; nodeId?: number }) {
   );
 }
 
-function RaidCard({ data }: { data: StorageLayout }) {
+function RaidCard({ data, nodeId }: { data: StorageLayout; nodeId?: number }) {
   const raids = data.raids ?? [];
-  if (!data.raid_known && raids.length === 0) return <Card title="Software RAID"><Empty>This node does not show software RAID.</Empty></Card>;
-  if (raids.length === 0) return <Card title="Software RAID"><Empty>No software RAID arrays.</Empty></Card>;
+  const changes = nodeId !== undefined ? <RaidChanges nodeId={nodeId} data={data} /> : null;
+  if (!data.raid_known && raids.length === 0) return <Card title="Software RAID"><Empty>This node does not show software RAID.</Empty>{changes}</Card>;
+  if (raids.length === 0) return <Card title="Software RAID"><Empty>No software RAID arrays.</Empty>{changes}</Card>;
   return (
     <Card title="Software RAID">
       <ul className="space-y-2 text-sm">
@@ -89,6 +91,7 @@ function RaidCard({ data }: { data: StorageLayout }) {
           </li>
         ))}
       </ul>
+      {changes}
     </Card>
   );
 }
@@ -101,7 +104,7 @@ export function StorageLayoutView({ data, nodeId }: { data: StorageLayout; nodeI
       {(data.warnings ?? []).map((w) => <p key={w} className="text-sm text-amber-300">{w}</p>)}
       {disks.length === 0 ? <Card title="Partitions"><Empty>No disks were found.</Empty></Card> : disks.map((d) => <DiskCard key={d.path} d={d} nodeId={nodeId} />)}
       <LvmCard data={data} nodeId={nodeId} />
-      <RaidCard data={data} />
+      <RaidCard data={data} nodeId={nodeId} />
       {data.truncated && <p className="text-xs text-slate-500">One of the lists was cut short.</p>}
     </div>
   );

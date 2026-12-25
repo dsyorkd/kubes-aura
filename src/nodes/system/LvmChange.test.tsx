@@ -63,6 +63,8 @@ describe("LVM changes", () => {
     expect(html).toContain("overwritten");
     expect(html).toContain('aria-label="Confirm this change"');
     expect(html).not.toContain("checked");
+    expect(html.indexOf("overwritten")).toBeLessThan(html.indexOf("pvcreate /dev/sdb1"));
+    expect(html.indexOf("overwritten")).toBeLessThan(html.indexOf("/dev/sdb1: 100 MiB"));
     const refused = renderToString(<StoragePlanView plan={{ ...plan, refusals: ["it is mounted"] }} tickText="x" onApply={() => {}} />);
     expect(refused).toContain("it is mounted");
     expect(refused).not.toContain("Apply");
