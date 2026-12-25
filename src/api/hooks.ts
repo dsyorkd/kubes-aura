@@ -716,6 +716,20 @@ export const useModules = (nodeId: number) =>
     retry: false,
   });
 
+export interface UsbDeviceInfo { path?: string; vendor_id?: string; product_id?: string; manufacturer?: string; product?: string; speed?: string; device_class?: string; driver?: string }
+export interface PciDeviceInfo { address?: string; vendor_id?: string; device_id?: string; class_code?: string; class_name?: string; vendor_name?: string; device_name?: string; driver?: string }
+export interface DevicesResponse { usb_known?: boolean; pci_known?: boolean; usb?: UsbDeviceInfo[]; pci?: PciDeviceInfo[]; truncated?: boolean; warnings?: string[] }
+
+/** The node's USB and PCI devices, read only (admins only). */
+export const useDevices = (nodeId: number) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "devices"],
+    queryFn: () => api.get<DevicesResponse>(`/nodes/${nodeId}/system/devices`),
+    enabled: valid(nodeId),
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+
 export interface LocaleResponse { known?: boolean; can_change?: boolean; can_change_keymap?: boolean; lang?: string; keymap?: string; x11_layout?: string; locales?: string[]; keymaps?: string[]; truncated?: boolean; warnings?: string[] }
 
 /** The node's language and console keyboard layout, with the choices it offers (admins only). */
