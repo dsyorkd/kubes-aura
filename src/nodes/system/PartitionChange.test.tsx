@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { partitionApplySettled, type PartitionPlan, type StorageDiskInfo } from "@/api/hooks";
 import { ErrorState } from "@/components/ui";
-import { PartitionChanges, PartitionPlanView, changeable, currentTypeChoice, formComplete, growable, kernelNotice, mibToBytes, partitionApplyRequest, partitionAsk, partitionReady, tickFor } from "./PartitionChange";
+import { PartitionChanges, PartitionPlanView, changeable, backupMaybeMisplaced, currentTypeChoice, formComplete, growable, kernelNotice, mibToBytes, partitionApplyRequest, partitionAsk, partitionReady, tickFor } from "./PartitionChange";
 
 const plan: PartitionPlan = {
   action: "add", disk: "/dev/sdb", name: "sdb", disk_size_bytes: 1000000000, model: "Test disk", serial: "SER-1", table: "gpt",
@@ -132,5 +132,16 @@ describe("partition changes", () => {
     const spy = vi.spyOn(qc, "invalidateQueries");
     void partitionApplySettled(qc, 7);
     expect(spy).toHaveBeenCalledWith({ queryKey: ["nodes", 7, "system"] });
+  });
+  it("offers the backup table move only for a GPT that stops well short of the end of the disk", () => {
+    const MIB = 1024 * 1024;
+    const d: StorageDiskInfo = { path: "/dev/sdb", table: "gpt", size_bytes: 512 * MIB, partitions: [{ number: 1, start_bytes: MIB, size_bytes: 32 * MIB }], free: [] };
+    expect(backupMaybeMisplaced(d)).toBe(true);
+    expect(backupMaybeMisplaced({ ...d, size_bytes: 34 * MIB })).toBe(false);
+    expect(backupMaybeMisplaced({ ...d, free: [{ start_bytes: 33 * MIB, size_bytes: 478 * MIB }] })).toBe(false);
+    expect(backupMaybeMisplaced({ ...d, table: "dos" })).toBe(false);
+    expect(formComplete({ action: "movebackup", sizeMiB: "", label: "", typeId: "" })).toBe(true);
+    expect(partitionAsk("/dev/sdb", { action: "movebackup", sizeMiB: "", label: "", typeId: "" })).toEqual({ action: "movebackup", disk: "/dev/sdb" });
+    expect(renderToString(wrap(<PartitionChanges nodeId={1} disk={d} />))).toContain("Move backup table to the end");
   });
 });

@@ -671,7 +671,7 @@ export function useApplyFormat(nodeId: number) {
 }
 
 export interface PartitionRequest {
-  action: "add" | "label" | "type" | "grow"; disk: string; number?: number; gap_start_bytes?: number; size_bytes?: number; label?: string; type_id?: string;
+  action: "add" | "label" | "type" | "grow" | "movebackup"; disk: string; number?: number; gap_start_bytes?: number; size_bytes?: number; label?: string; type_id?: string;
   serial?: string; wwn?: string; plan_digest?: string; ack?: boolean;
 }
 export interface PartitionPlan {
