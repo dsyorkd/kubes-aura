@@ -33,6 +33,14 @@ export interface Plan {
   clusterId?: number;
 }
 
+/** How long the same wait may last before the page says so: longer than the controller's own 20 minute limit for one install. */
+export const STALL_MS = 25 * 60 * 1000;
+
+/** True when the page has been waiting on the same step for longer than STALL_MS. */
+export function isStalled(since: number, now: number): boolean {
+  return now - since > STALL_MS;
+}
+
 /** The nodes of a plan in the order the controller should join them: the first server, more servers, then workers. */
 export function plannedNodes(plan: Plan): PlannedNode[] {
   const ids = (list: number[], role: PlannedNode["role"]) => list.map((node_id) => ({ node_id, role }));
@@ -105,7 +113,8 @@ export type Action =
   | { kind: "create" }
   | BootstrapAction
   | JoinAction
-  | { kind: "wait"; reason: string }
+  /** `join` is how to send the node from the page if the controller never gets to it. */
+  | { kind: "wait"; reason: string; join?: JoinAction }
   | { kind: "failed"; reason: string; retry?: BootstrapAction | JoinAction }
   | { kind: "done"; clusterId: number };
 
@@ -147,7 +156,7 @@ export function nextAction(plan: Plan, clusters: Cluster[], nodes: PiNode[]): Ac
   if (next) {
     // The controller joins the nodes it was given when the cluster was created, one after another, with this page
     // closed or open. Only a node it is not going to join (an older build of this page, or one it gave up on) is sent from here.
-    if (cluster.planned_nodes?.some((p) => p.node_id === next.n.id)) return { kind: "wait", reason: `${next.n.name} is waiting its turn to join.` };
+    if (cluster.planned_nodes?.some((p) => p.node_id === next.n.id)) return { kind: "wait", reason: `${next.n.name} is waiting its turn to join.`, join: { kind: "join", clusterId: cluster.id, nodeId: next.n.id, role: next.role } };
     return { kind: "join", clusterId: cluster.id, nodeId: next.n.id, role: next.role };
   }
   return { kind: "done", clusterId: cluster.id };

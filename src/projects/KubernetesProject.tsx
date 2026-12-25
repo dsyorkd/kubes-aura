@@ -7,7 +7,7 @@ import type { Cluster, PiNode } from "@/api/types";
 import { useAuth } from "@/auth/AuthContext";
 import { Button, Card, ErrorState, Field, LinkButton, Loading, inputClass } from "@/components/ui";
 import {
-  PRESETS, emptyPlan, freeNodes, nextAction, nodesNeeded, planProblems, plannedNodes, progressPercent, serversOf, suggestPlan, type Action, type Plan, type Preset,
+  PRESETS, emptyPlan, freeNodes, nextAction, isStalled, nodesNeeded, planProblems, plannedNodes, progressPercent, serversOf, suggestPlan, type Action, type Plan, type Preset,
 } from "./plan";
 import Topology, { type Slot } from "./Topology";
 import { GB } from "./format";
@@ -252,6 +252,17 @@ function BuildStep({ plan, onCreated, onDone }: { plan: Plan; onCreated: (id: nu
   const key = action ? `${JSON.stringify(action)}#${retries}` : "";
   const lastError = create.error ?? bootstrap.error ?? provision.error;
 
+  // How long the page has been waiting on this same step, so a controller that stopped working through the plan shows.
+  const stepKey = action ? JSON.stringify(action) : "";
+  const [since, setSince] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { setSince(Date.now()); setNow(Date.now()); }, [stepKey]);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  const stalled = action?.kind === "wait" && isStalled(since, now);
+
   useEffect(() => {
     if (!action || fired.current === key) return;
     fired.current = key;
@@ -288,6 +299,15 @@ function BuildStep({ plan, onCreated, onDone }: { plan: Plan; onCreated: (id: nu
           <div role="alert" className="space-y-3 rounded-md bg-red-50 p-3 text-red-800 dark:bg-red-950 dark:text-red-200">
             <p>{failed.reason}</p>
             {failed.retry && <Button onClick={() => retry(failed.retry!)}>Try again</Button>}
+          </div>
+        )}
+        {stalled && action?.kind === "wait" && (
+          <div role="alert" className="space-y-3 rounded-md bg-amber-50 p-3 text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+            <p>This has not moved for a while. The controller may have stopped working through the build, or a node may be stuck. Check the node's page, or the controller's log.</p>
+            <div className="flex flex-wrap gap-2">
+              {action.join && <Button variant="outline" onClick={() => retry(action.join!)}>Send {nodes.find((n) => n.id === action.join!.nodeId)?.name ?? "it"} from here</Button>}
+              <LinkButton variant="outline" to="/nodes">Open the nodes</LinkButton>
+            </div>
           </div>
         )}
         {lastError && (
