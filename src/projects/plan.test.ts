@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Cluster, PiNode } from "@/api/types";
-import { PRESETS, freeNodes, nextAction, nodesNeeded, planProblems, plannedNodes, progressPercent, suggestPlan, type Plan } from "./plan";
+import { PRESETS, STALL_MS, freeNodes, isStalled, nextAction, nodesNeeded, planProblems, plannedNodes, progressPercent, suggestPlan, type Plan } from "./plan";
 
 const GB = 1024 ** 3;
 const pi = (id: number, gb: number, extra: Partial<PiNode> = {}) => ({ id, name: `pi${id}`, memory: gb * GB, status: "ready", ...extra } as PiNode);
@@ -65,8 +65,15 @@ describe("nextAction", () => {
   });
   it("waits for nodes the controller is going to join, and does not send them from the page", () => {
     const planned = cl("active", { planned_nodes: [{ node_id: 2, role: "worker" }, { node_id: 3, role: "worker" }] });
-    expect(nextAction(plan, [planned], nodes([{ cluster_id: 7 }, {}, {}]))).toMatchObject({ kind: "wait", reason: "pi2 is waiting its turn to join." });
+    expect(nextAction(plan, [planned], nodes([{ cluster_id: 7 }, {}, {}]))).toMatchObject({
+      kind: "wait", reason: "pi2 is waiting its turn to join.", join: { kind: "join", clusterId: 7, nodeId: 2, role: "worker" },
+    });
     expect(nextAction(plan, [cl("active", { planned_nodes: [] })], nodes([{ cluster_id: 7 }, {}, {}]))).toMatchObject({ kind: "join", nodeId: 2 });
+  });
+  it("says a wait has gone on too long only after more than the controller's own install limit", () => {
+    expect(isStalled(1000, 1000 + STALL_MS)).toBe(false);
+    expect(isStalled(1000, 1001 + STALL_MS)).toBe(true);
+    expect(STALL_MS).toBeGreaterThan(20 * 60 * 1000);
   });
   it("lists the nodes in joining order for the controller: first server, more servers, workers", () => {
     expect(plannedNodes({ name: "lab", controlPlane: 1, extraServers: [2], workers: [3, 4] })).toEqual([
