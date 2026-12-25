@@ -57,4 +57,8 @@ describe("Wi-Fi", () => {
     delete r.wifi_passphrase; // what the card does in onSettled
     expect(JSON.stringify(r)).not.toContain("pw");
   });
+  it("says the radio is off when the node leaves out radio_enabled", () => {
+    expect(html({ ...data, radio_enabled: undefined })).toContain("radio is switched off");
+    expect(html(data)).not.toContain("radio is switched off");
+  });
 });

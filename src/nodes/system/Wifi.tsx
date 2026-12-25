@@ -64,7 +64,7 @@ export function WifiView({ nodeId, data }: { nodeId: number; data: WifiData }) {
     <div className="space-y-4">
       <Card title="Wi-Fi">
         {(data.warnings ?? []).map((w) => <p key={w} className="text-sm text-amber-300">{w}</p>)}
-        {data.radio_enabled === false && <p className="text-sm text-amber-300">The Wi-Fi radio is switched off.</p>}
+        {!data.radio_enabled && <p className="text-sm text-amber-300">The Wi-Fi radio is switched off.</p>}
         <ul className="mt-1 text-sm">
           {devices.map((d) => <li key={d.name} className="py-1"><span className="font-mono text-slate-100">{d.name}</span> <span className="text-slate-400">{d.state || "unknown"}{d.ssid ? ` on ${d.ssid}` : ""}</span></li>)}
         </ul>

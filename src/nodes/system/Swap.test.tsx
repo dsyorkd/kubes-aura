@@ -49,4 +49,9 @@ describe("swap", () => {
     expect(ro).toContain("starts from the network");
     expect(ro).not.toContain("Size in megabytes");
   });
+  it("treats a missing can_change as false and shows a missing priority as 0", () => {
+    const h = html({ devices: [{ name: "/swapfile", kind: "file", size_kb: 1024 }] });
+    expect(h).not.toContain("Size in megabytes");
+    expect(h).toContain("priority 0");
+  });
 });

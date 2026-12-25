@@ -70,4 +70,9 @@ describe("users and groups", () => {
     expect(ro).not.toContain("Delete…");
     expect(html({ known: false })).toContain("could not be read");
   });
+  it("shows uid and gid 0 for root, which the node leaves out", () => {
+    const h = html({ known: true, users: [{ name: "root" }], groups: [{ name: "root" }] });
+    expect(h).toContain('text-slate-400">0<!-- --> · ');
+    expect(h).toContain('<span class="text-slate-500">0</span>');
+  });
 });

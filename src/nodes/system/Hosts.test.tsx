@@ -46,4 +46,10 @@ describe("hosts file", () => {
     expect(ro).toContain("not a plain file");
     expect(html({ known: false })).toContain("could not be read");
   });
+  it("treats flags the node left out as false: nothing is known and nothing can be changed", () => {
+    const h = html({});
+    expect(h).toContain("could not be read");
+    expect(h).not.toContain("Add a name");
+    expect(html({ known: true, entries: [] })).not.toContain("Add a name");
+  });
 });

@@ -15,11 +15,12 @@ import { JobsCard } from "./Jobs";
 import { LogsCard } from "./Logs";
 import { SwapCard } from "./Swap";
 import { HostsCard } from "./Hosts";
+import { LocaleCard } from "./Locale";
 import { SensorsCard } from "./Sensors";
 import { Fail2banControls } from "./Fail2ban";
 import type { BlockDevice, ServiceEntry, SystemInventory } from "./types";
 
-const SECTIONS = ["Storage", "Services", "Updates", "Time and DNS", "Names", "Memory", "Firewall", "SSH", "Security", "Sensors", "Users", "Kernel", "Boot", "Jobs", "Logs", "Power"] as const;
+const SECTIONS = ["Storage", "Services", "Updates", "Time and DNS", "Names", "Memory", "Language", "Firewall", "SSH", "Security", "Sensors", "Users", "Kernel", "Boot", "Jobs", "Logs", "Power"] as const;
 type Section = (typeof SECTIONS)[number];
 
 /** The node's operating system, read live from its agent. Read only for now. */
@@ -55,7 +56,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
         )}
       </Card>
       <nav className="flex gap-1 border-b border-slate-700/60" aria-label="System sections">
-        {SECTIONS.filter((s) => (s !== "Names" && s !== "Memory" && s !== "Firewall" && s !== "SSH" && s !== "Security" && s !== "Users" && s !== "Sensors" && s !== "Kernel" && s !== "Boot" && s !== "Jobs" && s !== "Logs" && s !== "Power") || (s === "Sensors" ? can("operator") : can("admin"))).map((s) => (
+        {SECTIONS.filter((s) => (s !== "Names" && s !== "Memory" && s !== "Language" && s !== "Firewall" && s !== "SSH" && s !== "Security" && s !== "Users" && s !== "Sensors" && s !== "Kernel" && s !== "Boot" && s !== "Jobs" && s !== "Logs" && s !== "Power") || (s === "Sensors" ? can("operator") : can("admin"))).map((s) => (
           <button key={s} type="button" onClick={() => setSection(s)} aria-current={s === section}
             className={clsx("px-3 py-2 text-sm", s === section ? "border-b-2 border-indigo-400 text-slate-100" : "text-slate-400 hover:text-slate-200")}>
             {s}{s === "Updates" && (inv.updates?.length ?? 0) > 0 ? ` (${inv.updates!.length})` : ""}
@@ -67,6 +68,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
       {section === "Updates" && <><Updates inv={inv} />{can("admin") && inv.package_manager && <PackageActions nodeId={nodeId} inv={inv} />}</>}
       {section === "Names" && can("admin") && <HostsCard nodeId={nodeId} />}
       {section === "Memory" && can("admin") && <SwapCard nodeId={nodeId} />}
+      {section === "Language" && can("admin") && <LocaleCard nodeId={nodeId} />}
       {section === "Firewall" && can("admin") && <FirewallCard nodeId={nodeId} inv={inv} />}
       {section === "SSH" && can("admin") && <SSHCard nodeId={nodeId} />}
       {section === "Security" && can("admin") && <SecurityCard nodeId={nodeId} />}
@@ -385,7 +387,7 @@ export function DiskHealthView({ data, action }: { data: DiskHealthResponse; act
           { header: "Health", cell: (d) => <StatusBadge status={VERDICT_TONE[d.verdict] ?? "pending"} label={d.verdict} /> },
           { header: "Temperature", cell: (d) => (d.temperature_c ? `${d.temperature_c} °C` : "–") },
           { header: "Powered on", cell: (d) => (d.power_on_hours ? `${Math.round(d.power_on_hours / 24)} days` : "–") },
-          { header: "Wear", cell: (d) => (d.percent_used != null && d.percent_used >= 0 ? `${d.percent_used}% used` : "–") },
+          { header: "Wear", cell: (d) => ((d.percent_used ?? 0) >= 0 ? `${d.percent_used ?? 0}% used` : "–") },
           { header: "Notes", cell: (d) => (d.notes ?? []).join("; ") || "–" },
         ]} />
       )}
@@ -1186,7 +1188,7 @@ export function AutoUpdatesControl({ nodeId, data }: { nodeId: number; data?: Se
       {known && (
         <div className="mt-3 flex gap-2">
           <Button disabled={plan.isPending || apply.isPending || data?.enabled === true} onClick={() => start(true)}>Turn on</Button>
-          <Button variant="outline" disabled={plan.isPending || apply.isPending || data?.enabled === false} onClick={() => start(false)}>Turn off</Button>
+          <Button variant="outline" disabled={plan.isPending || apply.isPending || !data?.enabled} onClick={() => start(false)}>Turn off</Button>
         </div>
       )}
       {plan.error && <PlanError error={plan.error} />}

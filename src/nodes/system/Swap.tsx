@@ -48,7 +48,7 @@ export function SwapView({ nodeId, data }: { nodeId: number; data: SwapResponse 
             {devices.map((d) => (
               <li key={d.name} className="flex flex-wrap items-center gap-2 border-b border-slate-800 py-2 text-sm last:border-0">
                 <span className="font-mono text-slate-100">{d.name}</span>
-                <span className="text-slate-400">{swapKind(d)} · {kbText(d.size_kb)}, {kbText(d.used_kb ?? 0)} used{d.priority !== undefined ? ` · priority ${d.priority}` : ""}</span>
+                <span className="text-slate-400">{swapKind(d)} · {kbText(d.size_kb)}, {kbText(d.used_kb ?? 0)} used{` · priority ${d.priority ?? 0}`}</span>
                 {d.ours && <span className="text-xs text-indigo-300">made here</span>}
               </li>
             ))}
@@ -62,7 +62,7 @@ export function SwapView({ nodeId, data }: { nodeId: number; data: SwapResponse 
         {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => { if (req) apply.mutate(req); }} />}
         <ChangeOutcome result={apply.data} error={apply.error} />
       </Card>
-      {data.can_change === false ? (
+      {!data.can_change ? (
         <Card title="Swap file"><Empty>This node's swap cannot be changed from here{data.netboot ? ": it starts from the network, and swap on a network disk would be slow and fragile" : ""}.</Empty></Card>
       ) : (
         <Card title="Swap file">
