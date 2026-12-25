@@ -1,6 +1,6 @@
 import { useFirmware, type FirmwareResponse } from "@/api/hooks";
 import { Card, Empty, ErrorState } from "@/components/ui";
-import { isAgentTooOld } from "./NodeSystem";
+import { AgentTooOld, isAgentTooOld } from "./NodeSystem";
 
 const PLATFORMS: Record<string, string> = { "raspberry-pi": "Raspberry Pi", "x86-uefi": "x86 with UEFI", "x86-bios": "x86 with legacy BIOS" };
 
@@ -23,6 +23,13 @@ function BoardCard({ data }: { data: FirmwareResponse }) {
   );
 }
 
+// "Up to date" is said only when the node gave both versions and said no update exists.
+export function bootloaderVerdict(pi: { update_available?: boolean; current?: string; latest?: string }) {
+  if (pi.update_available) return "A newer bootloader is available.";
+  if (!pi.current || !pi.latest) return "Could not tell whether a newer bootloader exists.";
+  return "The bootloader is up to date.";
+}
+
 function PiCard({ data }: { data: FirmwareResponse }) {
   const pi = data.pi;
   if (data.platform !== "raspberry-pi" || !pi) return null;
@@ -32,7 +39,7 @@ function PiCard({ data }: { data: FirmwareResponse }) {
         <div className="space-y-1 text-sm text-slate-200">
           <p>{`Installed: ${pi.current || "unknown"}`}</p>
           <p>{`Newest in the ${pi.release || "default"} channel: ${pi.latest || "unknown"}`}</p>
-          <p className={pi.update_available ? "text-amber-300" : "text-slate-400"}>{pi.update_available ? "A newer bootloader is available." : "The bootloader is up to date."}</p>
+          <p className={pi.update_available ? "text-amber-300" : "text-slate-400"}>{bootloaderVerdict(pi)}</p>
           {pi.frozen && <p className="text-slate-400">The EEPROM is write-protected, so it cannot be updated.</p>}
         </div>
       )}
@@ -58,6 +65,7 @@ function FwupdCard({ data }: { data: FirmwareResponse }) {
           ))}
         </ul>
       )}
+      {data.fwupd_installed && data.fwupd_known && devices.length > 0 && <p className="mt-1 text-xs text-slate-500">No line under a device means fwupd offers no update for it.</p>}
     </Card>
   );
 }
@@ -78,7 +86,7 @@ export function FirmwareView({ data }: { data: FirmwareResponse }) {
 export function FirmwareCard({ nodeId }: { nodeId: number }) {
   const q = useFirmware(nodeId);
   if (q.isLoading) return <Card title="Firmware"><Empty>Reading the firmware…</Empty></Card>;
-  if (isAgentTooOld(q.error)) return null;
+  if (isAgentTooOld(q.error)) return <AgentTooOld />;
   if (q.error || !q.data) return <Card title="Firmware"><ErrorState error={q.error ?? new Error("No answer")} /></Card>;
   return <FirmwareView data={q.data} />;
 }

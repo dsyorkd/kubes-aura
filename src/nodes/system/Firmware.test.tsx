@@ -1,7 +1,7 @@
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { FirmwareResponse } from "@/api/hooks";
-import { FirmwareView, platformText } from "./Firmware";
+import { FirmwareView, bootloaderVerdict, platformText } from "./Firmware";
 
 const pi: FirmwareResponse = {
   platform: "raspberry-pi", model: "Raspberry Pi 5 Model B", throttle_known: true, under_voltage_seen: true,
@@ -39,5 +39,17 @@ describe("firmware", () => {
     const p = renderToString(<FirmwareView data={{ platform: "raspberry-pi", pi: { installed: true, detail: "no answer" } }} />);
     expect(p).toContain("no answer");
     expect(renderToString(<FirmwareView data={{ platform: "raspberry-pi", pi: {} }} />)).toContain("rpi-eeprom");
+  });
+  it("says up to date only when both versions are known", () => {
+    expect(bootloaderVerdict({ current: "a", latest: "a" })).toBe("The bootloader is up to date.");
+    expect(bootloaderVerdict({ current: "a" })).toContain("Could not tell");
+    expect(bootloaderVerdict({ latest: "a" })).toContain("Could not tell");
+    expect(bootloaderVerdict({ current: "a", latest: "b", update_available: true })).toContain("newer bootloader is available");
+    const h = renderToString(<FirmwareView data={{ platform: "raspberry-pi", pi: { installed: true, known: true, current: "2024-01-05" } }} />);
+    expect(h).toContain("Could not tell whether a newer bootloader exists");
+    expect(h).not.toContain("is up to date");
+  });
+  it("explains that a device without an update line has none on offer", () => {
+    expect(renderToString(<FirmwareView data={x86} />)).toContain("No line under a device means fwupd offers no update for it.");
   });
 });
