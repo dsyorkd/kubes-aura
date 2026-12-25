@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { StorageLayout } from "@/api/hooks";
-import { RaidChanges, emptyRaidForm, raidAsk, isRootArray, raidFormComplete, stoppable } from "./RaidChange";
+import { RaidChanges, raidTick, emptyRaidForm, raidAsk, isRootArray, raidFormComplete, stoppable } from "./RaidChange";
 
 const wrap = (el: React.ReactElement) => <QueryClientProvider client={new QueryClient()}>{el}</QueryClientProvider>;
 const data: StorageLayout = {
@@ -58,5 +58,12 @@ describe("RAID changes", () => {
     expect(h).not.toContain("md9");
     expect(h).not.toContain("/dev/sdg1");
     expect(h).toContain("Add a spare to md0");
+  });
+  it("says that a replaced member stays listed until it is taken out", () => {
+    const h = renderToString(wrap(<RaidChanges nodeId={1} data={data} />));
+    expect(h).toContain("Take /dev/sdd1 out of md0");
+    expect(raidTick("replace")).toContain("only marked failed");
+    expect(raidTick("replace")).toContain("Take out");
+    expect(raidTick("replace")).not.toContain("taken out afterwards");
   });
 });

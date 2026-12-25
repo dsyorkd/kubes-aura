@@ -41,11 +41,12 @@ export function stoppable(a: RaidArrayInfo): boolean {
   return (a.mountpoints ?? []).length === 0;
 }
 
-function tickText(action: RaidForm["action"]): string {
+/** The words beside the tick for each change. */
+export function raidTick(action: RaidForm["action"]): string {
   if (action === "create") return "I have compared the devices and their ids with the disks I mean, and I understand that anything on these partitions is overwritten";
   if (action === "remove") return "I understand the array runs without this member until another one is added";
   if (action === "addspare") return "I understand anything on this partition is overwritten";
-  if (action === "replace") return "I understand anything on the new partition is overwritten, and that the old member is taken out afterwards";
+  if (action === "replace") return "I understand anything on the new partition is overwritten, and that the old member is only marked failed when the copy ends: it stays listed until I use Take out, which removes it from the array";
   if (action === "saveconf") return "I understand the boot image is not rebuilt from here, so the name may not hold after a restart until it is";
   return "I understand the array stops and is not started again from here";
 }
@@ -133,7 +134,7 @@ export function RaidChanges({ nodeId, data }: { nodeId: number; data: StorageLay
           )}
           {plan.error && <PlanError error={plan.error} />}
           {plan.data && !apply.isSuccess && (
-            <StoragePlanView key={plan.data.digest} plan={plan.data} tickText={tickText(form.action)} busy={apply.isPending}
+            <StoragePlanView key={plan.data.digest} plan={plan.data} tickText={raidTick(form.action)} busy={apply.isPending}
               onApply={(t) => apply.mutate({ ...raidAsk(form), plan_digest: plan.data!.digest, ack: t }, { onError: () => plan.reset() })} />
           )}
           {apply.error && <ErrorState error={apply.error} />}
