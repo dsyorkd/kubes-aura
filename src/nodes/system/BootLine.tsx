@@ -74,10 +74,10 @@ function SettingRow({ view, s, onPreview, busy }: { view: BootLineData; s: BootS
       {!s.offered ? <p className="text-sm text-slate-500" data-testid="not-offered">Not offered here: {s.not_offered}</p> : (
         <div className="mt-2 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <input aria-label={`New value for ${s.id}`} value={value} onChange={(e) => setValue(e.target.value)} placeholder="new value"
+            <input aria-label={`New value for ${s.id}`} value={value} onChange={(e) => { setValue(e.target.value); setAck(false); }} placeholder="new value"
               className="w-40 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-sm text-slate-100" />
-            <Button disabled={busy || !bootRequest(view, s, value, false, ack, true) || (needsAck && !ack)} onClick={() => { const r = bootRequest(view, s, value, false, ack, true); if (r) onPreview(r); }}>Review</Button>
-            {s.in_file && <Button variant="outline" disabled={busy || (needsAck && !ack) || !bootRequest(view, s, value, true, ack, true)} onClick={() => { const r = bootRequest(view, s, value, true, ack, true); if (r) onPreview(r); }}>Take out</Button>}
+            <Button disabled={busy || !bootRequest(view, s, value, false, ack, true) || (needsAck && !ack)} onClick={() => { const r = bootRequest(view, s, value, false, ack, true); if (r) { onPreview(r); setAck(false); } }}>Review</Button>
+            {s.in_file && <Button variant="outline" disabled={busy || (needsAck && !ack) || !bootRequest(view, s, value, true, ack, true)} onClick={() => { const r = bootRequest(view, s, value, true, ack, true); if (r) { onPreview(r); setAck(false); } }}>Take out</Button>}
           </div>
           {needsAck && (
             <label className="flex items-start gap-2 text-sm text-slate-300">

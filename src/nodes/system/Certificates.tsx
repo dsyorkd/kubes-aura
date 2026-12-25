@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useReducer } from "react";
 import { useApplySystemChange, useCertificates, usePlanSystemChange, type CertAnchorInfo, type CertificatesResponse, type SystemChangeRequest } from "@/api/hooks";
 import { Button, Card, Empty, ErrorState } from "@/components/ui";
 import { ChangeOutcome, ChangePlan, PlanError, isAgentTooOld } from "./NodeSystem";
@@ -29,16 +29,30 @@ export function anchorState(a: CertAnchorInfo): string {
   return parts.length ? parts.join(", ") : "in date";
 }
 
+/** The paste form's state. The tick belongs to the plan in front of the person: new text, a new review or an applied
+ * change all start without it, so a yes given for one certificate can never go out with another. */
+export interface CertForm { pem: string; req: SystemChangeRequest | null; ack: boolean }
+export type CertFormAction = { type: "paste"; text: string } | { type: "review"; req: SystemChangeRequest } | { type: "tick"; on: boolean } | { type: "applied" };
+export const emptyCertForm: CertForm = { pem: "", req: null, ack: false };
+
+export function certFormReducer(s: CertForm, a: CertFormAction): CertForm {
+  switch (a.type) {
+    case "paste": return { pem: a.text, req: null, ack: false };
+    case "review": return { ...s, req: { ...a.req, ack_risk: undefined }, ack: false };
+    case "tick": return s.req ? { ...s, ack: a.on, req: { ...s.req, ack_risk: a.on || undefined } } : s;
+    case "applied": return emptyCertForm;
+  }
+}
+
 export function CertificatesView({ nodeId, data }: { nodeId: number; data: CertificatesResponse }) {
   const plan = usePlanSystemChange(nodeId);
   const apply = useApplySystemChange(nodeId);
-  const [req, setReq] = useState<SystemChangeRequest | null>(null);
-  const [pem, setPem] = useState("");
-  const [ack, setAck] = useState(false);
-  const start = (r: SystemChangeRequest | null) => { if (!r) return; setReq(r); apply.reset(); plan.mutate(r); };
+  const [form, dispatch] = useReducer(certFormReducer, emptyCertForm);
+  const start = (r: SystemChangeRequest | null) => { if (!r) return; apply.reset(); dispatch({ type: "review", req: r }); plan.mutate({ ...r, ack_risk: undefined }); };
   const busy = plan.isPending || apply.isPending;
   const canChange = !!data.can_change;
   const anchors = data.anchors ?? [];
+  const adding = form.req?.cert_action === "add";
   return (
     <div className="space-y-4">
       <Card title="Trusted certificate authorities">
@@ -66,17 +80,19 @@ export function CertificatesView({ nodeId, data }: { nodeId: number; data: Certi
           </>
         )}
         {plan.error && <PlanError error={plan.error} />}
-        {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => { if (req) apply.mutate(req); }} />}
+        {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} blocked={adding && !form.ack} onApply={() => { if (form.req) { apply.mutate(form.req); dispatch({ type: "applied" }); plan.reset(); } }} />}
+        {plan.data && adding && !plan.data.refused && (
+          <label className="mt-2 flex items-center gap-2 text-sm text-amber-300">
+            <input type="checkbox" checked={form.ack} disabled={busy} onChange={(e) => { const on = e.target.checked; dispatch({ type: "tick", on }); if (form.req) plan.mutate({ ...form.req, ack_risk: on || undefined }); }} /> I checked the fingerprint above and know this authority can vouch for any site on this node
+          </label>
+        )}
         <ChangeOutcome result={apply.data} error={apply.error} />
       </Card>
       {canChange && (
         <Card title="Trust a certificate authority">
-          <p className="text-sm text-slate-400">Paste one authority certificate (PEM). Every program on this node that uses the system list will then accept any site this authority vouches for. Add only an authority you control or have checked.</p>
-          <textarea aria-label="Certificate" value={pem} onChange={(e) => setPem(e.target.value)} rows={6} spellCheck={false} placeholder="a PEM certificate, from BEGIN CERTIFICATE to END CERTIFICATE" className="mt-2 w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-xs text-slate-100" />
-          <label className="mt-2 flex items-center gap-2 text-sm text-slate-300">
-            <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} /> I know this authority can vouch for any site on this node
-          </label>
-          <div className="mt-2"><Button disabled={busy || !ack || !addCertRequest(pem, ack)} onClick={() => start(addCertRequest(pem, ack))}>Review</Button></div>
+          <p className="text-sm text-slate-400">Paste one authority certificate (PEM). You will see its fingerprint and a warning before anything is changed. Add only an authority you control or have checked.</p>
+          <textarea aria-label="Certificate" value={form.pem} onChange={(e) => { dispatch({ type: "paste", text: e.target.value }); plan.reset(); }} rows={6} spellCheck={false} placeholder="a PEM certificate, from BEGIN CERTIFICATE to END CERTIFICATE" className="mt-2 w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-xs text-slate-100" />
+          <div className="mt-2"><Button disabled={busy || !addCertRequest(form.pem, false)} onClick={() => start(addCertRequest(form.pem, false))}>Review</Button></div>
         </Card>
       )}
     </div>

@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { CertificatesResponse } from "@/api/hooks";
-import { CertificatesView, addCertRequest, anchorState, groupedPrint, removeCertRequest } from "./Certificates";
+import { CertificatesView, addCertRequest, anchorState, certFormReducer, emptyCertForm, groupedPrint, removeCertRequest } from "./Certificates";
 
 const data: CertificatesResponse = {
   known: true, can_change: true, tool: "update-ca-certificates", anchor_dir: "/usr/local/share/ca-certificates", bundle_count: 146,
@@ -50,5 +50,27 @@ describe("trusted certificate authorities", () => {
     const h = html({ known: true, anchors: [{ file: "x.crt", subject: "<img src=x onerror=alert(1)>" }] });
     expect(h).not.toContain("<img");
     expect(h).toContain("&lt;img");
+  });
+  it("keeps the tick with the plan in front of the person: new text, a new review or an applied change clear it", () => {
+    const pasted = certFormReducer(emptyCertForm, { type: "paste", text: "PEM ONE" });
+    const reviewed = certFormReducer(pasted, { type: "review", req: addCertRequest("PEM ONE", false)! });
+    expect(reviewed.req?.ack_risk).toBeUndefined();
+    const ticked = certFormReducer(reviewed, { type: "tick", on: true });
+    expect(ticked.ack).toBe(true);
+    expect(ticked.req?.ack_risk).toBe(true);
+    // another certificate pasted later does not inherit the yes
+    const next = certFormReducer(ticked, { type: "paste", text: "PEM TWO" });
+    expect(next).toEqual({ pem: "PEM TWO", req: null, ack: false });
+    // a second review of the same text starts unticked too
+    expect(certFormReducer(ticked, { type: "review", req: addCertRequest("PEM ONE", false)! }).ack).toBe(false);
+    // after it is applied both the text and the tick are gone
+    expect(certFormReducer(ticked, { type: "applied" })).toEqual(emptyCertForm);
+    // a tick with nothing under review does nothing
+    expect(certFormReducer(emptyCertForm, { type: "tick", on: true })).toEqual(emptyCertForm);
+  });
+  it("shows no tick on the paste form: it comes with the plan and the fingerprint", () => {
+    const h = html(data);
+    expect(h).not.toContain("I know this authority");
+    expect(h).not.toContain("type=\"checkbox\"");
   });
 });

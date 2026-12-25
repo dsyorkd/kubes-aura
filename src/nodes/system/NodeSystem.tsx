@@ -272,11 +272,11 @@ export function MountControls({ nodeId, inv }: { nodeId: number; inv: SystemInve
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
         {action === "mount" ? <>
-          <select aria-label="Disk or partition" value={device} onChange={(e) => { setDevice(e.target.value); reset(); }} className={field}>
+          <select aria-label="Disk or partition" value={device} onChange={(e) => { setDevice(e.target.value); setAllowShared(false); reset(); }} className={field}>
             <option value="">{devices.length ? "Choose a disk or partition" : "Nothing unmounted with a filesystem"}</option>
             {devices.map((d) => <option key={d.path} value={d.path}>{d.path} · {d.fstype}{d.size_bytes ? ` · ${fmtBytes(d.size_bytes)}` : ""}</option>)}
           </select>
-          <input aria-label="Mount point" placeholder="/mnt/data" value={mountpoint} onChange={(e) => { setMountpoint(e.target.value); reset(); }} className={clsx(field, "min-w-40 flex-1 placeholder:text-slate-500")} />
+          <input aria-label="Mount point" placeholder="/mnt/data" value={mountpoint} onChange={(e) => { setMountpoint(e.target.value); setAllowShared(false); reset(); }} className={clsx(field, "min-w-40 flex-1 placeholder:text-slate-500")} />
         </> : (
           <select aria-label="Mounted at" value={mountpoint} onChange={(e) => { setMountpoint(e.target.value); setFstabTicked(false); reset(); }} className={field}>
             <option value="">{mounted.length ? "Choose a mount" : "Nothing under /mnt or /media"}</option>
@@ -293,7 +293,7 @@ export function MountControls({ nodeId, inv }: { nodeId: number; inv: SystemInve
       {action === "mount" && <SharedDiskNotice kind={plan.data?.shared_kind} readOnly={readOnly} allow={allowShared} onAllow={(v) => { setAllowShared(v); reset(); }} onReadOnly={() => { setReadOnly(true); setAllowShared(false); reset(); }} />}
       <LatestChange nodeId={nodeId} />
       {plan.error && <PlanError error={plan.error} />}
-      {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => req && apply.mutate(req)} />}
+      {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => { if (req) { apply.mutate(req); setAllowShared(false); } }} />}
       <ChangeOutcome result={apply.data} error={apply.error} />
     </Card>
   );
@@ -565,6 +565,8 @@ export function SystemChanges({ nodeId, inv }: { nodeId: number; inv: SystemInve
   const apply = useApplySystemChange(nodeId);
   const req = changeRequest(kind, { text, search, method, address, gateway, allowPath }, allowNetboot);
   const reset = () => { plan.reset(); apply.reset(); };
+  // A tick belongs to the change in front of the person: other text, or an applied change, starts unticked.
+  const untick = () => { setAllowNetboot(false); setAllowPath(false); };
   const pick = (k: SystemChangeRequest["kind"]) => {
     setKind(k); setText(""); setSearch(""); setMethod("dhcp"); setAddress(""); setGateway(""); setAllowPath(false); setAllowNetboot(false); reset();
   };
@@ -581,25 +583,25 @@ export function SystemChanges({ nodeId, inv }: { nodeId: number; inv: SystemInve
         ))}
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-        <input aria-label={kind === "network" ? "Interface" : "New value"} placeholder={hint[kind]} value={text} onChange={(e) => { setText(e.target.value); plan.reset(); apply.reset(); }}
+        <input aria-label={kind === "network" ? "Interface" : "New value"} placeholder={hint[kind]} value={text} onChange={(e) => { setText(e.target.value); untick(); plan.reset(); apply.reset(); }}
           className="min-w-48 flex-1 rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1.5 placeholder:text-slate-500" />
         {kind === "dns" && (
-          <input aria-label="Search domains" placeholder="search domains (optional)" value={search} onChange={(e) => { setSearch(e.target.value); plan.reset(); apply.reset(); }}
+          <input aria-label="Search domains" placeholder="search domains (optional)" value={search} onChange={(e) => { setSearch(e.target.value); untick(); plan.reset(); apply.reset(); }}
             className="min-w-48 flex-1 rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1.5 placeholder:text-slate-500" />
         )}
         <Button disabled={!req || plan.isPending || apply.isPending} onClick={() => req && plan.mutate(req)}>Review</Button>
       </div>
       {kind === "network" && (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-          <select aria-label="Address method" value={method} onChange={(e) => { setMethod(e.target.value as "dhcp" | "static"); reset(); }}
+          <select aria-label="Address method" value={method} onChange={(e) => { setMethod(e.target.value as "dhcp" | "static"); untick(); reset(); }}
             className="rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1.5">
             <option value="dhcp">DHCP (automatic)</option>
             <option value="static">Fixed address</option>
           </select>
           {method === "static" && <>
-            <input aria-label="Address" placeholder="192.168.4.20/24" value={address} onChange={(e) => { setAddress(e.target.value); reset(); }}
+            <input aria-label="Address" placeholder="192.168.4.20/24" value={address} onChange={(e) => { setAddress(e.target.value); untick(); reset(); }}
               className="min-w-40 flex-1 rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1.5 placeholder:text-slate-500" />
-            <input aria-label="Gateway" placeholder="gateway (optional)" value={gateway} onChange={(e) => { setGateway(e.target.value); reset(); }}
+            <input aria-label="Gateway" placeholder="gateway (optional)" value={gateway} onChange={(e) => { setGateway(e.target.value); untick(); reset(); }}
               className="min-w-40 flex-1 rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1.5 placeholder:text-slate-500" />
           </>}
           <label className="flex items-center gap-2 text-amber-300">
@@ -616,7 +618,7 @@ export function SystemChanges({ nodeId, inv }: { nodeId: number; inv: SystemInve
       )}
       <LatestChange nodeId={nodeId} />
       {plan.error && <PlanError error={plan.error} />}
-      {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => req && apply.mutate(req)} />}
+      {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => { if (req) { apply.mutate(req); untick(); } }} />}
       <ChangeOutcome result={apply.data} error={apply.error} />
     </Card>
   );
@@ -656,7 +658,7 @@ export function StuckChange({ result, onRetry, busy, error }: { result?: SystemC
 }
 
 /** What the node says a change would do. A refused change cannot be applied. */
-export function ChangePlan({ plan, busy, onApply }: { plan: SystemChangePlan; busy?: boolean; onApply: () => void }) {
+export function ChangePlan({ plan, busy, blocked, onApply }: { plan: SystemChangePlan; busy?: boolean; blocked?: boolean; onApply: () => void }) {
   return (
     <div className="mt-3 space-y-2 rounded-lg border border-slate-600 bg-slate-950/60 p-3 text-sm" role="group" aria-label="Review the change">
       <p className="font-medium text-slate-100">{plan.summary}</p>
@@ -670,7 +672,7 @@ export function ChangePlan({ plan, busy, onApply }: { plan: SystemChangePlan; bu
       {plan.refused
         ? <p className="text-rose-300">{plan.refused}</p>
         : <p className="text-slate-400">If the node cannot be reached afterwards, or does not show the new setting, it puts the old one back by itself within two minutes.</p>}
-      <Button disabled={busy || !!plan.refused} onClick={onApply}>Apply</Button>
+      <Button disabled={busy || blocked || !!plan.refused} onClick={onApply}>Apply</Button>
     </div>
   );
 }
@@ -759,21 +761,22 @@ export function FirewallControls({ nodeId, data, inv }: { nodeId: number; data: 
   const apply = useApplySystemChange(nodeId);
   const req = scope.tool ? firewallRequest({ action, port, protocol, source, backend: scope.tool, allowNetboot }) : null;
   const reset = () => { plan.reset(); apply.reset(); };
+  const untick = () => setAllowNetboot(false); // a tick belongs to the change in front of the person
   const needsPort = action !== "enable" && action !== "disable";
   const field = "rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1.5";
   if (!scope.tool) return <Card title="Change the firewall"><p className="text-sm text-slate-300" role="status">{scope.message}</p></Card>;
   return (
     <Card title="Change the firewall">
       <div className="flex flex-wrap gap-2 text-sm" role="tablist" aria-label="What to do">
-        {scope.verbs.map((v) => <Button key={v} variant={action === v ? "default" : "outline"} onClick={() => { setAction(v); reset(); }}>{VERB_LABEL[v]}</Button>)}
+        {scope.verbs.map((v) => <Button key={v} variant={action === v ? "default" : "outline"} onClick={() => { setAction(v); untick(); reset(); }}>{VERB_LABEL[v]}</Button>)}
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
         {needsPort && <>
-          <input aria-label="Port" placeholder="8080 or 8000:8100" value={port} onChange={(e) => { setPort(e.target.value); reset(); }} className={clsx(field, "w-44 placeholder:text-slate-500")} />
-          <select aria-label="Protocol" value={protocol} onChange={(e) => { setProtocol(e.target.value as "tcp" | "udp"); reset(); }} className={field}>
+          <input aria-label="Port" placeholder="8080 or 8000:8100" value={port} onChange={(e) => { setPort(e.target.value); untick(); reset(); }} className={clsx(field, "w-44 placeholder:text-slate-500")} />
+          <select aria-label="Protocol" value={protocol} onChange={(e) => { setProtocol(e.target.value as "tcp" | "udp"); untick(); reset(); }} className={field}>
             <option value="tcp">TCP</option><option value="udp">UDP</option>
           </select>
-          <input aria-label="Only from" placeholder="only from (optional), 192.168.1.0/24" value={source} onChange={(e) => { setSource(e.target.value); reset(); }} className={clsx(field, "min-w-48 flex-1 placeholder:text-slate-500")} />
+          <input aria-label="Only from" placeholder="only from (optional), 192.168.1.0/24" value={source} onChange={(e) => { setSource(e.target.value); untick(); reset(); }} className={clsx(field, "min-w-48 flex-1 placeholder:text-slate-500")} />
         </>}
         <Button disabled={!req || plan.isPending || apply.isPending} onClick={() => req && plan.mutate(req)}>Review</Button>
       </div>
@@ -786,7 +789,7 @@ export function FirewallControls({ nodeId, data, inv }: { nodeId: number; data: 
       )}
       <LatestChange nodeId={nodeId} />
       {plan.error && <PlanError error={plan.error} />}
-      {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => req && apply.mutate(req)} />}
+      {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => { if (req) { apply.mutate(req); untick(); } }} />}
       <ChangeOutcome result={apply.data} error={apply.error} />
     </Card>
   );
