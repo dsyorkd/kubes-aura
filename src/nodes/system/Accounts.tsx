@@ -65,7 +65,7 @@ function UserRow({ u, data, canChange, onStart }: { u: AccountUser; data: Accoun
   return (
     <li className="border-b border-slate-800 py-3 last:border-0" data-testid={`user-${u.name}`}>
       <p className="text-sm"><span className="font-mono text-slate-100">{u.name}</span>
-        <span className="ml-2 text-slate-400">{u.uid} · {userState(u)} · {passwordText(u)}{u.sudo ? " · sudo" : ""}</span></p>
+        <span className="ml-2 text-slate-400">{u.uid ?? 0} · {userState(u)} · {passwordText(u)}{u.sudo ? " · sudo" : ""}</span></p>
       {(u.comment || u.home) && <p className="text-xs text-slate-500">{u.comment}{u.comment && u.home ? " · " : ""}{u.home}{u.home && !u.home_exists ? " (missing)" : ""}</p>}
       <p className="text-xs text-slate-400">Shell {u.shell || "none"} · groups {(u.groups ?? []).join(", ") || "none"}</p>
       {(u.warnings ?? []).map((w) => <p key={w} className="text-xs text-amber-300">{w}</p>)}
@@ -96,7 +96,7 @@ function GroupRow({ g, canChange, onStart }: { g: AccountGroup; canChange: boole
   const members = [...(g.members ?? []), ...(g.primary_of ?? [])];
   return (
     <li className="flex flex-wrap items-center gap-2 border-b border-slate-800 py-2 text-sm last:border-0">
-      <span className="font-mono text-slate-100">{g.name}</span><span className="text-slate-500">{g.gid}</span>
+      <span className="font-mono text-slate-100">{g.name}</span><span className="text-slate-500">{g.gid ?? 0}</span>
       <span className="text-slate-400">{members.length ? members.join(", ") : "no members"}</span>
       {canChange && !g.system && <Button variant="outline" onClick={() => onStart(accountRequest("delete_group", { name: g.name }, false))}>Delete…</Button>}
     </li>

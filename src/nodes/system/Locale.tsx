@@ -34,7 +34,7 @@ export function LocaleView({ nodeId, data }: { nodeId: number; data: LocaleRespo
     <div className="space-y-4">
       <Card title="Language and keyboard">
         {(data.warnings ?? []).map((w) => <p key={w} className="text-sm text-amber-300">{w}</p>)}
-        {data.known === false ? <Empty>This node's language and keyboard could not be read.</Empty> : (
+        {!data.known ? <Empty>This node's language and keyboard could not be read.</Empty> : (
           <dl className="grid grid-cols-[10rem_1fr] gap-y-1 text-sm">
             <dt className="text-slate-400">System language</dt><dd className="font-mono text-slate-100">{setting(data.lang)}</dd>
             <dt className="text-slate-400">Console keyboard</dt><dd className="font-mono text-slate-100">{setting(data.keymap)}</dd>
@@ -45,7 +45,7 @@ export function LocaleView({ nodeId, data }: { nodeId: number; data: LocaleRespo
         {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => { if (req) apply.mutate(req); }} />}
         <ChangeOutcome result={apply.data} error={apply.error} />
       </Card>
-      {data.known !== false && data.can_change !== false && (
+      {!!data.known && !!data.can_change && (
         <Card title="Change the language">
           {(data.locales?.length ?? 0) === 0 ? <Empty>No languages are generated on this node.</Empty> : (
             <div className="flex flex-wrap items-center gap-2">
@@ -59,7 +59,7 @@ export function LocaleView({ nodeId, data }: { nodeId: number; data: LocaleRespo
           <p className="mt-2 text-xs text-slate-500">Only languages already generated on the node are listed.</p>
         </Card>
       )}
-      {data.known !== false && data.can_change !== false && canKeymap && (
+      {!!data.known && !!data.can_change && canKeymap && (
         <Card title="Change the console keyboard">
           <div className="flex flex-wrap items-center gap-2">
             <select aria-label="Keyboard layout" value={keymap} onChange={(e) => setKeymap(e.target.value)} className={field}>

@@ -387,7 +387,7 @@ export function DiskHealthView({ data, action }: { data: DiskHealthResponse; act
           { header: "Health", cell: (d) => <StatusBadge status={VERDICT_TONE[d.verdict] ?? "pending"} label={d.verdict} /> },
           { header: "Temperature", cell: (d) => (d.temperature_c ? `${d.temperature_c} °C` : "–") },
           { header: "Powered on", cell: (d) => (d.power_on_hours ? `${Math.round(d.power_on_hours / 24)} days` : "–") },
-          { header: "Wear", cell: (d) => (d.percent_used != null && d.percent_used >= 0 ? `${d.percent_used}% used` : "–") },
+          { header: "Wear", cell: (d) => ((d.percent_used ?? 0) >= 0 ? `${d.percent_used ?? 0}% used` : "–") },
           { header: "Notes", cell: (d) => (d.notes ?? []).join("; ") || "–" },
         ]} />
       )}
@@ -1188,7 +1188,7 @@ export function AutoUpdatesControl({ nodeId, data }: { nodeId: number; data?: Se
       {known && (
         <div className="mt-3 flex gap-2">
           <Button disabled={plan.isPending || apply.isPending || data?.enabled === true} onClick={() => start(true)}>Turn on</Button>
-          <Button variant="outline" disabled={plan.isPending || apply.isPending || data?.enabled === false} onClick={() => start(false)}>Turn off</Button>
+          <Button variant="outline" disabled={plan.isPending || apply.isPending || !data?.enabled} onClick={() => start(false)}>Turn off</Button>
         </div>
       )}
       {plan.error && <PlanError error={plan.error} />}

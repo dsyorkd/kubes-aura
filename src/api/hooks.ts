@@ -152,10 +152,10 @@ export const useWifi = (nodeId: number) =>
   });
 
 export interface AccountUser {
-  name: string; uid: number; gid: number; comment?: string; home?: string; shell?: string; groups?: string[];
+  name: string; uid?: number; gid?: number; comment?: string; home?: string; shell?: string; groups?: string[];
   password?: "set" | "locked" | "none" | "empty" | "unknown"; login?: boolean; sudo?: boolean; home_exists?: boolean; system?: boolean; disabled?: boolean; warnings?: string[];
 }
-export interface AccountGroup { name: string; gid: number; members?: string[]; primary_of?: string[]; system?: boolean }
+export interface AccountGroup { name: string; gid?: number; members?: string[]; primary_of?: string[]; system?: boolean }
 export interface AccountsResponse { known?: boolean; can_change?: boolean; sudo_group?: string; shells?: string[]; users?: AccountUser[]; groups?: AccountGroup[]; warnings?: string[]; truncated?: boolean }
 
 /** The node's users and groups, with no password hash (admins only). */

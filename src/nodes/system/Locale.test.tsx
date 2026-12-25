@@ -35,4 +35,12 @@ describe("language and keyboard", () => {
     expect(h).toContain("could not be read");
     expect(h).not.toContain("Change the language");
   });
+  it("treats flags the node left out as false, so a node without localectl shows no empty lists", () => {
+    const h = html({ warnings: ["localectl is not available here"] });
+    expect(h).toContain("could not be read");
+    expect(h).not.toContain("not set");
+    expect(h).not.toContain("Change the language");
+    const noChange = html({ known: true, lang: "C.UTF-8" });
+    expect(noChange).not.toContain("Change the language");
+  });
 });
