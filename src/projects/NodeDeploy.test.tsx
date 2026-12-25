@@ -5,6 +5,7 @@ import type { PiNode } from "@/api/types";
 import { appStatusQuery } from "@/api/hooks";
 import NodeDeploy from "./NodeDeploy";
 import { buildOf, stopWaiting } from "./buildState";
+import { clearSetupHanded, dropAdminHandover, guardUnload, markSetupHanded, setupWasHanded } from "./setupFlag";
 import { APPS_OF, partsFrom } from "./nodeBuild";
 
 vi.mock("@/auth/AuthContext", () => ({ useAuth: () => ({ can: () => true }) }));
@@ -106,5 +107,78 @@ describe("NodeDeploy with a database and no web server", () => {
   });
   it("shows nothing of the kind when there is no database", () => {
     expect(seen(false)).not.toContain("The web server was not started");
+  });
+});
+
+describe("NodeDeploy with WordPress already set up by the node", () => {
+  const running = (message?: string) => html((qc) => {
+    for (const app of APPS_OF.web) for (const n of [1, 2]) {
+      const there = (app === "mariadb" && n === 2) || ((app === "wordpress" || app === "loadbalancer") && n === 1);
+      qc.setQueryData(appStatusQuery(n, app).queryKey, {
+        phase: there ? "running" : "not_deployed",
+        endpoints: there ? [{ name: "web", port: app === "loadbalancer" ? 8085 : 8082, protocol: "tcp" }] : [],
+        message: there && app === "wordpress" ? message : undefined,
+      });
+    }
+  });
+  beforeEach(() => { stopWaiting("web"); buildOf("web").shownAdminPassword = null; buildOf("web").setupDone = false; clearSetupHanded("web"); });
+
+  it("after a reload with no password in memory, says what is true instead of asking to finish the setup", () => {
+    markSetupHanded("web"); // what survives a reload; the password does not
+    const out = running();
+    expect(out).toContain("already set up");
+    expect(out).toContain("remove the web server and its data and build again");
+    expect(out).toContain("Open the site");
+    expect(out).not.toContain("finish WordPress setup");
+    expect(out).not.toContain("Finish the WordPress setup yourself");
+  });
+  it("still asks the owner to finish the setup when it was never handed over", () => {
+    const out = running();
+    expect(out).toContain("Open the site and finish WordPress setup");
+    expect(out).toContain("Finish the WordPress setup yourself");
+    expect(out).not.toContain("remove the web server and its data and build again");
+  });
+  it("leaves no way to lose the password unwarned: the browser is asked to confirm until it is saved", () => {
+    const added: string[] = [];
+    const removed: string[] = [];
+    vi.stubGlobal("window", { addEventListener: (t: string) => added.push(t), removeEventListener: (t: string) => removed.push(t) });
+    try {
+      const stop = guardUnload();
+      expect(added).toEqual(["beforeunload"]);
+      stop();
+      expect(removed).toEqual(["beforeunload"]);
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it("shows the password while the node says the setup went through", () => {
+    const b = buildOf("web");
+    b.shownAdminPassword = "AdminPass1234567890";
+    b.setupDone = true;
+    markSetupHanded("web");
+    const out = running();
+    expect(out).toContain("WordPress administrator password");
+    expect(out).toContain("AdminPass1234567890");
+  });
+  it("hides the password box when the node says the setup failed or was taken", () => {
+    const b = buildOf("web");
+    b.shownAdminPassword = "AdminPass1234567890";
+    b.setupDone = true;
+    for (const message of ["The app is running but its first-time setup was not finished by Pi Controller: x. Finish it yourself right away.", "the site was already set up by someone else; check its administrators"]) {
+      const out = running(message);
+      expect(out).not.toContain("AdminPass1234567890");
+      expect(out).not.toContain("WordPress administrator password");
+      expect(out).toContain(message.slice(0, 30));
+    }
+  });
+  it("forgets the password and the handed-over mark when an older agent set nothing up", () => {
+    const b = buildOf("web");
+    b.shownAdminPassword = "AdminPass1234567890";
+    b.setupDone = true;
+    markSetupHanded("web");
+    dropAdminHandover(b, "web");
+    expect(b.shownAdminPassword).toBeNull();
+    expect(b.setupDone).toBe(false);
+    expect(setupWasHanded("web")).toBe(false);
+    expect(running()).not.toContain("AdminPass1234567890");
+    expect(running()).toContain("Open the site and finish WordPress setup");
   });
 });

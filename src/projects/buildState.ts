@@ -6,6 +6,10 @@ export interface Build {
   pending: { parts: NodePart[]; settings: BuildSettings } | null;
   /** The generated database password, shown once; kept in memory only, never in storage. */
   shownPassword: string | null;
+  /** The generated WordPress administrator password, shown once; memory only. */
+  shownAdminPassword: string | null;
+  /** True when WordPress's setup was handed to the node, false when the person must finish it (or an agent was too old). */
+  setupDone: boolean;
   /** Parts whose node still has data from an earlier build and refused to deploy over it until a choice is made. */
   refused: Set<string>;
   /** What the person chose to do with that data. */
@@ -21,7 +25,7 @@ const builds = new Map<string, Build>();
 export function buildOf(projectId: string): Build {
   let b = builds.get(projectId);
   if (!b) {
-    b = { pending: null, shownPassword: null, refused: new Set(), dataChoice: null };
+    b = { pending: null, shownPassword: null, shownAdminPassword: null, setupDone: false, refused: new Set(), dataChoice: null };
     builds.set(projectId, b);
   }
   return b;

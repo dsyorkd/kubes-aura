@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AppStatus, PiNode } from "@/api/types";
 import { PROJECTS, layoutComponents } from "./catalog";
-import { buildProblems, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, removalOrder, settingsFor, siteUrl, webOnlySettings, withoutBindAddress, type BuildSettings, type NodePart, type PartApp, type Phases } from "./nodeBuild";
+import { buildProblems, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, removalOrder, settingsFor, siteUrl, webOnlySettings, withoutBindAddress, withoutSetupSettings, type BuildSettings, type NodePart, type PartApp, type Phases } from "./nodeBuild";
 import { planOnNodes } from "./placement";
 
 const GB = 1024 ** 3;
@@ -261,5 +261,25 @@ describe("a web server added to a database that is already there", () => {
   it("points at the database's address with the typed password", () => {
     const db = { key: "mariadb-1", app: "mariadb", label: "database", node: { id: 1, name: "n1", ip_address: "10.0.0.1" } } as NodePart;
     expect(webOnlySettings(db, { database: "app", user: "app", webPort: "8082" }, "typedpass1")).toEqual({ db_host: "10.0.0.1", db_name: "app", db_user: "app", db_password: "typedpass1", web_port: "8082" });
+  });
+});
+
+describe("WordPress setup on deploy", () => {
+  const withAdmin: BuildSettings = { ...s, adminPassword: "AdminPass123" };
+  it("hands the first web server an administrator password and tells the others to leave the setup alone", () => {
+    expect(settingsFor(four.find((p) => p.key === "wordpress-1")!, four, withAdmin)).toMatchObject({ admin_password: "AdminPass123", admin_user: "admin" });
+    const second = settingsFor(four.find((p) => p.key === "wordpress-2")!, four, withAdmin);
+    expect(second).toMatchObject({ site_setup: "skip" });
+    expect(second).not.toHaveProperty("admin_password");
+  });
+  it("sends no setup settings when no password was made, as before", () => {
+    const first = settingsFor(four.find((p) => p.key === "wordpress-1")!, four, s);
+    expect(first).not.toHaveProperty("admin_password");
+    expect(first).not.toHaveProperty("site_setup");
+  });
+  it("drops only the setup settings for an agent that does not know them", () => {
+    const given = { db_host: "10.0.0.4", admin_password: "x", admin_user: "admin", site_setup: "skip", web_port: "8082" };
+    expect(withoutSetupSettings(given, new Error('unknown setting "admin_password" for wordpress'))).toEqual({ db_host: "10.0.0.4", web_port: "8082" });
+    expect(withoutSetupSettings(given, new Error("port is already allocated"))).toBeNull();
   });
 });

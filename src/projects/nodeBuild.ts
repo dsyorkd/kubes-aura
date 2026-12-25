@@ -117,6 +117,11 @@ export interface BuildSettings {
     reach?: "auto" | "all";
   /** Grafana dashboard as JSON text. */
   dashboard?: string;
+  /**
+   * Password for WordPress's administrator. With it the node finishes the site's setup itself, so the setup page is
+   * never open to whoever finds it first. Only the first web server gets it; the others share its database.
+   */
+  adminPassword?: string;
 }
 
 /** The settings the agent needs to deploy one part. */
@@ -147,6 +152,18 @@ export function withoutBindAddress(settings: Record<string, string>, error: unkn
   return rest;
 }
 
+/**
+ * For an agent from before WordPress setup was finished on deploy: the same settings without the setup ones, or null
+ * when the error is about something else. The site is then open until its owner finishes the setup page.
+ */
+export function withoutSetupSettings(settings: Record<string, string>, error: unknown): Record<string, string> | null {
+  const text = error instanceof Error ? error.message : String(error ?? "");
+  if (!/unknown setting.*(admin_password|admin_user|site_setup)/i.test(text)) return null;
+  const rest = { ...settings };
+  delete rest.admin_password; delete rest.admin_user; delete rest.site_setup;
+  return rest;
+}
+
 function baseSettingsFor(part: NodePart, all: NodePart[], s: BuildSettings): Record<string, string> {
   if (part.app === "mariadb") {
     const dbs = all.filter((p) => p.app === "mariadb");
@@ -156,7 +173,12 @@ function baseSettingsFor(part: NodePart, all: NodePart[], s: BuildSettings): Rec
   }
   if (part.app === "wordpress") {
     const db = all.find((p) => p.app === "mariadb"); // the primary, when there are two
-    return { db_host: db?.node.ip_address ?? "", db_name: s.database, db_user: s.user, db_password: s.password, web_port: s.webPort };
+    const out: Record<string, string> = { db_host: db?.node.ip_address ?? "", db_name: s.database, db_user: s.user, db_password: s.password, web_port: s.webPort };
+    if (s.adminPassword) {
+      const first = all.find((p) => p.app === "wordpress");
+      if (first?.key === part.key) { out.admin_password = s.adminPassword; out.admin_user = "admin"; } else out.site_setup = "skip";
+    }
+    return out;
   }
   if (part.app === "nodeexporter") return { web_port: s.exporterPort ?? "19100" };
   if (part.app === "prometheus") {
