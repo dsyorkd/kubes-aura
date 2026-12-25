@@ -9,11 +9,13 @@ import { Button, Card, CodeBlock, DataTable, Empty, ErrorState, Loading, StatusB
 import { BootLineCard } from "./BootLine";
 import { PiConfigCard } from "./PiConfig";
 import { SysctlCard } from "./Sysctl";
+import { JobsCard } from "./Jobs";
+import { LogsCard } from "./Logs";
 import { SensorsCard } from "./Sensors";
 import { Fail2banControls } from "./Fail2ban";
 import type { BlockDevice, ServiceEntry, SystemInventory } from "./types";
 
-const SECTIONS = ["Storage", "Services", "Updates", "Time and DNS", "Firewall", "SSH", "Security", "Sensors", "Kernel", "Boot", "Power"] as const;
+const SECTIONS = ["Storage", "Services", "Updates", "Time and DNS", "Firewall", "SSH", "Security", "Sensors", "Kernel", "Boot", "Jobs", "Logs", "Power"] as const;
 type Section = (typeof SECTIONS)[number];
 
 /** The node's operating system, read live from its agent. Read only for now. */
@@ -49,7 +51,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
         )}
       </Card>
       <nav className="flex gap-1 border-b border-slate-700/60" aria-label="System sections">
-        {SECTIONS.filter((s) => (s !== "Firewall" && s !== "SSH" && s !== "Security" && s !== "Sensors" && s !== "Kernel" && s !== "Boot" && s !== "Power") || (s === "Sensors" ? can("operator") : can("admin"))).map((s) => (
+        {SECTIONS.filter((s) => (s !== "Firewall" && s !== "SSH" && s !== "Security" && s !== "Sensors" && s !== "Kernel" && s !== "Boot" && s !== "Jobs" && s !== "Logs" && s !== "Power") || (s === "Sensors" ? can("operator") : can("admin"))).map((s) => (
           <button key={s} type="button" onClick={() => setSection(s)} aria-current={s === section}
             className={clsx("px-3 py-2 text-sm", s === section ? "border-b-2 border-indigo-400 text-slate-100" : "text-slate-400 hover:text-slate-200")}>
             {s}{s === "Updates" && (inv.updates?.length ?? 0) > 0 ? ` (${inv.updates!.length})` : ""}
@@ -65,6 +67,8 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
       {section === "Sensors" && can("operator") && <SensorsCard nodeId={nodeId} />}
       {section === "Kernel" && can("admin") && <SysctlCard nodeId={nodeId} />}
       {section === "Boot" && can("admin") && <><BootLineCard nodeId={nodeId} /><PiConfigCard nodeId={nodeId} /></>}
+      {section === "Jobs" && can("admin") && <JobsCard nodeId={nodeId} />}
+      {section === "Logs" && can("admin") && <LogsCard nodeId={nodeId} />}
       {section === "Power" && can("admin") && <PowerCard nodeId={nodeId} />}
       {section === "Time and DNS" && <><TimeAndDns inv={inv} />{can("admin") && <SystemChanges nodeId={nodeId} inv={inv} />}</>}
     </div>
