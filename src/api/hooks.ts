@@ -758,6 +758,24 @@ export const useStorageLayout = (nodeId: number, enabled: boolean) =>
     retry: false,
   });
 
+export interface PiBootloaderInfo { installed?: boolean; known?: boolean; update_available?: boolean; current?: string; latest?: string; release?: string; frozen?: boolean; detail?: string }
+export interface FirmwareDeviceInfo { name?: string; id?: string; version?: string; vendor?: string; updatable?: boolean; update_version?: string; update_summary?: string }
+export interface FirmwareResponse {
+  platform?: string; model?: string; vendor?: string; bios_vendor?: string; bios_version?: string; bios_date?: string; efi?: boolean;
+  pi?: PiBootloaderInfo; fwupd_installed?: boolean; fwupd_known?: boolean; devices?: FirmwareDeviceInfo[]; updates_available?: number;
+  throttle_known?: boolean; under_voltage_now?: boolean; under_voltage_seen?: boolean; truncated?: boolean; warnings?: string[];
+}
+
+/** The node's firmware: BIOS or UEFI, a Pi's bootloader, and what fwupd knows (admins only, read only). */
+export const useFirmware = (nodeId: number) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "firmware"],
+    queryFn: () => api.get<FirmwareResponse>(`/nodes/${nodeId}/system/firmware`),
+    enabled: valid(nodeId),
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+
 export interface ProcessInfoRow { pid?: number; ppid?: number; user?: string; state?: string; name?: string; cmdline?: string; rss_kb?: number; cpu_ticks?: number; threads?: number }
 export interface ProcessesResponse { known?: boolean; processes?: ProcessInfoRow[]; total?: number; truncated?: boolean; warnings?: string[]; read?: number; incomplete?: boolean }
 
