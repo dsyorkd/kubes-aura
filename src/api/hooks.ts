@@ -96,7 +96,7 @@ export const useSSH = (nodeId: number) =>
   });
 
 export interface SecurityAutoUpdates { tool?: string; installed?: boolean; enabled?: boolean; known?: boolean; detail?: string; installs?: "security" | "all" | "listed" | "unknown"; origins?: string[] }
-export interface SecurityJail { name: string; currently_banned?: number; total_banned?: number; currently_failed?: number; banned_ips?: string[]; banned_truncated?: boolean }
+export interface SecurityJail { name: string; currently_banned?: number; total_banned?: number; currently_failed?: number; banned_ips?: string[]; banned_truncated?: boolean; ban_seconds?: number; find_seconds?: number; max_retry?: number; settings_known?: boolean; settings_ours?: string[] }
 export interface SecurityFail2ban { installed?: boolean; active?: boolean; known?: boolean; jails?: SecurityJail[]; other_tool?: string; detail?: string }
 export interface SecurityMAC { system?: string; mode?: string; profiles_enforce?: number; profiles_complain?: number; known?: boolean; detail?: string }
 export interface SecurityFailedLogin { user: string; source: string; count?: number; last?: string }
@@ -281,7 +281,7 @@ export interface SystemChangeRequest {
   firewall_action?: "allow" | "deny" | "remove" | "enable" | "disable"; firewall_port?: string; firewall_protocol?: "tcp" | "udp"; firewall_source?: string; firewall_backend?: string;
   ssh_action?: "set" | "close_old_ports" | "add_key" | "remove_key"; ssh_password_auth?: "yes" | "no"; ssh_root_login?: "no" | "prohibit-password"; ssh_port?: string;
   ssh_user?: string; ssh_key?: string; ssh_fingerprint?: string;
-  security_action?: "auto_updates" | "fail2ban_ban" | "fail2ban_unban"; security_enabled?: "yes" | "no"; security_jail?: string; security_ip?: string;
+  security_action?: "auto_updates" | "fail2ban_ban" | "fail2ban_unban" | "fail2ban_set" | "fail2ban_reset"; jail_setting?: "bantime" | "findtime" | "maxretry"; jail_value?: string; security_enabled?: "yes" | "no"; security_jail?: string; security_ip?: string;
   sysctl_action?: "set" | "remove"; sysctl_key?: string; sysctl_value?: string; ack_risk?: boolean;
   wifi_action?: "connect" | "use_saved"; wifi_ssid?: string; wifi_passphrase?: string; wifi_security?: "open" | "wpa-psk" | "sae"; wifi_hidden?: boolean; wifi_profile?: string;
   account_action?: "create_user" | "delete_user" | "disable_user" | "enable_user" | "set_shell" | "add_to_group" | "remove_from_group" | "set_sudo" | "create_group" | "delete_group";
