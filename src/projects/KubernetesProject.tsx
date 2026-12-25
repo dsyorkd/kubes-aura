@@ -7,7 +7,7 @@ import type { Cluster, PiNode } from "@/api/types";
 import { useAuth } from "@/auth/AuthContext";
 import { Button, Card, ErrorState, Field, LinkButton, Loading, inputClass } from "@/components/ui";
 import {
-  PRESETS, emptyPlan, freeNodes, nextAction, nodesNeeded, planProblems, progressPercent, serversOf, suggestPlan, type Plan, type Preset,
+  PRESETS, emptyPlan, freeNodes, nextAction, nodesNeeded, planProblems, plannedNodes, progressPercent, serversOf, suggestPlan, type Action, type Plan, type Preset,
 } from "./plan";
 import Topology, { type Slot } from "./Topology";
 import { GB } from "./format";
@@ -30,13 +30,6 @@ function loadSaved(): Saved | null {
 const describe = (n: PiNode) => `${n.name} · ${n.memory ? `${Math.round(n.memory / GB)} GB` : "? GB"} · ${n.ip_address}`;
 
 /** Build a Kubernetes cluster: choose a layout, choose nodes, review, watch it build, then try it. */
-/** Each node is told to join by this page, so with more than one node the page has to stay open until they have. */
-export function leaveNote(nodeCount: number): string {
-  return nodeCount > 1
-    ? "Keep this page open while it works: this page sends each node its turn to join, so closing it stops the remaining nodes from joining."
-    : "You can leave the page while it works.";
-}
-
 export default function KubernetesProject() {
   const nodesQ = useNodes();
   const clustersQ = useClusters();
@@ -230,7 +223,7 @@ function ReviewStep({ preset, plan, setPlan, nodes, clusters, onBack, onBuild }:
           <input className={inputClass} value={plan.name} maxLength={63} onChange={(e) => setPlan({ ...plan, name: e.target.value.trim() })} />
         </Field>
         <p>
-          This installs K3s, a small Kubernetes, on {1 + plan.extraServers.length + plan.workers.length} {1 + plan.extraServers.length + plan.workers.length === 1 ? "node" : "nodes"}{plan.extraServers.length > 0 ? ", with a control plane that keeps working if one server fails" : ""}. It downloads from the internet and takes a few minutes. {leaveNote(1 + plan.extraServers.length + plan.workers.length)}
+          This installs K3s, a small Kubernetes, on {1 + plan.extraServers.length + plan.workers.length} {1 + plan.extraServers.length + plan.workers.length === 1 ? "node" : "nodes"}{plan.extraServers.length > 0 ? ", with a control plane that keeps working if one server fails" : ""}. It downloads from the internet and takes a few minutes. You can close this page while it works: the controller carries on and the page shows where it got to when you come back.
         </p>
         {problems.length > 0 && <ul className="space-y-1 text-amber-800 dark:text-amber-300" role="status">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
         {!can("operator") && <p className="text-slate-500">Building needs the operator role. Ask an admin, or sign in as one.</p>}
@@ -262,12 +255,19 @@ function BuildStep({ plan, onCreated, onDone }: { plan: Plan; onCreated: (id: nu
   useEffect(() => {
     if (!action || fired.current === key) return;
     fired.current = key;
-    if (action.kind === "create") create.mutate({ name: plan.name, description: "Built with the Kubernetes project" }, { onSuccess: (c) => onCreated(c.id) });
+    if (action.kind === "create") create.mutate({ name: plan.name, description: "Built with the Kubernetes project", nodes: plannedNodes(plan), start: true }, { onSuccess: (c) => onCreated(c.id) });
     else if (action.kind === "bootstrap") bootstrap.mutate({ clusterId: action.clusterId, nodeId: action.nodeId, ha: action.ha });
     else if (action.kind === "join") provision.mutate({ id: action.nodeId, clusterId: action.clusterId, role: action.role });
     else if (action.kind === "done") onDone();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
+
+  function retry(r: NonNullable<Extract<Action, { kind: "failed" }>["retry"]>) {
+    fired.current = "";
+    setRetries((n) => n + 1);
+    if (r.kind === "bootstrap") bootstrap.mutate({ clusterId: r.clusterId, nodeId: r.nodeId, ha: r.ha });
+    else provision.mutate({ id: r.nodeId, clusterId: r.clusterId, role: r.role });
+  }
 
   if (!loaded) return <Loading />;
   const pct = progressPercent(plan, clusters, nodes);
@@ -287,7 +287,7 @@ function BuildStep({ plan, onCreated, onDone }: { plan: Plan; onCreated: (id: nu
         {failed && (
           <div role="alert" className="space-y-3 rounded-md bg-red-50 p-3 text-red-800 dark:bg-red-950 dark:text-red-200">
             <p>{failed.reason}</p>
-            {failed.retry && <Button onClick={() => { fired.current = ""; setRetries((r) => r + 1); bootstrap.mutate({ clusterId: failed.retry!.clusterId, nodeId: failed.retry!.nodeId, ha: failed.retry!.ha }); }}>Try again</Button>}
+            {failed.retry && <Button onClick={() => retry(failed.retry!)}>Try again</Button>}
           </div>
         )}
         {lastError && (
