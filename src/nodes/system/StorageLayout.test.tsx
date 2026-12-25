@@ -49,6 +49,13 @@ describe("storage layout", () => {
     expect(renderToString(<StorageLayoutView data={{ raid_known: true }} />)).toContain("No software RAID arrays");
     expect(renderToString(<StorageLayoutView data={{}} />)).toContain("LVM tools are not installed");
   });
+  it("does not say LVM was not looked for when the node says it could not read it", () => {
+    const read = renderToString(<StorageLayoutView data={{ lvm_installed: true, warnings: ["LVM: the tools did not answer in time"] }} />);
+    expect(read).toContain("LVM was not read: see the note above");
+    expect(read).not.toContain("so the LVM tools were not run");
+    const unrelated = renderToString(<StorageLayoutView data={{ lvm_installed: true, warnings: ["/dev/sdb: not read"] }} />);
+    expect(unrelated).toContain("so the LVM tools were not run");
+  });
   it("treats missing numbers as zero", () => {
     expect(sizeText(undefined)).toBe("–");
     expect(raidProgressText({ sync_action: "resync" })).toBe("resync 0.0%");

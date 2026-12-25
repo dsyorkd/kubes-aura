@@ -46,7 +46,11 @@ function DiskCard({ d }: { d: StorageDiskInfo }) {
 
 function LvmCard({ data }: { data: StorageLayout }) {
   if (!data.lvm_installed) return <Card title="LVM"><Empty>The LVM tools are not installed on this node.</Empty></Card>;
-  if (!data.lvm_known) return <Card title="LVM"><Empty>No LVM volumes were seen on this node, so the LVM tools were not run.</Empty></Card>;
+  if (!data.lvm_known) {
+    // The node says why LVM was not read when it could not; only without such a note was LVM not looked for.
+    const noted = (data.warnings ?? []).some((w) => /lvm/i.test(w));
+    return <Card title="LVM"><Empty>{noted ? "LVM was not read: see the note above." : "No LVM volumes were seen on this node, so the LVM tools were not run."}</Empty></Card>;
+  }
   return (
     <Card title="LVM">
       <ul className="space-y-1 text-sm">

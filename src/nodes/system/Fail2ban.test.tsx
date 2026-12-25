@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { jailResetRequest, jailSetRequest, secondsText } from "./Fail2ban";
+import { jailResetRequest, jailSetRequest, planNeedsTick, secondsText } from "./Fail2ban";
 
 describe("fail2ban jail settings", () => {
   it("sends one number of one jail", () => {
@@ -18,5 +18,15 @@ describe("fail2ban jail settings", () => {
     expect(secondsText(7200)).toBe("2 hours");
     expect(secondsText(86400)).toBe("1 day");
     expect(secondsText(-1)).toBe("permanent");
+  });
+});
+
+describe("the confirmation tick for a jail setting", () => {
+  it("is shown when the node sets needs_ack, or when an older node only says it in a warning, and not otherwise", () => {
+    expect(planNeedsTick({ needs_ack: true, warnings: [] })).toBe(true);
+    expect(planNeedsTick({ warnings: ["Bans last a year. If you accept this, tick the box and apply."] })).toBe(true);
+    expect(planNeedsTick({ warnings: ["Nothing else uses this jail."] })).toBe(false);
+    expect(planNeedsTick({})).toBe(false);
+    expect(planNeedsTick(undefined)).toBe(false);
   });
 });
