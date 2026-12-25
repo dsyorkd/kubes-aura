@@ -18,6 +18,8 @@ describe("access control", () => {
     expect(activeText("selinux")).toContain("SELinux");
     expect(activeText("apparmor")).toContain("AppArmor");
     expect(activeText(undefined)).toContain("No SELinux or AppArmor");
+    expect(activeText(undefined, false)).toBe("Which security module is active could not be read.");
+    expect(activeText("selinux", false)).toContain("SELinux");
   });
   it("shows SELinux modes, the permissive warning, denials, port labels and booleans", () => {
     const h = renderToString(<AccessControlView data={se} />);
@@ -42,6 +44,12 @@ describe("access control", () => {
     expect(h).toContain("They could not be read");
     expect(h).toContain("module list could not be read");
     expect(renderToString(<AccessControlView data={{ apparmor: { present: true } }} />)).toContain("profile list could not be read");
-    expect(renderToString(<AccessControlView data={{}} />)).toContain("No SELinux or AppArmor");
+    // The node did not say: nothing is claimed about what is enforcing.
+    const unknown = renderToString(<AccessControlView data={{}} />);
+    expect(unknown).toContain("Which security module is active could not be read.");
+    expect(unknown).not.toContain("No SELinux or AppArmor");
+    // The node read the kernel's list and it holds neither module.
+    const none = renderToString(<AccessControlView data={{ lsm_known: true, lsms: ["yama"] }} />);
+    expect(none).toContain("No SELinux or AppArmor is active on this node.");
   });
 });

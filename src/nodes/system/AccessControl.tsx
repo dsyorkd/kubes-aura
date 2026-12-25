@@ -1,11 +1,13 @@
 import { useAccessControl, type AccessControlResponse, type AppArmorInfo, type SelinuxInfo } from "@/api/hooks";
 import { Card, Empty, ErrorState } from "@/components/ui";
-import { isAgentTooOld } from "./NodeSystem";
+import { AgentTooOld, isAgentTooOld } from "./NodeSystem";
 
 /** What is enforcing access rules, in words. */
-export function activeText(a?: string): string {
+export function activeText(a?: string, known = true): string {
   if (a === "selinux") return "SELinux is the active security module.";
   if (a === "apparmor") return "AppArmor is the active security module.";
+  // "None is active" is said only when the node told us the kernel's list; otherwise it is not known.
+  if (!known) return "Which security module is active could not be read.";
   return "No SELinux or AppArmor is active on this node.";
 }
 
@@ -54,7 +56,7 @@ export function AccessControlView({ data }: { data: AccessControlResponse }) {
     <div className="space-y-4">
       {(data.warnings ?? []).map((w) => <p key={w} className="text-sm text-amber-300">{w}</p>)}
       <Card title="Security modules">
-        <p className="text-sm text-slate-200">{activeText(data.active)}</p>
+        <p className="text-sm text-slate-200">{activeText(data.active, data.lsm_known === true)}</p>
         <p className="text-xs text-slate-400">{!data.lsm_known ? "The kernel's module list could not be read." : `Kernel modules: ${(data.lsms ?? []).join(", ") || "none"}`}</p>
       </Card>
       {data.selinux?.present && <SelinuxCard s={data.selinux} />}
@@ -67,7 +69,7 @@ export function AccessControlView({ data }: { data: AccessControlResponse }) {
 export function AccessControlCard({ nodeId }: { nodeId: number }) {
   const q = useAccessControl(nodeId);
   if (q.isLoading) return <Card title="Access control"><Empty>Reading the access control state…</Empty></Card>;
-  if (isAgentTooOld(q.error)) return null;
+  if (isAgentTooOld(q.error)) return <AgentTooOld />;
   if (q.error || !q.data) return <Card title="Access control"><ErrorState error={q.error ?? new Error("No answer")} /></Card>;
   return <AccessControlView data={q.data} />;
 }
