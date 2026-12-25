@@ -242,7 +242,7 @@ export function usePreviewPackages(nodeId: number) {
 }
 
 export interface SystemChangeRequest {
-  kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount" | "firewall" | "ssh" | "security" | "sysctl";
+  kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount" | "firewall" | "ssh" | "security" | "sysctl" | "hosts";
   hostname?: string; timezone?: string; ntp_servers?: string[]; dns_servers?: string[]; dns_search?: string[]; allow_netboot?: boolean;
   interface?: string; ipv4_method?: "dhcp" | "static"; ipv4_address?: string; ipv4_gateway?: string; allow_path?: boolean;
   storage_action?: "mount" | "unmount"; device?: string; mountpoint?: string; persist?: boolean; read_only?: boolean; allow_shared?: boolean;
@@ -251,6 +251,7 @@ export interface SystemChangeRequest {
   ssh_user?: string; ssh_key?: string; ssh_fingerprint?: string;
   security_action?: "auto_updates" | "fail2ban_ban" | "fail2ban_unban"; security_enabled?: "yes" | "no"; security_jail?: string; security_ip?: string;
   sysctl_action?: "set" | "remove"; sysctl_key?: string; sysctl_value?: string; ack_risk?: boolean;
+  hosts_action?: "add" | "remove"; hosts_ip?: string; hosts_names?: string[];
 }
 export interface SystemChangePlan { summary: string; before: string; after: string; steps: string[]; warnings: string[]; refused?: string; in_fstab?: boolean; shared_kind?: string; kept_open?: string[] }
 export interface SystemChangeResult { change_id: string; kind: string; summary: string; state: string; detail?: string; deadline?: string; can_retry_rollback?: boolean }
@@ -635,6 +636,19 @@ export interface SensorThrottle { known?: boolean; raw?: string; now?: string[];
 export interface SensorCpu { known?: boolean; current_khz?: number; min_khz?: number; max_khz?: number; governor?: string }
 export interface SensorSupply { name?: string; type?: string; status?: string; capacity_percent?: number; online?: boolean; online_known?: boolean }
 export interface SensorsResponse { readings?: SensorReading[]; throttle?: SensorThrottle; cpu?: SensorCpu; supplies?: SensorSupply[]; warnings?: string[]; pi?: boolean; truncated?: boolean }
+
+export interface HostsEntry { ip: string; names?: string[]; comment?: string; line?: number; ours?: boolean; locked?: boolean }
+export interface HostsResponse { known?: boolean; can_change?: boolean; hostname?: string; entries?: HostsEntry[]; warnings?: string[]; truncated?: boolean }
+
+/** The node's hosts file, line by line (admins only). */
+export const useHosts = (nodeId: number) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "hosts"],
+    queryFn: () => api.get<HostsResponse>(`/nodes/${nodeId}/system/hosts`),
+    enabled: valid(nodeId),
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
 
 /** Temperatures, fans, voltages, power and throttling, read live from the node (operators and up). Never changes anything. */
 export const useSensors = (nodeId: number) =>
