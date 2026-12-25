@@ -48,8 +48,15 @@ export function growable(disk: StorageDiskInfo, p: StoragePartitionInfo): boolea
 
 /** Whether the remove button is offered: not while the partition is mounted or used by something. The node decides again. */
 export function removable(p: StoragePartitionInfo): boolean {
-  return (p.mountpoints ?? []).length === 0 && (p.used_by ?? []).length === 0;
+  if ((p.mountpoints ?? []).length > 0 || (p.used_by ?? []).length > 0) return false;
+  if (KEPT_FS.includes((p.fstype ?? "").toLowerCase())) return false;
+  return !KEPT_TYPES.includes((p.type_id ?? "").toLowerCase());
 }
+
+/** File systems that mark swap, LVM, LUKS and RAID members: the node refuses these, so no button. */
+const KEPT_FS = ["swap", "lvm2_member", "crypto_luks", "linux_raid_member"];
+/** EFI system, BIOS boot (GPT GUIDs) and the DOS EFI byte. */
+const KEPT_TYPES = ["c12a7328-f81f-11d2-ba4b-b9d2d8f1aa5d", "21686148-6449-6e6f-744e-656564454649", "ef", "0xef"];
 
 /** Whole MiB from what was typed; a blank is the rest of the gap (0), anything else that is not a whole number is NaN. */
 export function mibToBytes(text: string): number {
@@ -211,10 +218,12 @@ export function PartitionChanges({ nodeId, disk }: { nodeId: number; disk: Stora
       {form && (
         <div className="mt-2 space-y-2">
           <p className="text-sm font-medium text-slate-100">{formTitle(form, disk)}</p>
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <FormFields disk={disk} form={form} onChange={edit} />
-            <Button disabled={!formComplete(form) || plan.isPending || apply.isPending} onClick={() => { apply.reset(); plan.mutate(partitionAsk(disk.path!, form)); }}>Review</Button>
-          </div>
+          {!apply.isSuccess && (
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <FormFields disk={disk} form={form} onChange={edit} />
+              <Button disabled={!formComplete(form) || plan.isPending || apply.isPending} onClick={() => { apply.reset(); plan.mutate(partitionAsk(disk.path!, form)); }}>Review</Button>
+            </div>
+          )}
           {plan.error && <PlanError error={plan.error} />}
           {plan.data && !apply.isSuccess && (
             <PartitionPlanView key={plan.data.digest} plan={plan.data} busy={apply.isPending} onApply={(t) => apply.mutate(partitionApplyRequest(partitionAsk(disk.path!, form), plan.data!, t), { onError: () => plan.reset() })} />
