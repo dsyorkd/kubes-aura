@@ -7,7 +7,7 @@ import type { AppStatus, PiNode } from "@/api/types";
 import { Button, Card, ErrorState, Field, LinkButton, Loading, StatusBadge, inputClass } from "@/components/ui";
 import { clearOnSignOut } from "@/lib/sessionSecrets";
 import { usableNodes } from "./catalog";
-import { appBadge, describeNode } from "./format";
+import { agentLacksApp, appBadge, describeNode } from "./format";
 import { DEFAULT_FOLDER, failureHint, formProblems, isPresent, phaseLabel, settingsOf, shareAddress, smbPort, type FileServerForm } from "./fileserver";
 import { makePassword } from "./k8sdeploy";
 import { isExistingData } from "./nodeBuild";
@@ -113,7 +113,9 @@ function Setup({ nodes, preferred, onStarted }: { nodes: PiNode[]; preferred?: n
           </div>
         ) : (
           <>
-            {deploy.error && <ErrorState error={deploy.error} />}
+            {agentLacksApp(deploy.error, APP) ? (
+              <p role="alert" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-200">This node's agent is too old for the file server: update it, or pick another node.</p>
+            ) : deploy.error && <ErrorState error={deploy.error} />}
             <Button disabled={problems.length > 0 || deploy.isPending} onClick={() => start()}>{deploy.isPending ? "Starting…" : "Start the file server"}</Button>
           </>
         )}
@@ -132,6 +134,12 @@ function Installed({ node, status, onRetry }: { node: PiNode; status: AppStatus;
   // The password is shown once and kept nowhere: leaving before it is written down would lock the person out.
   const unsaved = saved !== null && status.phase === "running";
   useGuard(unsaved);
+  // A deploy that failed has no server to open: the remembered password must never be shown for a later one.
+  useEffect(() => {
+    if (status.phase !== "failed") return;
+    fresh = null;
+    setSaved(null);
+  }, [status.phase]);
 
   function forget() {
     fresh = null;
@@ -160,7 +168,6 @@ function Installed({ node, status, onRetry }: { node: PiNode; status: AppStatus;
           <p className="text-sm">Write this down now. For safety it is shown only here, and is gone once you reload or leave this page.</p>
           <p className="mt-2 text-sm">User: <code>{saved.user}</code></p>
           <p className="mt-2 select-all rounded-md bg-slate-100 p-3 font-mono text-sm dark:bg-slate-800">{saved.password}</p>
-          <p className="mt-2 text-xs text-slate-500">Lost it later? Remove the file server, keeping its settings, and start it again: you get a new password and your files stay.</p>
           <div className="mt-3"><Button variant="outline" onClick={forget}>I have saved it</Button></div>
         </Card>
       )}
@@ -172,7 +179,8 @@ function Installed({ node, status, onRetry }: { node: PiNode; status: AppStatus;
             <li>On Windows: File Explorer, then <code>{shareAddress(node.ip_address, saved?.share ?? "<share name>", "windows")}</code> in the address bar</li>
             {port !== undefined && port !== 445 && <li>This share listens on port {port}, not the usual 445. Some systems cannot connect to another port.</li>}
           </ul>
-          <p className="mt-3 text-xs text-slate-500">Anyone who can reach this node on your network can try to sign in, so keep the password private.</p>
+          <p className="mt-3 text-sm">Lost the password? Remove the file server keeping its settings, then start it again: you get a new password and your files stay.</p>
+          <p className="mt-2 text-xs text-slate-500">Anyone who can reach this node on your network can try to sign in, so keep the password private.</p>
         </Card>
       )}
 
