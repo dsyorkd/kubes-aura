@@ -136,6 +136,23 @@ export const useSysctl = (nodeId: number) =>
     retry: false,
   });
 
+export interface AccountUser {
+  name: string; uid: number; gid: number; comment?: string; home?: string; shell?: string; groups?: string[];
+  password?: "set" | "locked" | "none" | "empty" | "unknown"; login?: boolean; sudo?: boolean; home_exists?: boolean; system?: boolean; disabled?: boolean; warnings?: string[];
+}
+export interface AccountGroup { name: string; gid: number; members?: string[]; primary_of?: string[]; system?: boolean }
+export interface AccountsResponse { known?: boolean; can_change?: boolean; sudo_group?: string; shells?: string[]; users?: AccountUser[]; groups?: AccountGroup[]; warnings?: string[]; truncated?: boolean }
+
+/** The node's users and groups, with no password hash (admins only). */
+export const useAccounts = (nodeId: number) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "accounts"],
+    queryFn: () => api.get<AccountsResponse>(`/nodes/${nodeId}/system/accounts`),
+    enabled: valid(nodeId),
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+
 export interface JobTimer { unit: string; activates?: string; description?: string; enabled?: string; active?: string; next_unix?: number; last_unix?: number }
 export interface JobCron { schedule: string; user?: string; command?: string; file?: string; line?: number; user_crontab?: boolean }
 export interface JobPeriodic { folder: string; scripts?: string[] }
@@ -242,7 +259,7 @@ export function usePreviewPackages(nodeId: number) {
 }
 
 export interface SystemChangeRequest {
-  kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount" | "firewall" | "ssh" | "security" | "sysctl";
+  kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount" | "firewall" | "ssh" | "security" | "sysctl" | "account";
   hostname?: string; timezone?: string; ntp_servers?: string[]; dns_servers?: string[]; dns_search?: string[]; allow_netboot?: boolean;
   interface?: string; ipv4_method?: "dhcp" | "static"; ipv4_address?: string; ipv4_gateway?: string; allow_path?: boolean;
   storage_action?: "mount" | "unmount"; device?: string; mountpoint?: string; persist?: boolean; read_only?: boolean; allow_shared?: boolean;
@@ -251,6 +268,8 @@ export interface SystemChangeRequest {
   ssh_user?: string; ssh_key?: string; ssh_fingerprint?: string;
   security_action?: "auto_updates" | "fail2ban_ban" | "fail2ban_unban"; security_enabled?: "yes" | "no"; security_jail?: string; security_ip?: string;
   sysctl_action?: "set" | "remove"; sysctl_key?: string; sysctl_value?: string; ack_risk?: boolean;
+  account_action?: "create_user" | "delete_user" | "disable_user" | "enable_user" | "set_shell" | "add_to_group" | "remove_from_group" | "set_sudo" | "create_group" | "delete_group";
+  account_name?: string; account_group?: string; account_shell?: string; account_comment?: string; account_groups?: string[]; account_sudo?: "yes" | "no";
 }
 export interface SystemChangePlan { summary: string; before: string; after: string; steps: string[]; warnings: string[]; refused?: string; in_fstab?: boolean; shared_kind?: string; kept_open?: string[] }
 export interface SystemChangeResult { change_id: string; kind: string; summary: string; state: string; detail?: string; deadline?: string; can_retry_rollback?: boolean }
@@ -596,7 +615,7 @@ export const useBootLine = (nodeId: number) =>
     queryFn: () => api.get<BootLineView>(`/nodes/${nodeId}/system/bootline`),
     enabled: valid(nodeId),
     refetchOnWindowFocus: false,
-    refetchInterval: (q) => (q.state.data?.state === "waiting" ? 5_000 : false),
+    refetchInterval: (q) => (q.state.data?.state === "waiting" && Date.now() - q.state.dataUpdatedAt < 5 * 60_000 ? 5_000 : false),
     retry: false,
   });
 
@@ -664,7 +683,7 @@ export const usePiConfig = (nodeId: number) =>
     queryFn: () => api.get<PiConfigView>(`/nodes/${nodeId}/system/piconfig`),
     enabled: valid(nodeId),
     refetchOnWindowFocus: false,
-    refetchInterval: (q) => (q.state.data?.state === "waiting" ? 5_000 : false),
+    refetchInterval: (q) => (q.state.data?.state === "waiting" && Date.now() - q.state.dataUpdatedAt < 5 * 60_000 ? 5_000 : false),
     retry: false,
   });
 
