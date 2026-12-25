@@ -725,6 +725,26 @@ export function useApplyLvm(nodeId: number) {
   });
 }
 
+export interface RaidRequest {
+  action: "create" | "addspare" | "remove" | "stop"; array: string; level?: string; devices?: string[]; device?: string; plan_digest?: string; ack?: boolean;
+}
+export interface RaidPlan extends StoragePlan { array: string }
+export interface RaidResult { action: string; array: string; summary: string; steps: string[]; undone: boolean }
+
+/** Says what a RAID change would do and why it may be refused. Nothing is written (admins only). */
+export function usePlanRaid(nodeId: number) {
+  return useMutation({ mutationFn: (req: RaidRequest) => api.post<RaidPlan>(`/nodes/${nodeId}/system/disks/raid/plan`, req) });
+}
+
+/** Makes one RAID change. The request carries the tick and the digest of the plan that was read. */
+export function useApplyRaid(nodeId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (req: RaidRequest) => api.post<RaidResult>(`/nodes/${nodeId}/system/disks/raid`, req),
+    onSettled: () => partitionApplySettled(qc, nodeId),
+  });
+}
+
 export interface SensorReading { source?: string; name?: string; kind?: "temperature" | "fan" | "voltage" | "current" | "power"; value?: number; unit?: string; high?: number; critical?: number }
 export interface SensorThrottle { known?: boolean; raw?: string; now?: string[]; since_boot?: string[]; detail?: string }
 export interface SensorCpu { known?: boolean; current_khz?: number; min_khz?: number; max_khz?: number; governor?: string }
