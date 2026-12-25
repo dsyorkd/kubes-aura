@@ -1,4 +1,5 @@
 import { PROJECT_LABEL, namespaceFor } from "./k8sdeploy";
+import { portProblem } from "./ports";
 
 /** What the monitoring project needs to build its manifests. */
 export interface MonitoringDeploy {
@@ -16,7 +17,8 @@ const DNS_LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 export function monitoringProblems(d: MonitoringDeploy): string[] {
   const out: string[] = [];
   if (!/^[\x21-\x7e]{8,128}$/.test(d.password)) out.push("The Grafana password should be 8 to 128 printable characters without spaces.");
-  if (!Number.isInteger(d.grafanaPort) || d.grafanaPort < 1 || d.grafanaPort > 65535) out.push("The Grafana port should be a number from 1 to 65535.");
+  const grafana = portProblem(d.grafanaPort, "The Grafana port", [3000]);
+  if (grafana) out.push(grafana);
   for (const n of [d.grafanaNode, d.prometheusNode]) if (n && !DNS_LABEL.test(n.toLowerCase())) out.push(`"${n}" is not a node name Kubernetes can use.`);
   return out;
 }
