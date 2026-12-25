@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { PartitionPlan, StorageDiskInfo } from "@/api/hooks";
-import { PartitionChanges, PartitionPlanView, changeable, currentTypeChoice, formComplete, kernelNotice, mibToBytes, partitionApplyRequest, partitionAsk, partitionReady, tickFor } from "./PartitionChange";
+import { PartitionChanges, PartitionPlanView, changeable, currentTypeChoice, formComplete, growable, kernelNotice, mibToBytes, partitionApplyRequest, partitionAsk, partitionReady, tickFor } from "./PartitionChange";
 
 const plan: PartitionPlan = {
   action: "add", disk: "/dev/sdb", name: "sdb", disk_size_bytes: 1000000000, model: "Test disk", serial: "SER-1", table: "gpt",
@@ -95,5 +95,25 @@ describe("partition changes", () => {
     expect(kernelNotice("could not tell whether the kernel lists the new partition")).toBe(true);
     expect(kernelNotice("the kernel lists the new partition (sdb2)")).toBe(false);
     expect(kernelNotice("read the table back: it is as planned")).toBe(false);
+  });
+  it("offers Grow only for the last partition with free space after it and a mounted ext or xfs file system", () => {
+    const MIB = 1024 * 1024;
+    const last = { path: "/dev/sdb2", number: 2, start_bytes: 10 * MIB, size_bytes: 20 * MIB, fstype: "ext4", mountpoints: ["/mnt/data"] };
+    const first = { path: "/dev/sdb1", number: 1, start_bytes: MIB, size_bytes: 9 * MIB, fstype: "ext4", mountpoints: ["/boot"] };
+    const d: StorageDiskInfo = { path: "/dev/sdb", table: "gpt", partitions: [first, last], free: [{ start_bytes: 30 * MIB, size_bytes: 50 * MIB }] };
+    expect(growable(d, last)).toBe(true);
+    expect(growable(d, first)).toBe(false);
+    expect(growable({ ...d, free: [] }, last)).toBe(false);
+    expect(growable({ ...d, free: [{ start_bytes: 31 * MIB, size_bytes: 50 * MIB }] }, last)).toBe(false);
+    expect(growable(d, { ...last, mountpoints: [] })).toBe(false);
+    expect(growable(d, { ...last, fstype: "btrfs" })).toBe(false);
+    expect(growable({ ...d, free: [{ start_bytes: 30 * MIB, size_bytes: MIB / 2 }] }, last)).toBe(false);
+    expect(formComplete({ action: "grow", number: 2, sizeMiB: "", label: "", typeId: "" })).toBe(true);
+    expect(partitionAsk("/dev/sdb", { action: "grow", number: 2, sizeMiB: "", label: "", typeId: "" })).toEqual({ action: "grow", disk: "/dev/sdb", number: 2 });
+  });
+  it("says plainly on a grow plan that it cannot be undone", () => {
+    const h = renderToString(<PartitionPlanView plan={{ ...plan, action: "grow", refusals: [] }} onApply={() => {}} />);
+    expect(h).toContain("Growing a file system cannot be undone");
+    expect(h).not.toContain("The data in the partitions is not touched");
   });
 });
