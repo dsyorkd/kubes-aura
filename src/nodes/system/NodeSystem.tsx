@@ -9,6 +9,7 @@ import { Button, Card, CodeBlock, DataTable, Empty, ErrorState, Loading, StatusB
 import { BootLineCard } from "./BootLine";
 import { PiConfigCard } from "./PiConfig";
 import { SysctlCard } from "./Sysctl";
+import { WifiCard } from "./Wifi";
 import { SensorsCard } from "./Sensors";
 import { Fail2banControls } from "./Fail2ban";
 import type { BlockDevice, ServiceEntry, SystemInventory } from "./types";
@@ -66,7 +67,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
       {section === "Kernel" && can("admin") && <SysctlCard nodeId={nodeId} />}
       {section === "Boot" && can("admin") && <><BootLineCard nodeId={nodeId} /><PiConfigCard nodeId={nodeId} /></>}
       {section === "Power" && can("admin") && <PowerCard nodeId={nodeId} />}
-      {section === "Time and DNS" && <><TimeAndDns inv={inv} />{can("admin") && <SystemChanges nodeId={nodeId} inv={inv} />}</>}
+      {section === "Time and DNS" && <><TimeAndDns inv={inv} />{can("admin") && <SystemChanges nodeId={nodeId} inv={inv} />}{can("admin") && <WifiCard nodeId={nodeId} />}</>}
     </div>
   );
 }
