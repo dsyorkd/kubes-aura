@@ -274,7 +274,7 @@ export function usePreviewPackages(nodeId: number) {
 }
 
 export interface SystemChangeRequest {
-  kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount" | "firewall" | "ssh" | "security" | "sysctl" | "wifi" | "account" | "swap";
+  kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount" | "firewall" | "ssh" | "security" | "sysctl" | "wifi" | "account" | "hosts" | "swap";
   hostname?: string; timezone?: string; ntp_servers?: string[]; dns_servers?: string[]; dns_search?: string[]; allow_netboot?: boolean;
   interface?: string; ipv4_method?: "dhcp" | "static"; ipv4_address?: string; ipv4_gateway?: string; allow_path?: boolean;
   storage_action?: "mount" | "unmount"; device?: string; mountpoint?: string; persist?: boolean; read_only?: boolean; allow_shared?: boolean;
@@ -287,6 +287,7 @@ export interface SystemChangeRequest {
   account_action?: "create_user" | "delete_user" | "disable_user" | "enable_user" | "set_shell" | "add_to_group" | "remove_from_group" | "set_sudo" | "create_group" | "delete_group";
   swap_action?: "create_file" | "remove_file"; swap_mb?: number;
   account_name?: string; account_group?: string; account_shell?: string; account_comment?: string; account_groups?: string[]; account_sudo?: "yes" | "no";
+  hosts_action?: "add" | "remove"; hosts_ip?: string; hosts_names?: string[];
 }
 export interface SystemChangePlan { summary: string; before: string; after: string; steps: string[]; warnings: string[]; refused?: string; in_fstab?: boolean; shared_kind?: string; kept_open?: string[] }
 export interface SystemChangeResult { change_id: string; kind: string; summary: string; state: string; detail?: string; deadline?: string; can_retry_rollback?: boolean }
@@ -681,6 +682,19 @@ export const useSwap = (nodeId: number) =>
   useQuery({
     queryKey: ["nodes", nodeId, "system", "swap"],
     queryFn: () => api.get<SwapResponse>(`/nodes/${nodeId}/system/swap`),
+    enabled: valid(nodeId),
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+
+export interface HostsEntry { ip: string; names?: string[]; comment?: string; line?: number; ours?: boolean; locked?: boolean }
+export interface HostsResponse { known?: boolean; can_change?: boolean; hostname?: string; entries?: HostsEntry[]; warnings?: string[]; truncated?: boolean }
+
+/** The node's hosts file, line by line (admins only). */
+export const useHosts = (nodeId: number) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "hosts"],
+    queryFn: () => api.get<HostsResponse>(`/nodes/${nodeId}/system/hosts`),
     enabled: valid(nodeId),
     refetchOnWindowFocus: false,
     retry: false,

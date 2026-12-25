@@ -28,6 +28,12 @@ describe("swap", () => {
     expect(swapKind({ kind: "partition" })).toBe("partition");
     expect(swapKind({ kind: "file" })).toBe("file");
   });
+  it("shows a swap area the node reports without used_kb as nothing used, not unknown", () => {
+    const h = html({ ...data, devices: [{ name: "/var/lib/pi-controller/swap", kind: "file", size_kb: 1_048_576, ours: true }] });
+    expect(h).not.toContain("unknown used");
+    expect(h).toContain("0 B");
+    expect(kbText(0)).toBe("0 B");
+  });
   it("lists the areas, marks the file made here and offers only to take it away", () => {
     const h = html(data);
     expect(h).toContain("/dev/zram0");

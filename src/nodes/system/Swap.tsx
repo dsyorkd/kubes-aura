@@ -18,7 +18,8 @@ export function swapRemoveRequest(): SystemChangeRequest {
 
 /** A size the node reports in kilobytes, in words. A missing size is not zero. */
 export function kbText(kb?: number): string {
-  return kb === undefined ? "unknown" : fmtBytes(kb * 1024);
+  if (kb === undefined) return "unknown";
+  return kb === 0 ? "0 B" : fmtBytes(kb * 1024);
 }
 
 /** How a swap area is described in the list. */
@@ -47,7 +48,7 @@ export function SwapView({ nodeId, data }: { nodeId: number; data: SwapResponse 
             {devices.map((d) => (
               <li key={d.name} className="flex flex-wrap items-center gap-2 border-b border-slate-800 py-2 text-sm last:border-0">
                 <span className="font-mono text-slate-100">{d.name}</span>
-                <span className="text-slate-400">{swapKind(d)} · {kbText(d.size_kb)}, {kbText(d.used_kb)} used{d.priority !== undefined ? ` · priority ${d.priority}` : ""}</span>
+                <span className="text-slate-400">{swapKind(d)} · {kbText(d.size_kb)}, {kbText(d.used_kb ?? 0)} used{d.priority !== undefined ? ` · priority ${d.priority}` : ""}</span>
                 {d.ours && <span className="text-xs text-indigo-300">made here</span>}
               </li>
             ))}
