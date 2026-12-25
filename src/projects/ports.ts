@@ -53,3 +53,19 @@ export function portClash(port: number, what: string, services: KubeService[], o
   if (!other) return null;
   return `${what} ${port} is already used by the service ${other.name} in ${other.namespace} on this cluster. Two services cannot share a port on the nodes: pick another.`;
 }
+
+/** What the page knows about the other projects' services on a cluster. */
+export interface ClashCheck {
+  services: KubeService[];
+  /** The list has not loaded yet: building waits, so a clash is never missed for being early. */
+  waiting: boolean;
+  /** The list could not be read: the person may go on, and is told the check did not happen. */
+  unavailable: boolean;
+}
+
+export const CLASH_UNAVAILABLE = "The page couldn't check for port clashes with other projects on this cluster. You can carry on; if a service gets no address, look for another service on the same port.";
+
+export function clashCheck(q: { data?: KubeService[]; isPending?: boolean; isError?: boolean }): ClashCheck {
+  const unavailable = q.isError === true;
+  return { services: q.data ?? [], waiting: q.isPending === true && !unavailable && q.data === undefined, unavailable };
+}

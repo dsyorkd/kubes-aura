@@ -12,7 +12,7 @@ import { guardUnload } from "./setupFlag";
 import type { Component, Project } from "./catalog";
 import { monitoringObjects, monitoringProblems, type MonitoringDeploy } from "./k8smonitoring";
 import { afterDnsPortChange, fleetDnsNode, piholeObjects, piholeProblems, type PiholeDeploy } from "./k8spihole";
-import { portClash } from "./ports";
+import { CLASH_UNAVAILABLE, clashCheck, portClash } from "./ports";
 import {
   deployProblems, makePassword, manifestFor, namespaceFor, partStatus, setupState, siteAddress, webDbObjects, type PartState, type WebDbDeploy,
 } from "./k8sdeploy";
@@ -47,7 +47,7 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
   const pods = usePods(cluster.id, ns);
   const services = useKubeServices(cluster.id, ns);
   // Every namespace: another project on the cluster may already hold a port this one is about to take.
-  const clusterServices = useKubeServices(cluster.id, "");
+  const clusterServices = clashCheck(useKubeServices(cluster.id, ""));
   const apply = useApplyManifest(cluster.id);
   const remove = useRemoveProjectNamespace(cluster.id);
 
@@ -89,7 +89,7 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
   const preview = password ?? makePassword(() => new Uint8Array(20));
   const piSettings = (pw: string): PiholeDeploy => ({ project: project.id, password: pw, timezone: form.timezone, webPort: Number(form.webPort), dnsPort: Number(form.dnsPort), node: form.dbNode || undefined });
   const dnsTaken = fleetDnsNode(dnsSd.data?.runtime.listening, members);
-  const clash = (port: number, what: string) => portClash(port, what, clusterServices.data ?? [], ns);
+  const clash = (port: number, what: string) => portClash(port, what, clusterServices.services, ns);
   const clashes = (pihole ? [clash(Number(form.webPort), "The admin page port"), clash(Number(form.dnsPort), "The DNS port")] : monitoring ? [clash(Number(form.grafanaPort), "The Grafana port")] : [clash(Number(form.webPort), "The web port")])
     .filter((c): c is string => c !== null);
   const base = pihole ? piholeProblems(piSettings(preview), { taken: dnsTaken, acknowledged: dns53 }) : monitoring ? monitoringProblems(monSettings(preview)) : deployProblems(settings(preview, preview));
@@ -189,7 +189,8 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
         </p>
         {problems.length > 0 && <ul role="alert" className="list-disc pl-5 text-sm text-amber-700 dark:text-amber-400">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
         {apply.error && <ErrorState error={apply.error} />}
-        <Button disabled={problems.length > 0} onClick={start}>Build it on {cluster.name}</Button>
+        {clusterServices.unavailable && <p role="note" className="text-sm text-amber-700 dark:text-amber-400">{CLASH_UNAVAILABLE}</p>}
+        <Button disabled={problems.length > 0 || clusterServices.waiting} onClick={start}>Build it on {cluster.name}</Button>
       </div>
     );
   }

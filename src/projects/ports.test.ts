@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { KubeService } from "@/api/types";
-import { portClash } from "./ports";
+import { clashCheck, portClash } from "./ports";
 
 const svc = (name: string, namespace: string, type: string, ports: string[]) => ({ name, namespace, type, cluster_ip: "", external_ips: [], ports, created_at: "" }) as KubeService;
 
@@ -13,5 +13,14 @@ describe("portClash", () => {
     expect(portClash(9002, "The web port", all, "pi-web-db-lb")).toBeNull();
     expect(portClash(9001, "The web port", all, "pi-monitoring")).toBeNull();
     expect(portClash(9003, "The web port", all, "pi-web-db-lb")).toBeNull();
+  });
+});
+
+describe("clashCheck", () => {
+  it("waits only while nothing has loaded and nothing has failed", () => {
+    expect(clashCheck({ isPending: true })).toMatchObject({ waiting: true, unavailable: false });
+    expect(clashCheck({ isPending: false, data: [] })).toMatchObject({ waiting: false, unavailable: false });
+    expect(clashCheck({ isPending: false, isError: true })).toMatchObject({ waiting: false, unavailable: true });
+    expect(clashCheck({ isPending: true, data: [] }).waiting).toBe(false);
   });
 });

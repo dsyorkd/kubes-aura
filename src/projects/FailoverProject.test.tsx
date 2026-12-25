@@ -6,7 +6,7 @@ import FailoverProject from "./FailoverProject";
 
 vi.mock("@/auth/AuthContext", () => ({ useAuth: () => ({ can: () => true }) }));
 
-const state = { clusters: [] as Cluster[], nodes: [] as PiNode[], workloads: [] as KubeWorkload[], pods: [] as KubePod[], services: [] as KubeService[] };
+const state = { clusters: [] as Cluster[], nodes: [] as PiNode[], workloads: [] as KubeWorkload[], pods: [] as KubePod[], services: [] as KubeService[], all: null as null | { data?: KubeService[]; isPending?: boolean; isError?: boolean } };
 vi.mock("@/api/hooks", () => ({
   useClusters: () => ({ data: { clusters: state.clusters }, isLoading: false }),
   useNodes: () => ({ data: { nodes: state.nodes }, isLoading: false }),
@@ -14,7 +14,7 @@ vi.mock("@/api/hooks", () => ({
 vi.mock("@/explorer/hooks", () => ({
   useWorkloads: () => ({ data: state.workloads, isPending: false, isError: false }),
   usePods: () => ({ data: state.pods }),
-  useKubeServices: () => ({ data: state.services }),
+  useKubeServices: (_id: number, ns: string) => (ns === "" && state.all ? state.all : { data: state.services }),
   useApplyManifest: () => ({ mutate: () => {}, isPending: false, isSuccess: false, error: null, reset: () => {} }),
   useRemoveProjectNamespace: () => ({ mutate: () => {}, isPending: false, error: null }),
 }));
@@ -30,6 +30,7 @@ describe("FailoverProject", () => {
     state.workloads = [];
     state.pods = [];
     state.services = [];
+    state.all = null;
   });
 
   it("sends the person to build a cluster first when none is running", () => {
@@ -71,5 +72,19 @@ describe("FailoverProject", () => {
     expect(out).toContain("pi-b is not ready");
     expect(out).toContain("whoami-2");
     expect(out).toContain("The experiment");
+  });
+  it("refuses a port another project's service already has, and names it", () => {
+    state.clusters = [{ id: 1, name: "lab", status: "active" } as Cluster];
+    state.all = { data: [{ name: "grafana", namespace: "pi-monitoring", type: "LoadBalancer", cluster_ip: "", external_ips: [], ports: ["8088:30000/TCP"] } as never] };
+    expect(html()).toContain("already used by the service grafana in pi-monitoring");
+  });
+  it("holds Start while the cluster's services load, and says when they cannot be read", () => {
+    state.clusters = [{ id: 1, name: "lab", status: "active" } as Cluster];
+    state.all = { isPending: true };
+    expect(html()).toMatch(/<button[^>]*disabled=""[^>]*>Start the demo/);
+    state.all = { isError: true };
+    const out = html();
+    expect(out).toContain("couldn&#x27;t check for port clashes");
+    expect(out).not.toMatch(/<button[^>]*disabled=""[^>]*>Start the demo/);
   });
 });
