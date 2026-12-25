@@ -43,14 +43,15 @@ export function HostsView({ nodeId, data }: { nodeId: number; data: HostsRespons
   const start = (r: SystemChangeRequest | null) => { if (!r) return; setReq(r); apply.reset(); plan.mutate(r); };
   const field = "rounded border border-slate-700 bg-slate-950 px-2 py-1 text-sm text-slate-100";
   const entries = data.entries ?? [];
-  const canChange = data.known !== false && data.can_change !== false;
+  // The node leaves out booleans that are false, so a missing flag means false.
+  const canChange = !!data.known && !!data.can_change;
   const add = hostsAddRequest(ip, names);
   return (
     <div className="space-y-4">
       <Card title="Names the node knows (hosts file)">
         {(data.warnings ?? []).map((w) => <p key={w} className="text-sm text-amber-300">{w}</p>)}
-        {data.known === false && <Empty>The hosts file could not be read on this node.</Empty>}
-        {data.known !== false && entries.length === 0 && <Empty>The hosts file has no entries.</Empty>}
+        {!data.known && <Empty>The hosts file could not be read on this node.</Empty>}
+        {!!data.known && entries.length === 0 && <Empty>The hosts file has no entries.</Empty>}
         <ul>
           {entries.map((e) => (
             <li key={`${e.line}-${e.ip}`} className="flex flex-wrap items-center gap-2 border-b border-slate-800 py-2 text-sm last:border-0">
@@ -62,7 +63,7 @@ export function HostsView({ nodeId, data }: { nodeId: number; data: HostsRespons
           ))}
         </ul>
         {data.truncated && <p className="mt-2 text-xs text-slate-500">The list was cut short.</p>}
-        {!canChange && data.known !== false && <p className="mt-2 text-sm text-amber-300">This node's hosts file is not a plain file Pi Controller can replace, so it is shown but not changed.</p>}
+        {!canChange && !!data.known && <p className="mt-2 text-sm text-amber-300">This node's hosts file is not a plain file Pi Controller can replace, so it is shown but not changed.</p>}
         {plan.error && <PlanError error={plan.error} />}
         {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => { if (req) apply.mutate(req); }} />}
         <ChangeOutcome result={apply.data} error={apply.error} />
