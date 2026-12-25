@@ -119,6 +119,22 @@ export type AppPhase = "not_deployed" | "deploying" | "running" | "stopped" | "r
 
 export interface AppEndpoint { name: string; port: number; protocol: string }
 
+/** Build jobs on a node (GET /nodes/{id}/ci-runner). It never holds the registration token. */
+export interface CIRunnerStatus {
+  enabled: boolean;
+  running: boolean;
+  git_url?: string;
+  name?: string;
+  labels?: string[];
+  version?: string;
+  /** The name servers jobs may ask, on port 53 only; fixed when jobs were turned on. */
+  name_servers?: string;
+  /** Why the safety check fails now; empty when it holds. */
+  guard_error?: string;
+  /** What stops jobs from being turned on here, while they are off. */
+  problems?: string[];
+}
+
 /** An app deployed on a node by the controller (GET /nodes/{id}/apps/{app}). */
 export interface AppStatus {
   app: string;

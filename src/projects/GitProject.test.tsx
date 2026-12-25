@@ -15,6 +15,9 @@ vi.mock("@/api/hooks", () => ({
   appStatusQuery: (id: number, app: string) => ({ queryKey: ["s", id, app], queryFn: async () => state.status, initialData: state.status }),
   useDeployApp: () => ({ mutate: () => {}, isPending: false, error: state.deployError }),
   useRemoveApp: () => ({ mutate: () => {}, isPending: false, error: null }),
+  useCIRunner: () => ({ data: { enabled: false, running: false }, isLoading: false, error: null }),
+  useEnableCIRunner: () => ({ mutate: () => {}, isPending: false, error: null }),
+  useDisableCIRunner: () => ({ mutate: () => {}, isPending: false, error: null }),
 }));
 
 const node = { id: 1, name: "pi-a", ip_address: "10.0.0.1", status: "ready", memory: 4 * 1024 ** 3 } as unknown as PiNode;

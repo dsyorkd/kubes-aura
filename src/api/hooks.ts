@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { api } from "./client";
 import { pollInterval } from "./live";
 import type { NodeSystemResponse } from "@/nodes/system/types";
-import type { AppStatus, Cluster, ClusterNetwork, FleetMetrics, GPIODevice, JoinRequest, MetricSources, NetworkMap, PiNode, PlannedNode, SystemMetrics } from "./types";
+import type { AppStatus, CIRunnerStatus, Cluster, ClusterNetwork, FleetMetrics, GPIODevice, JoinRequest, MetricSources, NetworkMap, PiNode, PlannedNode, SystemMetrics } from "./types";
 
 /** Route params can be NaN/0; don't fire requests for those. */
 export const valid = (id: number) => Number.isInteger(id) && id > 0;
@@ -527,6 +527,36 @@ export function useDeployApp() {
     mutationFn: ({ nodeId, app, settings }: { nodeId: number; app: string; settings: Record<string, string> }) =>
       api.post<{ app: string; node_id: number; settings: Record<string, string> }>(`/nodes/${nodeId}/apps/${app}`, { settings }),
     onSuccess: (_d, v) => qc.invalidateQueries({ queryKey: ["nodes", v.nodeId, "apps", v.app] }),
+  });
+}
+
+/** Build jobs on one node, read live from its agent. */
+export const ciRunnerQuery = (nodeId: number) => ({
+  queryKey: ["nodes", nodeId, "ci-runner"],
+  queryFn: () => api.get<CIRunnerStatus>(`/nodes/${nodeId}/ci-runner`),
+  enabled: valid(nodeId),
+  refetchInterval: 15_000,
+  retry: false,
+});
+export const useCIRunner = (nodeId: number) => useQuery(ciRunnerQuery(nodeId));
+
+/** Turns build jobs on. The registration token goes to the node and comes back in no answer. */
+export function useEnableCIRunner() {
+  const qc = useQueryClient();
+  return useMutation({
+    gcTime: 0, // the variables hold the token: do not keep the finished mutation around
+    mutationFn: ({ nodeId, ...body }: { nodeId: number; git_url: string; token: string; name?: string }) =>
+      api.post<CIRunnerStatus>(`/nodes/${nodeId}/ci-runner`, body),
+    onSuccess: (_d, v) => qc.invalidateQueries({ queryKey: ["nodes", v.nodeId, "ci-runner"] }),
+  });
+}
+
+/** Turns build jobs off. */
+export function useDisableCIRunner() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ nodeId }: { nodeId: number }) => api.del<CIRunnerStatus>(`/nodes/${nodeId}/ci-runner`),
+    onSuccess: (_d, v) => qc.invalidateQueries({ queryKey: ["nodes", v.nodeId, "ci-runner"] }),
   });
 }
 

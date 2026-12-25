@@ -8,6 +8,8 @@ import type { AppStatus, PiNode } from "@/api/types";
 import { Button, Card, ErrorState, Field, Loading, StatusBadge, inputClass } from "@/components/ui";
 import { clearOnSignOut } from "@/lib/sessionSecrets";
 import { KeptSettingsChoice, NeedNode, PasswordOnce } from "./AppParts";
+import BuildJobs from "./BuildJobs";
+import { defaultGitUrl } from "./buildjobs";
 import { usableNodes } from "./catalog";
 import { agentLacksApp, appBadge, describeNode } from "./format";
 import { GIT_DEFAULTS, failureHint, formProblems, isPresent, phaseLabel, settingsOf, setupUnfinished, sshClone, webUrl, type GitForm } from "./gitserver";
@@ -50,14 +52,14 @@ export default function GitProject() {
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
           Keep your repositories on a node you own, with a web page to browse them, issues and pull requests. Nothing can be seen without signing in, and nobody can make an account but you.
         </p>
-        <p className="mt-1 text-sm text-slate-500">Build runners come later: this starts the Git server on its own, with CI switched off until a runner exists.</p>
+        <p className="mt-1 text-sm text-slate-500">This starts the Git server on its own, with CI switched off. Once it runs you can turn build jobs on, on a node of your choice.</p>
       </div>
       {nodes.length === 0 ? (
         <NeedNode canAdd={can("admin")} />
       ) : checking ? (
         <Loading />
       ) : node && status && !(retrying && status.phase === "failed") ? (
-        <Installed node={node} status={status} onRetry={() => setRetrying(true)} />
+        <Installed node={node} nodes={nodes} status={status} onRetry={() => setRetrying(true)} />
       ) : (
         <Setup nodes={nodes} preferred={node?.id} onStarted={() => setRetrying(false)} />
       )}
@@ -118,7 +120,7 @@ function Setup({ nodes, preferred, onStarted }: { nodes: PiNode[]; preferred?: n
   );
 }
 
-function Installed({ node, status, onRetry }: { node: PiNode; status: AppStatus; onRetry: () => void }) {
+function Installed({ node, nodes, status, onRetry }: { node: PiNode; nodes: PiNode[]; status: AppStatus; onRetry: () => void }) {
   const { can } = useAuth();
   const remove = useRemoveApp();
   const [confirming, setConfirming] = useState(false);
@@ -185,9 +187,11 @@ function Installed({ node, status, onRetry }: { node: PiNode; status: AppStatus;
             <li>Over HTTP the clone address is on each repository's page, and asks for your user name and password.</li>
           </ol>
           <p className="mt-3 text-sm">Lost the password? Remove the Git server keeping its repositories, then start it again: you get a new password and the repositories stay.</p>
-          <p className="mt-2 text-xs text-slate-500">Anyone who can reach this node on your network can try to sign in, so keep the password private. CI is off: a build runner is a later step.</p>
+          <p className="mt-2 text-xs text-slate-500">Anyone who can reach this node on your network can try to sign in, so keep the password private. CI is off until you turn build jobs on, below.</p>
         </Card>
       )}
+
+      {status.phase === "running" && !unfinished && <BuildJobs nodes={nodes} gitNode={node} gitUrl={defaultGitUrl(url)} />}
 
       {!busy && can("admin") && (
         <Card title="Remove">
