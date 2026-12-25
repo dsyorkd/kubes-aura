@@ -9,11 +9,11 @@ const dns = { data: undefined as unknown, isError: false };
 vi.mock("@/discovery/hooks", () => ({ useDnsSd: () => dns }));
 vi.mock("@/auth/AuthContext", () => ({ useAuth: () => ({ can: () => true }) }));
 
-const state = { workloads: [] as KubeWorkload[], pods: [] as KubePod[], services: [] as KubeService[] };
+const state = { workloads: [] as KubeWorkload[], pods: [] as KubePod[], services: [] as KubeService[], all: null as null | { data?: KubeService[]; isPending?: boolean; isError?: boolean } };
 vi.mock("@/explorer/hooks", () => ({
   useWorkloads: () => ({ data: state.workloads, isPending: false, isError: false }),
   usePods: () => ({ data: state.pods }),
-  useKubeServices: () => ({ data: state.services }),
+  useKubeServices: (_id: number, ns: string) => (ns === "" && state.all ? state.all : { data: state.services }),
   useApplyManifest: () => ({ mutate: () => {}, isPending: false, isSuccess: false, error: null, reset: () => {} }),
   useRemoveProjectNamespace: () => ({ mutate: () => {}, isPending: false, error: null }),
 }));
@@ -82,6 +82,7 @@ describe("ClusterDeploy ports", () => {
     state.workloads = [];
     state.pods = [];
     state.services = [];
+    state.all = null;
   });
 
   it("starts every project's form from its own defaults, with nothing to fix", () => {
@@ -102,5 +103,15 @@ describe("ClusterDeploy ports", () => {
     expect(out).toContain("already used by the service grafana in pi-monitoring");
     state.services = [other("wordpress", "pi-web-db-lb", 8082)];
     expect(form("web-db-lb", [{ role: "web server" }, { role: "database" }])).not.toContain("already used by the service");
+  });
+
+  it("holds Build while the cluster's services load, and says when they cannot be read", () => {
+    const web = () => form("web-db-lb", [{ role: "web server" }, { role: "database" }]);
+    state.all = { isPending: true };
+    expect(web()).toMatch(/<button[^>]*disabled=""[^>]*>Build it on/);
+    state.all = { isError: true };
+    const out = web();
+    expect(out).toContain("couldn&#x27;t check for port clashes");
+    expect(out).not.toMatch(/<button[^>]*disabled=""[^>]*>Build it on/);
   });
 });

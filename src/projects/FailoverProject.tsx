@@ -8,6 +8,7 @@ import { useApplyManifest, useKubeServices, usePods, useRemoveProjectNamespace, 
 import { Button, Card, ErrorState, Field, LinkButton, Loading, StatusBadge, inputClass } from "@/components/ui";
 import { deployView } from "./deployState";
 import { manifestFor, namespaceFor } from "./k8sdeploy";
+import { CLASH_UNAVAILABLE, clashCheck, portClash } from "./ports";
 import { failoverAddress, failoverNote, failoverObjects, failoverProblems, linkNodeOf, placement, workerToUnplug } from "./k8sfailover";
 
 const PROJECT = "failover-lab";
@@ -65,6 +66,7 @@ function Lab({ cluster, members }: { cluster: Cluster; members: PiNode[] }) {
   const workloads = useWorkloads(cluster.id, ns);
   const pods = usePods(cluster.id, ns);
   const services = useKubeServices(cluster.id, ns);
+  const clusterServices = clashCheck(useKubeServices(cluster.id, ""));
   const apply = useApplyManifest(cluster.id);
   const remove = useRemoveProjectNamespace(cluster.id);
   const [replicas, setReplicas] = useState(String(Math.min(Math.max(members.length, 3), 6)));
@@ -77,7 +79,8 @@ function Lab({ cluster, members }: { cluster: Cluster; members: PiNode[] }) {
   if (view === "error") return <ErrorState error={workloads.error} />;
 
   const settings = { project: PROJECT, replicas: Number(replicas), port: Number(port) };
-  const problems = failoverProblems(settings);
+  const clash = portClash(settings.port, "The port", clusterServices.services, ns);
+  const problems = [...failoverProblems(settings), ...(clash ? [clash] : [])];
   const deployed = view === "deployed" || apply.isPending || apply.isSuccess;
   const hasWorker = members.some((n) => n.role === "worker");
 
@@ -107,7 +110,8 @@ function Lab({ cluster, members }: { cluster: Cluster; members: PiNode[] }) {
           {members.length < 3 && <p role="status" className="text-amber-700 dark:text-amber-400">This cluster has {members.length} {members.length === 1 ? "node" : "nodes"}. With fewer than three, losing one leaves little to show.</p>}
           {problems.length > 0 && <ul className="space-y-1 text-amber-800 dark:text-amber-300" role="status">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
           {apply.error && <ErrorState error={apply.error} />}
-          <Button disabled={problems.length > 0 || apply.isPending} onClick={() => apply.mutate({ manifest: manifestFor(failoverObjects(settings)), namespace: ns })}>Start the demo</Button>
+          {clusterServices.unavailable && <p role="note" className="text-amber-700 dark:text-amber-400">{CLASH_UNAVAILABLE}</p>}
+          <Button disabled={problems.length > 0 || clusterServices.waiting || apply.isPending} onClick={() => apply.mutate({ manifest: manifestFor(failoverObjects(settings)), namespace: ns })}>Start the demo</Button>
         </div>
       </Card>
     );

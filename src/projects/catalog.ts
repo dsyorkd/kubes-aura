@@ -216,6 +216,7 @@ export const PROJECTS: Project[] = [
     blurb: "Share files and stream media around the house from a node with a disk attached.",
     level: "starter",
     components: [{ role: "file server", blurb: "Serves files over the network", minMemoryGB: 2 }],
+    path: "/projects/file-server",
   },
 ];
 
