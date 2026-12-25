@@ -25,6 +25,13 @@ describe("join requests", () => {
     const changed = replacementNotice({ replaces_node: { id: 1, name: "pi-4", role: "worker", fingerprint_changed: true } });
     expect(changed?.text).toContain("different certificate");
   });
+  it("explains a match by name only, with the node's current MAC address", () => {
+    const n = replacementNotice({ replaces_node: { id: 1, name: "pi-7", role: "worker", fingerprint_changed: false, by_name: true, mac_address: "aa:bb:cc:00:01:07" } });
+    expect(n?.blocked).toBe(false);
+    expect(n?.text).toContain("different MAC address");
+    expect(n?.text).toContain("aa:bb:cc:00:01:07");
+    expect(n?.text).toContain("another machine");
+  });
   it("blocks replacing a cluster server", () => {
     const n = replacementNotice({ replaces_node: { id: 2, name: "pi-1", role: "master", cluster_id: 3, fingerprint_changed: false } });
     expect(n?.blocked).toBe(true);

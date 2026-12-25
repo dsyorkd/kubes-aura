@@ -32,6 +32,14 @@ describe("PendingJoinRequests", () => {
     expect(out).toMatch(/<button[^>]*disabled[^>]*>Replace node/);
   });
 
+  it("asks to move a node to a new MAC address when the request matches it only by name", () => {
+    const out = html([{ ...base, replaces_node: { id: 7, name: "pi-07", role: "worker", fingerprint_changed: false, by_name: true, mac_address: "aa:bb:cc:00:01:07" } }]);
+    expect(out).toContain("different MAC address");
+    expect(out).toContain("Move the node");
+    expect(out).not.toContain("with this machine");
+    expect(out).toMatch(/<button[^>]*disabled[^>]*>Replace node/);
+  });
+
   it("does not offer to replace a cluster server", () => {
     const out = html([{ ...base, replaces_node: { id: 7, name: "pi-1", role: "master", cluster_id: 2, fingerprint_changed: false } }]);
     expect(out).toContain("Remove it from the cluster first");

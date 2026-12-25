@@ -64,7 +64,7 @@ export default function PendingJoinRequests({ initialNotice = "" }: { initialNot
                   {needsConfirm && (
                     <label className="flex min-h-11 cursor-pointer items-center gap-3 py-1">
                       <input type="checkbox" className="h-5 w-5 shrink-0" checked={!!confirmed[r.id]} onChange={(e) => setConfirmed({ ...confirmed, [r.id]: e.target.checked })} />
-                      Replace the node "{r.replaces_node?.name}" with this machine
+                      {r.replaces_node?.by_name ? <>Move the node "{r.replaces_node?.name}" to this MAC address</> : <>Replace the node "{r.replaces_node?.name}" with this machine</>}
                     </label>
                   )}
                 </div>

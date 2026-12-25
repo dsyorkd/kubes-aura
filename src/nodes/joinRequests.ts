@@ -19,6 +19,13 @@ export function replacementNotice(r: Pick<JoinRequest, "replaces_node">): { text
   if (n.cluster_id && n.role === "master") {
     return { text: `This machine is already the node "${n.name}", a server in a cluster. Remove it from the cluster first, then approve again.`, blocked: true };
   }
+  if (n.by_name) {
+    const was = n.mac_address ? ` (MAC ${n.mac_address})` : "";
+    return {
+      text: `A machine with a different MAC address asks to join under the name "${n.name}", which is already a node${was}. If this is the same machine with a new network card, or a clone, approving moves that node to this MAC address: it keeps its cluster and role, and gets a new access key. If it is another machine, deny this and give it another name.`,
+      blocked: false,
+    };
+  }
   const cert = n.fingerprint_changed ? " It also presents a different certificate than the one this controller trusts for that node." : "";
   return { text: `This machine is already the node "${n.name}". Approving replaces that node with this machine and gives it a new access key.${cert}`, blocked: false };
 }

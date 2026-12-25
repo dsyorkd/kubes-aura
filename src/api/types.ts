@@ -156,6 +156,10 @@ export interface ReplacedNode {
   cluster_id?: number | null;
   /** The request offers a different agent certificate than the one pinned for the node. */
   fingerprint_changed: boolean;
+  /** The request has another MAC address than the node and is matched only by its name (a new network card, or a clone). */
+  by_name?: boolean;
+  /** The node's current MAC address, sent when it differs from the request's. */
+  mac_address?: string;
 }
 
 // ---- Inside a cluster (pi-controller docs/cluster-explorer.md) --------------
