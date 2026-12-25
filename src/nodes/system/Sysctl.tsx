@@ -36,7 +36,9 @@ function SysctlRow({ nodeId, k, canChange, netboot }: { nodeId: number; k: Sysct
   const [ack, setAck] = useState(false);
   const [netbootOk, setNetbootOk] = useState(false);
   const [req, setReq] = useState<SystemChangeRequest | null>(null);
-  const start = (r: SystemChangeRequest | null) => { if (!r) return; setReq(r); apply.reset(); plan.mutate(r); };
+  // The ticks belong to the change being reviewed: once it is sent for review they are cleared, and so is anything
+  // typed afterwards, so a yes given for one value is never reused for another.
+  const start = (r: SystemChangeRequest | null) => { if (!r) return; setReq(r); apply.reset(); plan.mutate(r); setAck(false); setNetbootOk(false); };
   const override = sysctlOverrideText(k);
   const isNet = k.key.startsWith("net.");
   return (
@@ -48,7 +50,7 @@ function SysctlRow({ nodeId, k, canChange, netboot }: { nodeId: number; k: Sysct
       {override && <p className="text-sm text-amber-300" data-testid="override">{override}</p>}
       {canChange && k.present && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <input aria-label={`New value for ${k.key}`} value={value} onChange={(e) => setValue(e.target.value)} placeholder="new value"
+          <input aria-label={`New value for ${k.key}`} value={value} onChange={(e) => { setValue(e.target.value); setAck(false); setNetbootOk(false); }} placeholder="new value"
             className="w-32 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-sm text-slate-100" />
           <Button disabled={plan.isPending || apply.isPending || !value.trim()} onClick={() => start(sysctlSetRequest(k.key, value, ack, netbootOk))}>Review</Button>
           {k.saved && <Button variant="outline" disabled={plan.isPending || apply.isPending} onClick={() => start(sysctlRemoveRequest(k.key))}>Stop saving</Button>}

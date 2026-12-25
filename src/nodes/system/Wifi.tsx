@@ -51,6 +51,7 @@ export function WifiView({ nodeId, data }: { nodeId: number; data: WifiData }) {
   const start = (r: SystemChangeRequest | null) => {
     if (!r) return;
     setReq(r); apply.reset(); plan.mutate(r);
+    setAllowPath(false); // the tick was used for this request only
   };
   // The passphrase is not kept after it was sent: the field is emptied now, and the request object (which the plan and the
   // mutation also hold) loses it as soon as the node has answered. A second Apply needs a new Review.
@@ -91,7 +92,7 @@ export function WifiView({ nodeId, data }: { nodeId: number; data: WifiData }) {
       <Card title="Join a network">
         <div className="flex flex-wrap items-center gap-2">
           {devices.length > 1 && <select aria-label="Wi-Fi device" value={device} onChange={(e) => setDevice(e.target.value)} className={field}>{devices.map((d) => <option key={d.name} value={d.name}>{d.name}</option>)}</select>}
-          <input aria-label="Network name" value={ssid} onChange={(e) => setSsid(e.target.value)} placeholder="network name" className={`w-48 ${field}`} list="wifi-in-range" />
+          <input aria-label="Network name" value={ssid} onChange={(e) => { setSsid(e.target.value); setAllowPath(false); }} placeholder="network name" className={`w-48 ${field}`} list="wifi-in-range" />
           <datalist id="wifi-in-range">{(data.networks ?? []).map((n) => <option key={n.ssid} value={n.ssid} />)}</datalist>
           <select aria-label="Security" value={security} onChange={(e) => setSecurity(e.target.value)} className={field}>
             <option value="wpa-psk">WPA2 or WPA3 with a passphrase</option><option value="sae">WPA3 only</option><option value="open">open (no passphrase)</option>

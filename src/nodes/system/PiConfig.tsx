@@ -52,7 +52,7 @@ function Row({ view, s, busy, onPreview }: { view: PiConfigData; s: PiConfigSett
       {s.note && <p className="text-sm text-slate-500" data-testid="note">{s.note}</p>}
       {next && (
         <div className="mt-2 space-y-2">
-          <Button disabled={busy || !req || (needs && !ack)} onClick={() => req && onPreview(req)}>Review turning it {next}</Button>
+          <Button disabled={busy || !req || (needs && !ack)} onClick={() => { if (req) { onPreview(req); setAck(false); } }}>Review turning it {next}</Button>
           {needs && (
             <label className="flex items-start gap-2 text-sm text-slate-300">
               <input type="checkbox" className="mt-1" checked={ack} onChange={(e) => setAck(e.target.checked)} />
