@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import { pollInterval } from "./live";
 import type { NodeSystemResponse } from "@/nodes/system/types";
@@ -687,11 +687,16 @@ export function usePlanPartition(nodeId: number) {
 }
 
 /** Makes one partition change. The request carries the tick, the serial number and the digest of the plan that was read. */
+/** What happens after a partition change, whether it worked or not: the node's layout is read again. */
+export function partitionApplySettled(qc: QueryClient, nodeId: number): Promise<void> {
+  return qc.invalidateQueries({ queryKey: ["nodes", nodeId, "system"] });
+}
+
 export function useApplyPartition(nodeId: number) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (req: PartitionRequest) => api.post<PartitionResult>(`/nodes/${nodeId}/system/disks/partition`, req),
-    onSettled: () => qc.invalidateQueries({ queryKey: ["nodes", nodeId, "system"] }),
+    onSettled: () => partitionApplySettled(qc, nodeId),
   });
 }
 

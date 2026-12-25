@@ -110,7 +110,7 @@ export function PartitionPlanView({ plan, busy, onApply }: { plan: PartitionPlan
           )}
           <label className="block text-slate-200">
             <input type="checkbox" aria-label="Confirm this disk" checked={ticked} onChange={(e) => setSaved({ digest: plan.digest, ticked: e.target.checked })} />
-            {` This is the disk I mean: ${plan.disk}, serial ${plan.serial || "none reported"}, ${fmtBytes(plan.disk_size_bytes ?? 0)}`}
+            {` This is the disk I mean: ${plan.disk}, serial ${plan.serial || "none reported"}, ${fmtBytes(plan.disk_size_bytes ?? 0)}${plan.action === "grow" ? ". I understand that growing the file system cannot be undone" : ""}`}
           </label>
           <Button disabled={busy || !partitionReady(plan, ticked)} onClick={() => onApply(ticked)}>Apply</Button>
         </>
@@ -198,7 +198,7 @@ export function PartitionChanges({ nodeId, disk }: { nodeId: number; disk: Stora
           {apply.error && <ErrorState error={apply.error} />}
           {apply.data && (
             <div className="text-sm" role="status">
-              <p className="text-emerald-300">{apply.data.summary} is done in the partition table.</p>
+              <p className="text-emerald-300">{apply.data.summary} is done{apply.data.action === "grow" ? "" : " in the partition table"}.</p>
               <ul className="list-disc pl-5 text-slate-300">{apply.data.steps.filter((s) => !kernelNotice(s)).map((s) => <li key={s}>{s}</li>)}</ul>
               {apply.data.steps.filter(kernelNotice).map((s) => <p key={s} className="mt-1 text-amber-300">{`The node's kernel has not picked this up yet: ${s}`}</p>)}
               {apply.data.saved_table && <p className="text-slate-400">{`The table as it was is kept in ${apply.data.saved_table} on the node.`}</p>}

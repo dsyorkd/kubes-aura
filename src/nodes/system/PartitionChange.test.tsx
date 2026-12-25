@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
-import { describe, expect, it } from "vitest";
-import type { PartitionPlan, StorageDiskInfo } from "@/api/hooks";
+import { describe, expect, it, vi } from "vitest";
+import { partitionApplySettled, type PartitionPlan, type StorageDiskInfo } from "@/api/hooks";
+import { ErrorState } from "@/components/ui";
 import { PartitionChanges, PartitionPlanView, changeable, currentTypeChoice, formComplete, growable, kernelNotice, mibToBytes, partitionApplyRequest, partitionAsk, partitionReady, tickFor } from "./PartitionChange";
 
 const plan: PartitionPlan = {
@@ -115,5 +116,21 @@ describe("partition changes", () => {
     const h = renderToString(<PartitionPlanView plan={{ ...plan, action: "grow", refusals: [] }} onApply={() => {}} />);
     expect(h).toContain("Growing a file system cannot be undone");
     expect(h).not.toContain("The data in the partitions is not touched");
+  });
+  it("asks for the tick to say growing the file system cannot be undone", () => {
+    const h = renderToString(<PartitionPlanView plan={{ ...plan, action: "grow", refusals: [] }} onApply={() => {}} />);
+    expect(h).toContain("This is the disk I mean: /dev/sdb");
+    expect(h).toContain("I understand that growing the file system cannot be undone");
+    expect(renderToString(<PartitionPlanView plan={{ ...plan, refusals: [] }} onApply={() => {}} />)).not.toContain("cannot be undone");
+  });
+  it("shows the node's partly-done grow error as it is, and the layout is read again after any apply", () => {
+    const msg = "the partition was made larger, but resize2fs failed (exit status 1: boom). The partition is now larger. The table as it was is saved in /var/lib/pi-agent/partition-tables/x.sfdisk";
+    const h = renderToString(<ErrorState error={new Error(msg)} />);
+    expect(h).toContain("the partition was made larger, but resize2fs failed");
+    expect(h).toContain("The table as it was is saved in");
+    const qc = new QueryClient();
+    const spy = vi.spyOn(qc, "invalidateQueries");
+    void partitionApplySettled(qc, 7);
+    expect(spy).toHaveBeenCalledWith({ queryKey: ["nodes", 7, "system"] });
   });
 });
