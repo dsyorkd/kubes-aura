@@ -34,6 +34,10 @@ describe("GitProject", () => {
     expect(out).toContain("CI switched off");
     expect(out).toContain("Site address (optional)");
   });
+  it("says plainly that sign-ins are not encrypted unless the site address is https", () => {
+    expect(html()).toContain("Sign-ins and passwords are not encrypted unless the site address starts with https://");
+  });
+
   it("hides Start from people who are not admins", () => {
     auth.admin = false;
     const out = html();
