@@ -433,8 +433,12 @@ export function useDeleteCluster() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => api.del(`/clusters/${id}`),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["clusters"] });
+    onSuccess: (_data, id) => {
+      // The deleted cluster's own queries are dropped, not refetched: the page showing it is still mounted for a
+      // moment, and asking for a cluster that is gone would log a 404.
+      const own = (key: readonly unknown[]) => key[0] === "clusters" && key[1] === id;
+      qc.removeQueries({ predicate: (q) => own(q.queryKey) });
+      qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "clusters" && !own(q.queryKey) });
       qc.invalidateQueries({ queryKey: ["nodes"] }); // member nodes become unassigned
     },
   });
