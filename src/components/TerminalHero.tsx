@@ -20,7 +20,7 @@ export function TerminalHero({ nodes, clusters }: { nodes: PiNode[]; clusters: n
   const ready = nodes.filter((n) => n.status === "ready").length;
   const lines = [
     "$ pi status",
-    `${nodes.length} nodes · ${ready} ready · ${clusters} ${clusters === 1 ? "cluster" : "clusters"}`,
+    `${nodes.length} ${nodes.length === 1 ? "node" : "nodes"} · ${ready} ready · ${clusters} ${clusters === 1 ? "cluster" : "clusters"}`,
     ...nodes.slice(0, 5).map((n) => `${n.status === "ready" ? "●" : "○"} ${n.name.padEnd(10)} ${n.ip_address.padEnd(15)} ${n.status.replace("_", " ")}`),
   ];
   const shown = useTypewriter(lines);
