@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Cluster, PiNode } from "@/api/types";
-import { PRESETS, STALL_MS, freeNodes, isStalled, nextAction, nodesNeeded, planProblems, plannedNodes, progressPercent, suggestPlan, type Plan } from "./plan";
+import { PRESETS, STALL_MS, failedBuilds, freeNodes, isStalled, nextAction, nodesNeeded, planProblems, plannedNodes, progressPercent, suggestPlan, type Plan } from "./plan";
 
 const GB = 1024 ** 3;
 const pi = (id: number, gb: number, extra: Partial<PiNode> = {}) => ({ id, name: `pi${id}`, memory: gb * GB, status: "ready", ...extra } as PiNode);
@@ -142,5 +142,17 @@ describe("a cluster that already has the plan's name", () => {
     expect(nextAction(built, [old, mine], nodes)).toMatchObject({ kind: "join", clusterId: 12 });
     expect(nextAction(built, [old], nodes)).toEqual({ kind: "create" }); // the remembered one is gone: never join the other
     expect(planProblems(built, nodes, preset("pair"), [old, mine])).toEqual([]);
+  });
+});
+
+describe("failedBuilds", () => {
+  const c = (id: number, status: string, description: string) => ({ id, name: `c${id}`, status, description }) as unknown as Cluster;
+  it("finds the clusters this project started that failed, and no others", () => {
+    const list = [
+      c(1, "failed", "Built with the Kubernetes project"),
+      c(2, "active", "Built with the Kubernetes project"),
+      c(3, "failed", "made by hand"),
+    ];
+    expect(failedBuilds(list).map((x) => x.id)).toEqual([1]);
   });
 });

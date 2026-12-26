@@ -60,6 +60,12 @@ const usable = (n: PiNode) => n.status !== "failed" && n.status !== "unknown";
 export const serversOf = (p: Preset) => p.servers ?? 1;
 
 /** Registered nodes that are free to use: not already part of another cluster. */
+/** The description the Kubernetes project gives the clusters it creates. */
+export const BUILT_BY_PROJECT = "Built with the Kubernetes project";
+
+/** Clusters this project started that did not finish: a build that failed leaves its cluster, and its nodes, behind. */
+export const failedBuilds = (clusters: Cluster[]): Cluster[] => clusters.filter((c) => c.status === "failed" && c.description === BUILT_BY_PROJECT);
+
 export const freeNodes = (nodes: PiNode[], clusterId?: number) =>
   nodes.filter((n) => usable(n) && (n.cluster_id === undefined || n.cluster_id === null || n.cluster_id === clusterId));
 
