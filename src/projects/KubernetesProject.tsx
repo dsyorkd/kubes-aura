@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import clsx from "clsx";
 import { Check } from "lucide-react";
-import { useBootstrapCluster, useClusters, useCreateCluster, useNodes, useProvisionNode } from "@/api/hooks";
+import { useBootstrapCluster, useClusters, useCreateCluster, useDeleteCluster, useNodes, useProvisionNode } from "@/api/hooks";
 import type { Cluster, PiNode } from "@/api/types";
 import { useAuth } from "@/auth/AuthContext";
 import { Button, Card, ErrorState, Field, LinkButton, Loading, inputClass } from "@/components/ui";
 import {
-  PRESETS, emptyPlan, freeNodes, nextAction, isStalled, nodesNeeded, planProblems, plannedNodes, progressPercent, serversOf, suggestPlan, type Action, type Plan, type Preset,
+  BUILT_BY_PROJECT, PRESETS, emptyPlan, failedBuilds, freeNodes, nextAction, isStalled, nodesNeeded, planProblems, plannedNodes, progressPercent, serversOf, suggestPlan, type Action, type Plan, type Preset,
 } from "./plan";
 import Topology, { type Slot } from "./Topology";
 import { GB, describeNode } from "./format";
@@ -63,12 +63,40 @@ export default function KubernetesProject() {
       </div>
       <Stepper step={step} onJump={(i) => i < step && step !== 3 && setStep(i)} />
 
+      {step === 0 && <FailedBuilds clusters={clustersQ.data?.clusters ?? []} />}
       {step === 0 && <LayoutStep onChoose={choose} nodes={nodes} />}
       {step === 1 && <PickStep preset={preset} plan={plan} setPlan={setPlan} nodes={nodes} onBack={() => setStep(0)} onNext={() => setStep(2)} />}
       {step === 2 && <ReviewStep preset={preset} plan={plan} setPlan={setPlan} nodes={nodes} clusters={clustersQ.data?.clusters ?? []} onBack={() => setStep(1)} onBuild={() => setStep(3)} />}
       {step === 3 && <BuildStep plan={plan} onCreated={(id) => setPlan((cur) => ({ ...cur, clusterId: id }))} onDone={() => setStep(4)} />}
       {step === 4 && <DoneStep plan={plan} nodes={nodes} />}
     </div>
+  );
+}
+
+/** A build that failed leaves its cluster behind, holding its nodes; say so here, with the way out. */
+function FailedBuilds({ clusters }: { clusters: Cluster[] }) {
+  const { can } = useAuth();
+  const del = useDeleteCluster();
+  return (
+    <>
+      {failedBuilds(clusters).map((c) => (
+        <Card key={c.id} title={`The build of ${c.name} did not finish`}>
+          <div className="space-y-3 text-sm">
+            {c.status_message && <p role="alert" className="rounded-md p-3 dark:bg-red-950 dark:text-red-200">{c.status_message}</p>}
+            <p>Its nodes stay with it until you remove it. Remove it to build again under the same name, or open it to see what happened.</p>
+            <div className="flex flex-wrap gap-2">
+              {can("admin") && (
+                <Button variant="danger" disabled={del.isPending}
+                  onClick={() => { if (confirm(`Remove ${c.name} and free its nodes?`)) del.mutate(c.id); }}>
+                  Remove it and start again
+                </Button>
+              )}
+              <LinkButton variant="outline" to={`/clusters/${c.id}`}>Open it</LinkButton>
+            </div>
+          </div>
+        </Card>
+      ))}
+    </>
   );
 }
 
@@ -265,7 +293,7 @@ function BuildStep({ plan, onCreated, onDone }: { plan: Plan; onCreated: (id: nu
   useEffect(() => {
     if (!action || fired.current === key) return;
     fired.current = key;
-    if (action.kind === "create") create.mutate({ name: plan.name, description: "Built with the Kubernetes project", nodes: plannedNodes(plan), start: true }, { onSuccess: (c) => onCreated(c.id) });
+    if (action.kind === "create") create.mutate({ name: plan.name, description: BUILT_BY_PROJECT, nodes: plannedNodes(plan), start: true }, { onSuccess: (c) => onCreated(c.id) });
     else if (action.kind === "bootstrap") bootstrap.mutate({ clusterId: action.clusterId, nodeId: action.nodeId, ha: action.ha });
     else if (action.kind === "join") provision.mutate({ id: action.nodeId, clusterId: action.clusterId, role: action.role });
     else if (action.kind === "done") onDone();
