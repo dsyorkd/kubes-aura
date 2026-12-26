@@ -95,7 +95,7 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
   const base = pihole ? piholeProblems(piSettings(preview), { taken: dnsTaken, acknowledged: dns53 }) : monitoring ? monitoringProblems(monSettings(preview)) : deployProblems(settings(preview, preview));
   const problems = [...base, ...clashes];
 
-  if (!can("admin")) return <p className="text-sm text-amber-700 dark:text-amber-400">Deploying onto a cluster needs an admin account.</p>;
+  if (!can("admin")) return <p className="text-sm dark:text-amber-400">Deploying onto a cluster needs an admin account.</p>;
   // Never show the build form until the cluster has said nothing is deployed: while loading or after an error it
   // would look like an empty cluster, and building would replace the password of a site that is already running.
   const view = deployView(workloads);
@@ -124,7 +124,7 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
               <NodeSelect value={form.dbNode} nodes={members} onChange={(dbNode) => set({ dbNode })} />
             </Field>
             {Number(form.dnsPort) === 53 && (
-              <div role="alert" className="space-y-2 text-sm text-amber-700 dark:text-amber-400 sm:col-span-2">
+              <div role="alert" className="space-y-2 text-sm dark:text-amber-400 sm:col-span-2">
                 {dnsTaken ? (
                   <p>{dnsTaken.name} already answers DNS on port 53 (the fleet's own DNS). Port 53 can't be used on this cluster: K3s would open it there too and one of them would stop working. Use another port, or another cluster.</p>
                 ) : (
@@ -187,9 +187,9 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
           )}{" "}
           Images download on first start, so a Pi can take several minutes.
         </p>
-        {problems.length > 0 && <ul role="alert" className="list-disc pl-5 text-sm text-amber-700 dark:text-amber-400">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
+        {problems.length > 0 && <ul role="alert" className="list-disc pl-5 text-sm dark:text-amber-400">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
         {apply.error && <ErrorState error={apply.error} />}
-        {clusterServices.unavailable && <p role="note" className="text-sm text-amber-700 dark:text-amber-400">{CLASH_UNAVAILABLE}</p>}
+        {clusterServices.unavailable && <p role="note" className="text-sm dark:text-amber-400">{CLASH_UNAVAILABLE}</p>}
         <Button disabled={problems.length > 0 || clusterServices.waiting} onClick={start}>Build it on {cluster.name}</Button>
       </div>
     );
@@ -200,49 +200,49 @@ export default function ClusterDeploy({ project, comps, cluster, members }: { pr
       {apply.error && <ErrorState error={apply.error} />}
       <ul className="space-y-2">
         {statuses.map((s) => (
-          <li key={s.app} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-800">
+          <li key={s.app} className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm dark:border-slate-800">
             <span>{s.label}: {s.detail}</span><StatusBadge status={BADGE[s.state]} />
           </li>
         ))}
       </ul>
       {statuses.some((s) => s.state === "failed") && (
-        <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-800 dark:bg-red-950/40 dark:text-red-300">
+        <p role="alert" className="rounded-md p-3 text-sm dark:bg-red-950/40 dark:text-red-300">
           Something is stuck. Open the <Link className="underline" to={`/clusters/${cluster.id}/explore`}>cluster explorer</Link> to read its logs.
         </p>
       )}
       {!allRunning && !statuses.some((s) => s.state === "failed") && <p className="text-sm text-slate-500">Starting. The first time can take a few minutes while images download.</p>}
       {site && copy.service === "wordpress" && setup !== "done" && <FirstOpenerWarning />}
       {copy.service === "wordpress" && setup === "failed" && (
-        <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-800 dark:bg-red-950/40 dark:text-red-300">
+        <p role="alert" className="rounded-md p-3 text-sm dark:bg-red-950/40 dark:text-red-300">
           The job that finishes WordPress&apos;s setup did not succeed. Open the site and finish the setup yourself right away, or read the job&apos;s log in the cluster explorer.
         </p>
       )}
       {site && (
-        <a className="inline-flex items-center gap-1 text-sm text-indigo-600 hover:underline dark:text-indigo-400" href={site} target="_blank" rel="noreferrer">
+        <a className="inline-flex items-center gap-1 text-sm hover:underline dark:text-indigo-400" href={site} target="_blank" rel="noreferrer">
           {copy.service === "wordpress" && setup === "done" ? "Open the site" : copy.open} <ExternalLink size={14} aria-hidden />
         </a>
       )}
       {copy.service === "wordpress" && setup === "done" && !adminPassword && (
-        <p role="note" className="rounded border border-slate-500/40 bg-slate-500/10 p-3 text-sm text-slate-700 dark:text-slate-300">
+        <p role="note" className="rounded border border-slate-500/40 bg-slate-500/10 p-3 text-sm dark:text-slate-300">
           WordPress is already set up, with an administrator password that was shown once when it was built. If you did not save it, delete the site and its database data and build again.
         </p>
       )}
       {adminPassword && setup !== "failed" && (
-        <div className="space-y-2 rounded-md bg-slate-100 p-3 text-sm dark:bg-slate-800">
+        <div className="space-y-2 rounded-md p-3 text-sm dark:bg-slate-800">
           <p>WordPress administrator password. Sign in as <strong>admin</strong>. Write it down: it is shown only here, and stays in a secret on the cluster.</p>
           <p className="select-all font-mono">{adminPassword}</p>
           <Button variant="outline" onClick={() => setAdminPassword(null)}>I have saved it</Button>
         </div>
       )}
       {password && (
-        <div className="space-y-2 rounded-md bg-slate-100 p-3 text-sm dark:bg-slate-800">
+        <div className="space-y-2 rounded-md p-3 text-sm dark:bg-slate-800">
           <p>{copy.password} Write it down: it is shown only here, and stays in a secret on the cluster.</p>
           <p className="select-all font-mono">{password}</p>
           <Button variant="outline" onClick={() => setPassword(null)}>I have saved it</Button>
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <Link className="text-sm text-indigo-600 underline dark:text-indigo-400" to={`/clusters/${cluster.id}/explore`}>Open in the cluster explorer</Link>
+        <Link className="text-sm underline dark:text-indigo-400" to={`/clusters/${cluster.id}/explore`}>Open in the cluster explorer</Link>
         {!confirming ? (
           <Button variant="outline" onClick={() => setConfirming(true)}>Remove</Button>
         ) : (

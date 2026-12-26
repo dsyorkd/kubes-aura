@@ -22,7 +22,7 @@ export function AddWebServer({ db, nodes }: { db: NodePart; nodes: PiNode[] }) {
   return (
     <div className="space-y-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
       <p className="font-medium">The web server was not started. Add it to the database on {db.node.name}.</p>
-      <p className="text-slate-600 dark:text-slate-400">This happens when the page was reloaded during a build, or the site was removed. Nothing here is stored: the password is sent once to the node.</p>
+      <p className="dark:text-slate-400">This happens when the page was reloaded during a build, or the site was removed. Nothing here is stored: the password is sent once to the node.</p>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Web server node">
           <select className={inputClass} value={form.nodeId} onChange={(e) => set({ nodeId: Number(e.target.value) })}>
@@ -36,8 +36,8 @@ export function AddWebServer({ db, nodes }: { db: NodePart; nodes: PiNode[] }) {
       <Field label="Database password">
         <input className={inputClass} type="password" autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} />
       </Field>
-      {problems.length > 0 && <ul role="alert" className="list-disc pl-5 text-amber-700 dark:text-amber-400">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
-      {deploy.error && <p role="alert" className="text-red-700 dark:text-red-400">The web server could not be started: {messageOf(deploy.error)}</p>}
+      {problems.length > 0 && <ul role="alert" className="list-disc pl-5 dark:text-amber-400">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
+      {deploy.error && <p role="alert" className="dark:text-red-400">The web server could not be started: {messageOf(deploy.error)}</p>}
       <Button disabled={problems.length > 0 || deploy.isPending} onClick={() => deploy.mutate({ nodeId: form.nodeId, app: "wordpress", settings: webOnlySettings(db, form, password) })}>
         {deploy.isPending ? "Starting…" : "Add the web server"}
       </Button>

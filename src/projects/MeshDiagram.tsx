@@ -12,8 +12,8 @@ function Node({ x, y, w = 96, h = 46, title, sub, accent }: { x: number; y: numb
   return (
     <g>
       <rect x={x} y={y} width={w} height={h} rx={8} strokeWidth={2}
-        className={clsx("fill-white dark:fill-slate-900", accent ? "stroke-indigo-400" : "stroke-slate-300 dark:stroke-slate-600")} />
-      <text x={x + w / 2} y={y + (sub ? 20 : 28)} textAnchor="middle" className="fill-slate-900 text-[12px] font-semibold dark:fill-slate-100">{title}</text>
+        className={clsx("dark:fill-slate-900", accent ? "stroke-indigo-400" : "dark:stroke-slate-600")} />
+      <text x={x + w / 2} y={y + (sub ? 20 : 28)} textAnchor="middle" className="text-[12px] font-semibold dark:fill-slate-100">{title}</text>
       {sub && <text x={x + w / 2} y={y + 35} textAnchor="middle" className="fill-slate-500 text-[9px]">{sub}</text>}
     </g>
   );
@@ -47,8 +47,8 @@ export default function MeshDiagram({ config }: { config: IstioConfig }) {
   return (
     <div className="overflow-x-auto"><svg viewBox="0 0 640 250" style={diagramStyle(640, 520)} role="img" aria-label={label} className="mx-auto block">
       <rect x={118} y={8} width={gw ? 384 : 300} height={234} rx={12} strokeWidth={2} strokeDasharray="6 4"
-        className="fill-indigo-50/40 stroke-indigo-300 dark:fill-indigo-950/30 dark:stroke-indigo-800" />
-      <text x={130} y={26} className="fill-indigo-600 text-[10px] uppercase tracking-wide dark:fill-indigo-300">service mesh{config.strictMtls ? " · mTLS" : ""}</text>
+        className="dark:fill-indigo-950/30 dark:stroke-indigo-800" />
+      <text x={130} y={26} className="text-[10px] uppercase tracking-wide dark:fill-indigo-300">service mesh{config.strictMtls ? " · mTLS" : ""}</text>
 
       <Node x={8} y={50} w={92} title="Visitor" sub={ingressLabel} />
       <Node x={8} y={160} w={92} title={config.ingress === "open" ? "Anyone else" : "Other source"} sub={config.ingress === "open" ? "allowed" : "refused"} />

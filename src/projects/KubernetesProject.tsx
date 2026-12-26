@@ -57,7 +57,7 @@ export default function KubernetesProject() {
       <div>
         <Link className="text-sm text-slate-500 hover:underline" to="/projects">← All projects</Link>
         <h1 className="mt-1 text-2xl font-bold">Build a Kubernetes cluster</h1>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+        <p className="mt-1 text-sm dark:text-slate-400">
           Kubernetes runs your apps across several computers and keeps them going when one fails. Pick a layout, and we'll install it on your nodes.
         </p>
       </div>
@@ -79,9 +79,9 @@ function Stepper({ step, onJump }: { step: number; onJump: (i: number) => void }
         <li key={label} aria-current={i === step ? "step" : undefined}>
           <button type="button" onClick={() => onJump(i)} disabled={i >= step}
             className={clsx("flex items-center gap-2 rounded-full border px-3 py-1 text-sm disabled:cursor-default",
-              i < step && "border-green-300 bg-green-50 text-green-800 dark:border-green-900 dark:bg-green-950 dark:text-green-300",
-              i === step && "border-indigo-400 bg-indigo-50 font-medium text-indigo-800 dark:border-indigo-700 dark:bg-indigo-950 dark:text-indigo-200",
-              i > step && "border-slate-200 text-slate-500 dark:border-slate-800")}>
+              i < step && "dark:border-green-900 dark:bg-green-950 dark:text-green-300",
+              i === step && "font-medium dark:border-indigo-700 dark:bg-indigo-950 dark:text-indigo-200",
+              i > step && "text-slate-500 dark:border-slate-800")}>
             {i < step ? <Check size={14} aria-label="done" /> : <span className="text-xs">{i + 1}</span>}
             {label}
           </button>
@@ -109,18 +109,18 @@ function LayoutStep({ onChoose, nodes }: { onChoose: (p: Preset) => void; nodes:
           const s = slotsFor(p);
           return (
             <button key={p.id} type="button" onClick={() => onChoose(p)}
-              className={clsx(((p.workers ?? 0) >= 3 || (p.servers ?? 1) >= 3) && "md:col-span-2", "rounded-lg border border-slate-200 bg-white p-4 text-left hover:border-indigo-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-800 dark:bg-slate-900")}>
+              className={clsx(((p.workers ?? 0) >= 3 || (p.servers ?? 1) >= 3) && "md:col-span-2", "rounded-lg border p-4 text-left hover:border-indigo-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-800 dark:bg-slate-900")}>
               <div className="flex items-center justify-between">
                 <span className="font-semibold">{p.title}</span>
-                {p.badge && <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">{p.badge}</span>}
+                {p.badge && <span className="rounded-full px-2 py-0.5 text-xs dark:bg-indigo-950 dark:text-indigo-300">{p.badge}</span>}
               </div>
               <div className="my-3">
                 {p.workers === null
                   ? <p className="py-8 text-center text-sm text-slate-400">You decide the roles</p>
                   : <Topology controlPlane={s.controlPlane} extraServers={s.extraServers} workers={s.workers} alsoRunsApps={p.workers === 0} />}
               </div>
-              <p className="text-sm text-slate-600 dark:text-slate-400">{p.blurb}</p>
-              <p className={clsx("mt-2 text-xs", enough ? "text-green-700 dark:text-green-400" : "text-amber-700 dark:text-amber-400")}>
+              <p className="text-sm dark:text-slate-400">{p.blurb}</p>
+              <p className={clsx("mt-2 text-xs", enough ? "dark:text-green-400" : "dark:text-amber-400")}>
                 {p.workers === null ? "Any number of nodes" : enough ? `Needs ${need} ${need === 1 ? "node" : "nodes"}: you have enough` : `Needs ${need} ${need === 1 ? "node" : "nodes"}: add ${need - have} more`}
               </p>
             </button>
@@ -191,7 +191,7 @@ function PickStep({ preset, plan, setPlan, nodes, onBack, onNext }: {
             </fieldset>
           )}
         {problems.length > 0 && (
-          <ul className="space-y-1 text-sm text-amber-800 dark:text-amber-300" role="status">
+          <ul className="space-y-1 text-sm dark:text-amber-300" role="status">
             {problems.map((p) => <li key={p}>{p}</li>)}
           </ul>
         )}
@@ -224,7 +224,7 @@ function ReviewStep({ preset, plan, setPlan, nodes, clusters, onBack, onBuild }:
         <p>
           This installs K3s, a small Kubernetes, on {1 + plan.extraServers.length + plan.workers.length} {1 + plan.extraServers.length + plan.workers.length === 1 ? "node" : "nodes"}{plan.extraServers.length > 0 ? ", with a control plane that keeps working if one server fails" : ""}. It downloads from the internet and takes a few minutes. You can close this page while it works: the controller carries on and the page shows where it got to when you come back.
         </p>
-        {problems.length > 0 && <ul className="space-y-1 text-amber-800 dark:text-amber-300" role="status">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
+        {problems.length > 0 && <ul className="space-y-1 dark:text-amber-300" role="status">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
         {!can("operator") && <p className="text-slate-500">Building needs the operator role. Ask an admin, or sign in as one.</p>}
         <div className="flex gap-2">
           <Button variant="outline" onClick={onBack}>Back</Button>
@@ -290,18 +290,18 @@ function BuildStep({ plan, onCreated, onDone }: { plan: Plan; onCreated: (id: nu
   return (
     <Card title="Building your cluster">
       <div className="space-y-4 text-sm">
-        <div role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+        <div role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className="h-2 overflow-hidden rounded-full dark:bg-slate-800">
           <div className="h-full bg-indigo-600 transition-all" style={{ width: `${pct}%` }} />
         </div>
         <p role="status">{failed ? "Something went wrong." : label}</p>
         {failed && (
-          <div role="alert" className="space-y-3 rounded-md bg-red-50 p-3 text-red-800 dark:bg-red-950 dark:text-red-200">
+          <div role="alert" className="space-y-3 rounded-md p-3 dark:bg-red-950 dark:text-red-200">
             <p>{failed.reason}</p>
             {failed.retry && <Button onClick={() => retry(failed.retry!)}>Try again</Button>}
           </div>
         )}
         {stalled && action?.kind === "wait" && (
-          <div role="alert" className="space-y-3 rounded-md bg-amber-50 p-3 text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+          <div role="alert" className="space-y-3 rounded-md p-3 dark:bg-amber-950 dark:text-amber-200">
             <p>This has not moved for a while. The controller may have stopped working through the build, or a node may be stuck. Check the node's page, or the controller's log.</p>
             <div className="flex flex-wrap gap-2">
               {action.join && <Button variant="outline" onClick={() => retry(action.join!)}>Send {nodes.find((n) => n.id === action.join!.nodeId)?.name ?? "it"} from here</Button>}

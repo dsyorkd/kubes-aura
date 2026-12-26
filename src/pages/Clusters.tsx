@@ -15,7 +15,7 @@ export default function Clusters() {
       {isLoading ? <Loading /> : error ? <ErrorState error={error} /> : (
         <Card>
           {(data?.clusters.length ?? 0) === 0 ? <Empty>No clusters yet.</Empty> : (
-            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+            <ul className="divide-y dark:divide-slate-800">
               {data!.clusters.map((c) => (
                 <li key={c.id} className="flex items-center justify-between py-3 text-sm">
                   <div>

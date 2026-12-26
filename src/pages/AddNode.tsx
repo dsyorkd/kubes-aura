@@ -78,7 +78,7 @@ export default function AddNode() {
           <div className="space-y-3 text-sm">
             <p>This token works once and expires {fmtTime(result.expires_at)}. It is shown only now.</p>
             {result.install_warning && (
-              <p role="alert" className="rounded-md bg-amber-50 p-3 text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+              <p role="alert" className="rounded-md p-3 dark:bg-amber-950 dark:text-amber-200">
                 {result.install_warning}
               </p>
             )}
@@ -87,15 +87,15 @@ export default function AddNode() {
             ) : (
               <>
                 {!result.install_warning && (
-                  <p className="rounded-md bg-amber-50 p-3 text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                  <p className="rounded-md p-3 dark:bg-amber-950 dark:text-amber-200">
                     This controller doesn't return an install command yet, so only the token is available.
                   </p>
                 )}
                 <Snippet label="Join token" value={result.token} onCopy={copy} />
               </>
             )}
-            {copied === "ok" && <p className="text-green-700 dark:text-green-400">Copied to clipboard.</p>}
-            {copied === "failed" && <p className="text-red-700 dark:text-red-400">Couldn't copy automatically; select the text above and copy it manually.</p>}
+            {copied === "ok" && <p className="dark:text-green-400">Copied to clipboard.</p>}
+            {copied === "failed" && <p className="dark:text-red-400">Couldn't copy automatically; select the text above and copy it manually.</p>}
             <p>
               Your nodes on another network than this one? <Link className="underline" to="/discovery">Find nodes across networks</Link>. Once the node joins it appears under <Link className="underline" to="/nodes">Nodes</Link>.
             </p>
@@ -118,7 +118,7 @@ const USER_DATA_SNIPPET = "runcmd:\n  - [sh, /boot/firmware/pi-join.sh]";
 function SdCard({ files, onCopy }: { files: Record<string, string>; onCopy: (v: string) => void }) {
   return (
     <div className="space-y-3 text-sm">
-      <p role="note" className="rounded-md bg-amber-50 p-3 text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+      <p role="note" className="rounded-md p-3 dark:bg-amber-950 dark:text-amber-200">
         Needs Raspberry Pi OS <strong>Trixie (Nov 2025) or newer</strong>. The card must be used before this token expires
         (24 hours at most), and <code>pi-join.conf</code> holds the token until first boot, so treat the card like a password.
       </p>

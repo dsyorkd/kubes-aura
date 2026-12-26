@@ -45,12 +45,12 @@ export default function PiholeProject() {
       <div>
         <Link className="text-sm text-slate-500 hover:underline" to="/projects">← All projects</Link>
         <h1 className="mt-1 text-2xl font-bold">Pi-hole network ad blocker</h1>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+        <p className="mt-1 text-sm dark:text-slate-400">
           Pi-hole answers your network's DNS questions and refuses to answer for known ad and tracker sites. Point your router at it and every device is protected.
         </p>
         <p className="mt-1 text-sm text-slate-500">
           Have a Kubernetes cluster?{" "}
-          <Link className="text-emerald-600 hover:underline dark:text-emerald-400" to="/projects/pihole/place">
+          <Link className="hover:underline dark:text-emerald-400" to="/projects/pihole/place">
             Build it there instead
           </Link>
         </p>
@@ -112,7 +112,7 @@ function Setup({ nodes, preferred, onStarted }: { nodes: PiNode[]; preferred?: n
         <p className="text-xs text-slate-500">
           This runs Pi-hole in Docker on that node, and installs Docker first if it is missing. The first time can take a few minutes. Nothing else on the node should already be using port 53.
         </p>
-        {problems.length > 0 && <ul role="alert" className="list-disc pl-5 text-sm text-amber-700 dark:text-amber-400">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
+        {problems.length > 0 && <ul role="alert" className="list-disc pl-5 text-sm dark:text-amber-400">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
         {deploy.error && <ErrorState error={deploy.error} />}
         <Button disabled={problems.length > 0 || deploy.isPending} onClick={start}>{deploy.isPending ? "Starting…" : "Install Pi-hole"}</Button>
       </div>
@@ -138,7 +138,7 @@ function Installed({ node, status, onRetry }: { node: PiNode; status: AppStatus;
         <div className="space-y-3 text-sm">
           <p>{phaseLabel(status.phase)}{busy && "… this can take a few minutes the first time."}</p>
           {status.phase === "failed" && (
-            <div role="alert" className="space-y-2 rounded-md bg-red-50 p-3 text-red-800 dark:bg-red-950/40 dark:text-red-300">
+            <div role="alert" className="space-y-2 rounded-md p-3 dark:bg-red-950/40 dark:text-red-300">
               <p className="font-medium">{failureHint(status.message)}</p>
               {status.message && <p className="break-words font-mono text-xs">{status.message}</p>}
               <Button variant="outline" onClick={onRetry}>Try again</Button>
@@ -146,7 +146,7 @@ function Installed({ node, status, onRetry }: { node: PiNode; status: AppStatus;
           )}
           {status.phase === "stopped" && <p>The container is stopped. Start it on the node with <code>docker start pihole</code>.</p>}
           {status.phase === "running" && url && (
-            <a className="inline-flex items-center gap-1 text-indigo-600 hover:underline dark:text-indigo-400" href={url} target="_blank" rel="noreferrer">
+            <a className="inline-flex items-center gap-1 hover:underline dark:text-indigo-400" href={url} target="_blank" rel="noreferrer">
               Open the Pi-hole admin page <ExternalLink size={14} aria-hidden />
             </a>
           )}
@@ -156,7 +156,7 @@ function Installed({ node, status, onRetry }: { node: PiNode; status: AppStatus;
       {status.phase === "running" && password && (
         <Card title="Your admin password">
           <p className="text-sm">Write this down now. For safety it is shown only here, and is gone once you reload or leave this page.</p>
-          <p className="mt-2 select-all rounded-md bg-slate-100 p-3 font-mono text-sm dark:bg-slate-800">{password}</p>
+          <p className="mt-2 select-all rounded-md p-3 font-mono text-sm dark:bg-slate-800">{password}</p>
           <div className="mt-3"><Button variant="outline" onClick={forgetPassword}>I have saved it</Button></div>
         </Card>
       )}

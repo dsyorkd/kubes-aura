@@ -37,7 +37,7 @@ export default function PlacementPicker({ project, nodes, clusters }: { project:
           {layouts.map((l) => (
             <button key={l.id} type="button" aria-pressed={l.id === layout?.id}
               onClick={() => { setLayoutId(l.id); setPins({}); }}
-              className={clsx("rounded-full border px-3 py-1 text-sm", l.id === layout?.id ? "border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300" : "border-slate-300 dark:border-slate-700")}>
+              className={clsx("rounded-full border px-3 py-1 text-sm", l.id === layout?.id ? "border-indigo-500 dark:bg-indigo-950 dark:text-indigo-300" : "dark:border-slate-700")}>
               {l.title}
             </button>
           ))}
@@ -58,7 +58,7 @@ export default function PlacementPicker({ project, nodes, clusters }: { project:
         <>
           <ul className="space-y-2">
             {plan.placed.map((p, i) => (
-              <li key={i} className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+              <li key={i} className="rounded-lg border p-3 dark:border-slate-800">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <span className="font-medium capitalize">{p.component.role}</span>
@@ -77,7 +77,7 @@ export default function PlacementPicker({ project, nodes, clusters }: { project:
             ))}
           </ul>
           <Result ok={plan.ok} good={`Everything fits on ${comps.length} of your ${nodes.length} nodes.`} bad={plan.summary} />
-          {plan.ok && project.path && <Link className="text-sm text-indigo-600 underline dark:text-indigo-400" to={project.path}>Open the guided build</Link>}
+          {plan.ok && project.path && <Link className="text-sm underline dark:text-indigo-400" to={project.path}>Open the guided build</Link>}
           {plan.ok && !project.path && project.nodeDeploy && <NodeDeploy plan={plan} nodes={nodes} projectId={project.id} />}
           {plan.ok && !project.path && !project.nodeDeploy && project.k8sDeploy && (
             <p className="text-sm text-slate-500">Building this onto separate nodes isn't ready yet. Pick a cluster above to build it now.</p>
@@ -103,7 +103,7 @@ function ClusterSection(p: { project: Project; comps: Component[]; cluster: Clus
 function TargetButton(p: { active: boolean; onClick: () => void; children: string }) {
   return (
     <button type="button" aria-pressed={p.active} onClick={p.onClick}
-      className={clsx("rounded-lg border px-3 py-1.5 text-sm", p.active ? "border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300" : "border-slate-300 dark:border-slate-700")}>
+      className={clsx("rounded-lg border px-3 py-1.5 text-sm", p.active ? "border-indigo-500 dark:bg-indigo-950 dark:text-indigo-300" : "dark:border-slate-700")}>
       {p.children}
     </button>
   );
@@ -112,7 +112,7 @@ function TargetButton(p: { active: boolean; onClick: () => void; children: strin
 function Status({ ok, text }: { ok: boolean; text: string }) {
   if (!text) return null;
   return (
-    <p className={clsx("mt-2 flex items-start gap-1.5 text-xs", ok ? "text-green-700 dark:text-green-400" : "text-amber-700 dark:text-amber-400")}>
+    <p className={clsx("mt-2 flex items-start gap-1.5 text-xs", ok ? "dark:text-green-400" : "dark:text-amber-400")}>
       {ok ? <Check size={14} aria-hidden className="mt-px shrink-0" /> : <X size={14} aria-hidden className="mt-px shrink-0" />}{text}
     </p>
   );
@@ -120,7 +120,7 @@ function Status({ ok, text }: { ok: boolean; text: string }) {
 
 function Result({ ok, good, bad }: { ok: boolean; good: string; bad: string }) {
   return (
-    <p role="status" className={clsx("rounded-md p-3 text-sm", ok ? "bg-green-50 text-green-800 dark:bg-green-950/40 dark:text-green-300" : "bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300")}>
+    <p role="status" className={clsx("rounded-md p-3 text-sm", ok ? "dark:bg-green-950/40 dark:text-green-300" : "dark:bg-amber-950/40 dark:text-amber-300")}>
       {ok ? good : bad}
     </p>
   );

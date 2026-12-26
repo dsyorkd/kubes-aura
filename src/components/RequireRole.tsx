@@ -7,7 +7,7 @@ export default function RequireRole({ min, children }: { min: Role; children: Re
   const { can } = useAuth();
   if (can(min)) return <>{children}</>;
   return (
-    <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+    <div role="alert" className="rounded-md border p-4 text-sm dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
       You need the {min} role to do this.
     </div>
   );

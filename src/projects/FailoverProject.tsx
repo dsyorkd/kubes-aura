@@ -32,12 +32,12 @@ export default function FailoverProject() {
       <div>
         <Link className="text-sm text-slate-500 hover:underline" to="/projects">← All projects</Link>
         <h1 className="mt-1 text-2xl font-bold">Kubernetes failover lab</h1>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+        <p className="mt-1 text-sm dark:text-slate-400">
           Run a small web page as several copies spread over your nodes, then unplug one node and watch the cluster notice, mark it not ready and start the missing copies somewhere else.
         </p>
       </div>
       {!can("admin") ? (
-        <p className="text-sm text-amber-700 dark:text-amber-400">The lab deploys onto a cluster, which needs an admin account.</p>
+        <p className="text-sm dark:text-amber-400">The lab deploys onto a cluster, which needs an admin account.</p>
       ) : usable.length === 0 ? (
         <Card title="First, a cluster with at least three nodes">
           <div className="space-y-3 text-sm">
@@ -107,10 +107,10 @@ function Lab({ cluster, members }: { cluster: Cluster; members: PiNode[] }) {
             <Field label="Copies" hint="At least 2. More copies than nodes is fine."><input className={inputClass} inputMode="numeric" value={replicas} onChange={(e) => setReplicas(e.target.value)} /></Field>
             <Field label="Port" hint="Opened on every node of the cluster."><input className={inputClass} inputMode="numeric" value={port} onChange={(e) => setPort(e.target.value)} /></Field>
           </div>
-          {members.length < 3 && <p role="status" className="text-amber-700 dark:text-amber-400">This cluster has {members.length} {members.length === 1 ? "node" : "nodes"}. With fewer than three, losing one leaves little to show.</p>}
-          {problems.length > 0 && <ul className="space-y-1 text-amber-800 dark:text-amber-300" role="status">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
+          {members.length < 3 && <p role="status" className="dark:text-amber-400">This cluster has {members.length} {members.length === 1 ? "node" : "nodes"}. With fewer than three, losing one leaves little to show.</p>}
+          {problems.length > 0 && <ul className="space-y-1 dark:text-amber-300" role="status">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
           {apply.error && <ErrorState error={apply.error} />}
-          {clusterServices.unavailable && <p role="note" className="text-amber-700 dark:text-amber-400">{CLASH_UNAVAILABLE}</p>}
+          {clusterServices.unavailable && <p role="note" className="dark:text-amber-400">{CLASH_UNAVAILABLE}</p>}
           <Button disabled={problems.length > 0 || clusterServices.waiting || apply.isPending} onClick={() => apply.mutate({ manifest: manifestFor(failoverObjects(settings)), namespace: ns })}>Start the demo</Button>
         </div>
       </Card>
@@ -130,7 +130,7 @@ function Lab({ cluster, members }: { cluster: Cluster; members: PiNode[] }) {
           <p role="status">{failoverNote(rows, unplaced, wanted)}</p>
           <ul className="grid gap-3 sm:grid-cols-2">
             {rows.map((r) => (
-              <li key={r.name} className="rounded-md border border-slate-200 p-3 dark:border-slate-800">
+              <li key={r.name} className="rounded-md border p-3 dark:border-slate-800">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium">{r.name}</span>
                   <StatusBadge status={r.ready ? "ready" : "failed"} label={r.ready ? "ready" : "not ready"} />
@@ -145,7 +145,7 @@ function Lab({ cluster, members }: { cluster: Cluster; members: PiNode[] }) {
           </ul>
           {unplaced.length > 0 && <p className="text-xs text-slate-500">Not on a node yet: {unplaced.map((p) => p.name).join(", ")}</p>}
           {address && (
-            <a className="inline-flex items-center gap-1 text-emerald-600 hover:underline dark:text-emerald-400" href={address} target="_blank" rel="noreferrer">
+            <a className="inline-flex items-center gap-1 hover:underline dark:text-emerald-400" href={address} target="_blank" rel="noreferrer">
               Open the page and refresh it: the name changes with the copy that answers <ExternalLink size={14} aria-hidden />
             </a>
           )}

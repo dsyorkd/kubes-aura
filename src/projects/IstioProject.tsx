@@ -16,7 +16,7 @@ const STEPS = ["Design", "Install", "App", "Ingress", "Egress", "Verify"] as con
 const CopyBlock = CodeBlock;
 
 function Explain({ children }: { children: React.ReactNode }) {
-  return <p className="text-sm text-slate-600 dark:text-slate-400">{children}</p>;
+  return <p className="text-sm dark:text-slate-400">{children}</p>;
 }
 
 /** Advanced networking: put Istio on a Kubernetes cluster and control what goes in and what goes out. */
@@ -63,9 +63,9 @@ export default function IstioProject() {
           <li key={label} aria-current={i === step ? "step" : undefined}>
             <button type="button" onClick={() => issues.length === 0 && setStep(i)} disabled={issues.length > 0 && i > 0}
               className={clsx("flex items-center gap-2 rounded-full border px-3 py-1 text-sm disabled:opacity-50",
-                i < step && "border-green-300 bg-green-50 text-green-800 dark:border-green-900 dark:bg-green-950 dark:text-green-300",
-                i === step && "border-indigo-400 bg-indigo-50 font-medium text-indigo-800 dark:border-indigo-700 dark:bg-indigo-950 dark:text-indigo-200",
-                i > step && "border-slate-200 text-slate-500 dark:border-slate-800")}>
+                i < step && "dark:border-green-900 dark:bg-green-950 dark:text-green-300",
+                i === step && "font-medium dark:border-indigo-700 dark:bg-indigo-950 dark:text-indigo-200",
+                i > step && "text-slate-500 dark:border-slate-800")}>
               {i < step ? <Check size={14} aria-label="done" /> : <span className="text-xs">{i + 1}</span>}{label}
             </button>
           </li>
@@ -81,12 +81,12 @@ export default function IstioProject() {
             <div className="grid gap-3 md:grid-cols-2">
               {PRESETS.map((p) => (
                 <button key={p.id} type="button" onClick={() => pick(p.id)} aria-pressed={presetId === p.id}
-                  className={clsx("rounded-lg border bg-white p-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:bg-slate-900",
-                    presetId === p.id ? "border-indigo-500" : "border-slate-200 hover:border-indigo-300 dark:border-slate-800")}>
+                  className={clsx("rounded-lg border p-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:bg-slate-900",
+                    presetId === p.id ? "border-indigo-500" : "hover:border-indigo-300 dark:border-slate-800")}>
                   <span className="flex items-center justify-between font-semibold">{p.title}
-                    {p.badge && <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-normal text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">{p.badge}</span>}
+                    {p.badge && <span className="rounded-full px-2 py-0.5 text-xs font-normal dark:bg-indigo-950 dark:text-indigo-300">{p.badge}</span>}
                   </span>
-                  <span className="mt-1 block text-sm text-slate-600 dark:text-slate-400">{p.blurb}</span>
+                  <span className="mt-1 block text-sm dark:text-slate-400">{p.blurb}</span>
                 </button>
               ))}
             </div>
@@ -121,7 +121,7 @@ export default function IstioProject() {
               <input type="checkbox" checked={config.strictMtls} onChange={(e) => edit({ strictMtls: e.target.checked })} />
               Require mutual TLS between workloads
             </label>
-            {issues.length > 0 && <ul className="space-y-1 text-sm text-amber-800 dark:text-amber-300" role="status">{issues.map((p) => <li key={p}>{p}</li>)}</ul>}
+            {issues.length > 0 && <ul className="space-y-1 text-sm dark:text-amber-300" role="status">{issues.map((p) => <li key={p}>{p}</li>)}</ul>}
             <Button disabled={issues.length > 0} onClick={() => setStep(1)}>Next: install Istio</Button>
           </div>
         </Card>
@@ -182,7 +182,7 @@ export default function IstioProject() {
               <div key={c.title} className="space-y-1">
                 <p className="text-sm font-medium">{c.title}</p>
                 <CopyBlock label={c.title} text={c.command} />
-                <p className="text-sm text-slate-600 dark:text-slate-400">You should see: <strong>{c.expect}</strong></p>
+                <p className="text-sm dark:text-slate-400">You should see: <strong>{c.expect}</strong></p>
               </div>
             ))}
             <details className="text-sm">

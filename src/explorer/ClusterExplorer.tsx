@@ -67,12 +67,12 @@ export default function ClusterExplorer() {
         <ErrorState error={new Error("This cluster has no running Kubernetes yet. Start Kubernetes on one of its nodes first.")} />
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b dark:border-slate-800">
         <div role="tablist" className="flex gap-1">
           {tabs.filter((t) => t.show).map((t) => (
             <button key={t.key} role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)}
               className={clsx("-mb-px border-b-2 px-3 py-2 text-sm font-medium",
-                tab === t.key ? "border-cyan-400 text-cyan-300" : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200")}>
+                tab === t.key ? "border-cyan-400 text-cyan-300" : "border-transparent text-slate-500 dark:hover:text-slate-200")}>
               {t.label}
             </button>
           ))}
@@ -81,7 +81,7 @@ export default function ClusterExplorer() {
           <label className="mb-1 flex items-center gap-2 text-sm">
             Namespace
             <select value={namespace} onChange={(e) => setNamespace(e.target.value)}
-              className="rounded-md border border-slate-300 bg-white px-2 py-1 dark:border-slate-700 dark:bg-slate-950">
+              className="rounded-md border px-2 py-1 dark:border-slate-700 dark:bg-slate-950">
               <option value="">All</option>
               {(namespaces.data ?? []).map((n) => <option key={n.name} value={n.name}>{n.name}</option>)}
             </select>

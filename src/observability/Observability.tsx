@@ -26,7 +26,7 @@ export default function Observability() {
     <div className="max-w-4xl space-y-8">
       <header>
         <h1 className="flex items-center gap-2 text-3xl font-bold"><Eye aria-hidden />Observe</h1>
-        <p className="mt-2 text-slate-600 dark:text-slate-400">
+        <p className="mt-2 dark:text-slate-400">
           Observability is how you find out what your systems are doing without logging in to each one.
           Start with the fleet view below, then plug in the tools the pros use.
         </p>
@@ -35,13 +35,13 @@ export default function Observability() {
       <Card title="Fleet right now">
         <div className="grid items-center gap-4 md:grid-cols-[auto_1fr]">
           <div className="text-4xl font-semibold">{ready}<span className="text-xl text-slate-500">/{list.length} ready</span></div>
-          <div className="text-indigo-600 dark:text-indigo-400"><Sparkline values={history.map((h) => h.ready)} label="Ready nodes since you opened this page" /></div>
+          <div className="dark:text-indigo-400"><Sparkline values={history.map((h) => h.ready)} label="Ready nodes since you opened this page" /></div>
         </div>
         <p className="mt-1 text-xs text-slate-500">The trend covers this visit only. Connect Prometheus below to keep history.</p>
         {list.length > 0 && (
           <ul className="mt-4 grid gap-2 sm:grid-cols-2">
             {list.map((n) => (
-              <li key={n.id} className="flex items-center justify-between rounded-md border border-slate-200 px-3 py-2 text-sm dark:border-slate-800">
+              <li key={n.id} className="flex items-center justify-between rounded-md border px-3 py-2 text-sm dark:border-slate-800">
                 <span className="font-medium">{n.name}</span>
                 <span className="flex items-center gap-2 text-xs text-slate-500">{ago(n.last_seen)}<StatusBadge status={n.status} /></span>
               </li>
@@ -56,9 +56,9 @@ export default function Observability() {
         <h2 id="signals" className="text-lg font-semibold">The three signals</h2>
         <div className="mt-3 grid gap-3 md:grid-cols-3">
           {SIGNALS.map((s) => (
-            <div key={s.name} className="rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+            <div key={s.name} className="rounded-lg border p-4 dark:border-slate-800">
               <div className="font-medium">{s.name} <span className="text-sm font-normal text-slate-500">· {s.tool}</span></div>
-              <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">{s.question}</p>
+              <p className="mt-1 text-sm dark:text-slate-400">{s.question}</p>
             </div>
           ))}
         </div>
@@ -84,7 +84,7 @@ function ToolRow({ tool, url, onChange, onClear }: { tool: Tool; url?: string; o
     setBad(false); setDraft(""); onChange(u);
   };
   return (
-    <div className="rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+    <div className="rounded-lg border p-4 dark:border-slate-800">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="font-medium">{tool.name}</div>
@@ -92,7 +92,7 @@ function ToolRow({ tool, url, onChange, onClear }: { tool: Tool; url?: string; o
         </div>
         {url && (
           <div className="flex items-center gap-2 text-sm">
-            <a className="flex items-center gap-1 text-indigo-600 hover:underline dark:text-indigo-400" href={url + tool.path} target="_blank" rel="noopener noreferrer">
+            <a className="flex items-center gap-1 hover:underline dark:text-indigo-400" href={url + tool.path} target="_blank" rel="noopener noreferrer">
               {url}<ExternalLink size={12} aria-hidden />
             </a>
             <Button variant="outline" aria-label={`Forget ${tool.name}`} onClick={onClear}><Trash2 size={14} aria-hidden /></Button>

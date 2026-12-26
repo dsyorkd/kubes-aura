@@ -8,7 +8,7 @@ import { Button, Field, inputClass } from "@/components/ui";
 export function ExistingDataChoice({ parts, onReuse, onFresh }: { parts: string[]; onReuse: (password: string) => void; onFresh: () => void }) {
   const [password, setPassword] = useState("");
   return (
-    <div role="alert" className="space-y-3 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-200">
+    <div role="alert" className="space-y-3 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm dark:text-amber-200">
       <p className="font-medium">{parts.join(", ")} still {parts.length === 1 ? "has" : "have"} data from an earlier build.</p>
       <p>A new build makes a new password, and the old data keeps the old one, so it would not open. Choose what to do with it.</p>
       <div className="space-y-2">
