@@ -288,7 +288,7 @@ export interface SystemChangeRequest {
   swap_action?: "create_file" | "remove_file"; swap_mb?: number;
   locale_action?: "set_locale" | "set_keymap"; locale_name?: string;
   module_action?: "load" | "unload" | "persist" | "unpersist"; module_name?: string;
-  mac_action?: "aa_complain" | "aa_enforce"; mac_name?: string;
+  mac_action?: "aa_complain" | "aa_enforce" | "se_enforce" | "se_permissive" | "se_bool_on" | "se_bool_off"; mac_name?: string;
   firmware_action?: "set_channel"; firmware_channel?: "default" | "latest";
   cert_action?: "add" | "remove"; cert_pem?: string; cert_fingerprint?: string;
   account_name?: string; account_group?: string; account_shell?: string; account_comment?: string; account_groups?: string[]; account_sudo?: "yes" | "no";
