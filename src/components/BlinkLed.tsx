@@ -49,7 +49,7 @@ export default function BlinkLed({ nodes }: { nodes: PiNode[] }) {
             <Button variant="outline" disabled={write.isPending} onClick={() => set(0)}>Turn off</Button>
             <span className="text-slate-500">Pin {led.pin_number} is {led.value ? "on" : "off"}.</span>
           </div>
-          {worked && <p className="text-green-700 dark:text-green-400">That worked. Your browser just moved a pin on a node.</p>}
+          {worked && <p className="dark:text-green-400">That worked. Your browser just moved a pin on a node.</p>}
         </>
       )}
     </div>

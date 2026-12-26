@@ -29,7 +29,7 @@ export default function Dashboard() {
         <h1 className="aurora-text text-3xl font-bold">Welcome to Pi Controller</h1>
         <Card>
           <p className="font-medium">Nothing here yet, and that's fine.</p>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+          <p className="mt-1 text-sm dark:text-slate-400">
             A short guide takes you from a node in a drawer to a running Kubernetes cluster and a blinking LED, in about ten minutes.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
@@ -56,12 +56,12 @@ export default function Dashboard() {
           <Stat label="Controller uptime" value={uptime} />
         </dl>
       </Card>
-      <Card title="Fleet health" action={<Link className="text-xs text-indigo-600 hover:underline dark:text-indigo-400" to="/observe">Observe more</Link>}>
-        <div className="text-indigo-600 dark:text-indigo-400"><Sparkline values={history.map((h) => h.ready)} label="Ready nodes since you opened this page" /></div>
+      <Card title="Fleet health" action={<Link className="text-xs hover:underline dark:text-indigo-400" to="/observe">Observe more</Link>}>
+        <div className="dark:text-indigo-400"><Sparkline values={history.map((h) => h.ready)} label="Ready nodes since you opened this page" /></div>
         <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {list.map((n) => (
             <li key={n.id}>
-              <Link to={`/nodes/${n.id}`} className="flex items-center justify-between rounded-md border border-slate-200 px-3 py-2 text-sm hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800">
+              <Link to={`/nodes/${n.id}`} className="flex items-center justify-between rounded-md border px-3 py-2 text-sm dark:border-slate-800 dark:hover:bg-slate-800">
                 <span className="font-medium">{n.name}</span>
                 <span className="flex items-center gap-2 text-xs text-slate-500">{ago(n.last_seen)}<StatusBadge status={n.status} /></span>
               </Link>
@@ -110,7 +110,7 @@ function ConnectedTools() {
         <div className="flex flex-wrap gap-2">
           {connected.map((t) => (
             <a key={t.id} href={saved[t.id]! + t.path} target="_blank" rel="noopener noreferrer"
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">{t.name}</a>
+              className="rounded-md border px-3 py-1.5 text-sm dark:border-slate-700 dark:hover:bg-slate-800">{t.name}</a>
           ))}
         </div>
       )}

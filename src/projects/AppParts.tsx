@@ -17,7 +17,7 @@ export function PasswordOnce({ title, user, password, note, onSaved }: { title: 
     <Card title={title}>
       <p className="text-sm">Write this down now. For safety it is shown only here, and is gone once you reload or leave this page.</p>
       <p className="mt-2 text-sm">User: <code>{user}</code></p>
-      <p className="mt-2 select-all rounded-md bg-slate-100 p-3 font-mono text-sm dark:bg-slate-800">{password}</p>
+      <p className="mt-2 select-all rounded-md p-3 font-mono text-sm dark:bg-slate-800">{password}</p>
       <p className="mt-2 text-xs text-slate-500">{note}</p>
       <div className="mt-3"><Button variant="outline" onClick={onSaved}>I have saved it</Button></div>
     </Card>
@@ -27,7 +27,7 @@ export function PasswordOnce({ title, user, password, note, onSaved }: { title: 
 /** Shown when the node still holds settings from an earlier install: the person says which way to go. Nothing is deleted. */
 export function KeptSettingsChoice({ what, disabled, onReuse, onFresh }: { what: string; disabled: boolean; onReuse: () => void; onFresh: () => void }) {
   return (
-    <div role="alert" className="space-y-3 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-200">
+    <div role="alert" className="space-y-3 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm dark:text-amber-200">
       <p className="font-medium">This node still has {what} from an earlier install.</p>
       <p>Your data is not touched either way. Reusing keeps it as it is; moving it aside keeps a copy on the node and starts clean. Either way you get a new password.</p>
       <div className="flex flex-wrap gap-2">

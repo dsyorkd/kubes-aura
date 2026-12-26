@@ -42,7 +42,7 @@ export default function FileServerProject() {
       <div>
         <Link className="text-sm text-slate-500 hover:underline" to="/projects">← All projects</Link>
         <h1 className="mt-1 text-2xl font-bold">Media and file server</h1>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+        <p className="mt-1 text-sm dark:text-slate-400">
           Share one folder from a node over the network, so Macs, Windows PCs and phones can use it like a drive. It needs a password, and nothing else on the node is visible through it.
         </p>
       </div>
@@ -80,7 +80,7 @@ function Setup({ nodes, preferred, onStarted }: { nodes: PiNode[]; preferred?: n
     );
   }
 
-  if (!can("admin")) return <p className="text-sm text-amber-700 dark:text-amber-400">Setting up a file server needs an admin account.</p>;
+  if (!can("admin")) return <p className="text-sm dark:text-amber-400">Setting up a file server needs an admin account.</p>;
 
   return (
     <Card title="Set it up">
@@ -99,13 +99,13 @@ function Setup({ nodes, preferred, onStarted }: { nodes: PiNode[]; preferred?: n
         </div>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.readOnly} onChange={(e) => set({ readOnly: e.target.checked })} /> Read-only: people can open files but not change them.</label>
         <p className="text-xs text-slate-500">There is no guest access. This runs Samba in Docker on that node, and installs Docker first if it is missing. The first time can take a few minutes. Removing it later never deletes your files.</p>
-        {problems.length > 0 && <ul role="alert" className="list-disc pl-5 text-sm text-amber-700 dark:text-amber-400">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
+        {problems.length > 0 && <ul role="alert" className="list-disc pl-5 text-sm dark:text-amber-400">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
         {refused ? (
           <KeptSettingsChoice what="settings" disabled={problems.length > 0 || deploy.isPending} onReuse={() => start("reuse")} onFresh={() => start("move_aside")} />
         ) : (
           <>
             {agentLacksApp(deploy.error, APP) ? (
-              <p role="alert" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-200">This node's agent is too old for the file server: update it, or pick another node.</p>
+              <p role="alert" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm dark:text-amber-200">This node's agent is too old for the file server: update it, or pick another node.</p>
             ) : deploy.error && <ErrorState error={deploy.error} />}
             <Button disabled={problems.length > 0 || deploy.isPending} onClick={() => start()}>{deploy.isPending ? "Starting…" : "Start the file server"}</Button>
           </>
@@ -144,7 +144,7 @@ function Installed({ node, status, onRetry }: { node: PiNode; status: AppStatus;
         <div className="space-y-3 text-sm">
           <p>{phaseLabel(status.phase)}{busy && "… this can take a few minutes the first time."}</p>
           {status.phase === "failed" && (
-            <div role="alert" className="space-y-2 rounded-md bg-red-50 p-3 text-red-800 dark:bg-red-950/40 dark:text-red-300">
+            <div role="alert" className="space-y-2 rounded-md p-3 dark:bg-red-950/40 dark:text-red-300">
               <p className="font-medium">{failureHint(status.message)}</p>
               {status.message && <p className="break-words font-mono text-xs">{status.message}</p>}
               <Button variant="outline" onClick={onRetry}>Try again</Button>

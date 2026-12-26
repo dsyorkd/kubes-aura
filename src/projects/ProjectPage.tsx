@@ -26,10 +26,10 @@ export default function ProjectPage() {
       <div>
         <Link className="text-sm text-slate-500 hover:underline" to="/projects">← All projects</Link>
         <h1 className="mt-1 text-2xl font-bold">{project.title}</h1>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">{project.blurb}</p>
+        <p className="mt-1 text-sm dark:text-slate-400">{project.blurb}</p>
         <p className="mt-2 text-xs text-slate-500"><span className="font-medium">You'll learn:</span> {project.learn}</p>
       </div>
-      <p role="note" className="rounded-md bg-slate-100 p-3 text-sm dark:bg-slate-800">
+      <p role="note" className="rounded-md p-3 text-sm dark:bg-slate-800">
         {project.k8sDeploy
           ? "Pick where it should run, on separate nodes or on a Kubernetes cluster, then build it."
           : "The guided build for this project isn't ready yet. Here is where it could run on your nodes, so you can plan your hardware."}
@@ -44,7 +44,7 @@ export default function ProjectPage() {
             <Card key={l.id} title={l.title}>
               <div className="space-y-3">
                 <Architecture tiers={l.tiers} />
-                <p className="text-sm text-slate-600 dark:text-slate-400">{l.blurb}</p>
+                <p className="text-sm dark:text-slate-400">{l.blurb}</p>
                 <p className="text-xs text-slate-500">Uses {need} {need === 1 ? "node" : "nodes"}, or fewer on a Kubernetes cluster.</p>
               </div>
             </Card>

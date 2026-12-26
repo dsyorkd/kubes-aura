@@ -6,7 +6,7 @@ export default function NodeTable({ nodes }: { nodes: PiNode[] }) {
   if (nodes.length === 0) return <Empty>No nodes yet.</Empty>;
   return (
     <>
-    <ul className="divide-y divide-slate-100 sm:hidden dark:divide-slate-800">
+    <ul className="divide-y sm:hidden dark:divide-slate-800">
       {nodes.map((n) => (
         <li key={n.id}>
           <Link to={`/nodes/${n.id}`} className="flex items-center justify-between gap-3 py-3">
@@ -25,7 +25,7 @@ export default function NodeTable({ nodes }: { nodes: PiNode[] }) {
         <thead className="text-xs uppercase text-slate-500">
           <tr>{["Name", "Status", "Role", "IP", "Model", "Memory", "Last seen"].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr>
         </thead>
-        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+        <tbody className="divide-y dark:divide-slate-800">
           {nodes.map((n) => (
             <tr key={n.id}>
               <td className="px-3 py-2 font-medium"><Link className="hover:underline" to={`/nodes/${n.id}`}>{n.name}</Link></td>

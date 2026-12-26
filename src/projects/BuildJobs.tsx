@@ -30,7 +30,7 @@ export default function BuildJobs({ nodes, gitNode, gitUrl }: { nodes: PiNode[];
 /** What a person should know before turning builds on. */
 function Notes() {
   return (
-    <ul className="list-disc space-y-1 pl-5 text-slate-600 dark:text-slate-400">
+    <ul className="list-disc space-y-1 pl-5 dark:text-slate-400">
       <li>The Git server must have CI switched on (the "Allow CI" box when it was set up). If it was started without it, remove the Git server keeping its repositories, then start it again with the box ticked: that gives a new administrator password. Then, for each repository made earlier, turn on Actions in its own settings.</li>
       <li>A job is code somebody pushed. Anyone who can push to a repository this runner serves can run commands in a container on the node, so keep the Git server private and use the node only for builds.</li>
       <li>Jobs run one at a time as an unprivileged user in rootless containers with no extra privileges and fixed limits. Network rules keep them off everything private on the node and your home network, except the Git server.</li>
@@ -46,7 +46,7 @@ function Runner({ node, gitUrl }: { node: PiNode; gitUrl: string }) {
   if (q.isLoading) return <Loading />;
   if (q.error) {
     return agentLacksRunner(q.error)
-      ? <p role="alert" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-amber-900 dark:text-amber-200">This node's agent is too old for build jobs: update it, or pick another node.</p>
+      ? <p role="alert" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 dark:text-amber-200">This node's agent is too old for build jobs: update it, or pick another node.</p>
       : <ErrorState error={q.error} />;
   }
   const st = q.data;
@@ -69,9 +69,9 @@ function Off({ node, gitUrl, problems }: { node: PiNode; gitUrl: string; problem
 
   return (
     <div className="space-y-4">
-      {noBuild && <p role="alert" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-amber-900 dark:text-amber-200">This node looks like a 32-bit one ({node.architecture}). There is no build runner for those: pick a 64-bit node.</p>}
+      {noBuild && <p role="alert" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 dark:text-amber-200">This node looks like a 32-bit one ({node.architecture}). There is no build runner for those: pick a 64-bit node.</p>}
       {problems.length > 0 && (
-        <div role="alert" className="space-y-1 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-amber-900 dark:text-amber-200">
+        <div role="alert" className="space-y-1 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 dark:text-amber-200">
           <p className="font-medium">This node cannot run build jobs safely yet:</p>
           <ul className="list-disc pl-5">{problems.map((p) => <li key={p}>{p}</li>)}</ul>
         </div>
@@ -79,14 +79,14 @@ function Off({ node, gitUrl, problems }: { node: PiNode; gitUrl: string; problem
       <Field label="Git server address" hint="Where the build node reaches the Git server. A name must have exactly one IPv4 address; an address works best.">
         <input className={inputClass} value={form.gitUrl} placeholder="http://192.168.1.20:3030" onChange={(e) => set({ gitUrl: e.target.value.trim() })} />
       </Field>
-      {plainHttp(form.gitUrl) && <p role="note" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-amber-900 dark:text-amber-200">This address is plain http: the registration token, and what the runner sends the Git server later, cross your network unencrypted. Put the Git server behind https and use its https address if your network is not fully yours.</p>}
+      {plainHttp(form.gitUrl) && <p role="note" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 dark:text-amber-200">This address is plain http: the registration token, and what the runner sends the Git server later, cross your network unencrypted. Put the Git server behind https and use its https address if your network is not fully yours.</p>}
       <Field label="Registration token" hint="On the Git server: Site Administration, Actions, Runners, Create new runner. The node uses it once to sign in and keeps no copy; neither does this page.">
         <input className={inputClass} type="password" autoComplete="off" value={form.token} onChange={(e) => set({ token: e.target.value.trim() })} />
       </Field>
       <Field label="Runner name (optional)"><input className={inputClass} value={form.name} placeholder="pi-ci" onChange={(e) => set({ name: e.target.value.trim() })} /></Field>
-      {found.length > 0 && form.token !== "" && <ul role="alert" className="list-disc pl-5 text-amber-700 dark:text-amber-400">{found.map((p) => <li key={p}>{p}</li>)}</ul>}
+      {found.length > 0 && form.token !== "" && <ul role="alert" className="list-disc pl-5 dark:text-amber-400">{found.map((p) => <li key={p}>{p}</li>)}</ul>}
       {enable.error && (agentLacksRunner(enable.error)
-        ? <p role="alert" className="text-amber-700 dark:text-amber-400">This node's agent is too old for build jobs: update it, or pick another node.</p>
+        ? <p role="alert" className="dark:text-amber-400">This node's agent is too old for build jobs: update it, or pick another node.</p>
         : <ErrorState error={enable.error} />)}
       <p className="text-xs text-slate-500">This makes an unprivileged user on the node, loads the network rules, downloads the runner and signs it in. The first time can take a few minutes.</p>
       <Button disabled={found.length > 0 || enable.isPending || noBuild} onClick={start}>{enable.isPending ? "Turning on…" : "Turn build jobs on"}</Button>
@@ -103,9 +103,9 @@ function On({ node, st }: { node: PiNode; st: NonNullable<ReturnType<typeof useC
       <div className="flex items-center gap-2"><StatusBadge status={st.running ? "ready" : "pending"} /><span>{st.running ? "The runner is running." : "The runner is not running."}</span></div>
       <p>Runner <code>{st.name}</code> on {node.name}, signed in to <code>{st.git_url}</code>. Version {st.version}.</p>
       {st.name_servers && <p>Jobs may ask these name servers (port 53 only): <code>{st.name_servers}</code>. This list was fixed when jobs were turned on.</p>}
-      {(st.warnings ?? []).map((w) => <p key={w} role="note" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-amber-900 dark:text-amber-200">{w}</p>)}
+      {(st.warnings ?? []).map((w) => <p key={w} role="note" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 dark:text-amber-200">{w}</p>)}
       {hint && (
-        <div role="alert" className="space-y-1 rounded-md bg-red-50 p-3 text-red-800 dark:bg-red-950/40 dark:text-red-300">
+        <div role="alert" className="space-y-1 rounded-md p-3 dark:bg-red-950/40 dark:text-red-300">
           <p className="font-medium">{hint}</p>
           <p>Turn build jobs off and on again after you have looked at why.</p>
         </div>

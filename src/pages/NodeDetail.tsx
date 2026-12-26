@@ -60,7 +60,7 @@ export default function NodeDetail() {
         {write.error && <ErrorState error={write.error} />}
         {gpio.isLoading ? <Loading /> : gpio.error ? <ErrorState error={gpio.error} /> :
           (gpio.data?.devices.length ?? 0) === 0 ? <Empty>No GPIO devices configured on this node.</Empty> : (
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+          <ul className="divide-y dark:divide-slate-800">
             {gpio.data!.devices.map((d) => (
               <li key={d.id} className="flex items-center justify-between py-2 text-sm">
                 <div>
@@ -101,7 +101,7 @@ function ClusterAssignment({ id, clusterId }: { id: number; clusterId?: number }
       ) : (
         <div className="flex items-center gap-2 text-sm">
           <select aria-label="Cluster" value={target} onChange={(e) => setTarget(e.target.value)}
-            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 dark:border-slate-700 dark:bg-slate-950">
+            className="rounded-md border px-3 py-1.5 dark:border-slate-700 dark:bg-slate-950">
             <option value="">Select a cluster…</option>
             {clusters.data?.clusters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>

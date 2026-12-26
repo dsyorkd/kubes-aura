@@ -46,7 +46,7 @@ export default function HelmTab({ clusterId }: { clusterId: number }) {
           <div className="mb-4 flex flex-wrap gap-2">
             {CHART_PRESETS.map((p) => (
               <button key={p.name} type="button" title={p.blurb} onClick={() => setForm({ ...BLANK, ...p })}
-                className="rounded-full border border-slate-300 px-3 py-1 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">
+                className="rounded-full border px-3 py-1 text-sm dark:border-slate-700 dark:hover:bg-slate-800">
                 {p.title}
               </button>
             ))}
@@ -71,7 +71,7 @@ export default function HelmTab({ clusterId }: { clusterId: number }) {
             </div>
           </form>
           {install.error && <div className="mt-4"><ErrorState error={install.error} /></div>}
-          {install.isSuccess && <p className="mt-4 text-sm text-green-700 dark:text-green-400">Install requested. The cluster pulls the chart now; watch its status above.</p>}
+          {install.isSuccess && <p className="mt-4 text-sm dark:text-green-400">Install requested. The cluster pulls the chart now; watch its status above.</p>}
         </Card>
       )}
     </div>

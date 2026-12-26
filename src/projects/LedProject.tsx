@@ -18,7 +18,7 @@ export default function LedProject() {
       <div>
         <Link className="text-sm text-slate-500 hover:underline" to="/projects">← All projects</Link>
         <h1 className="mt-1 text-2xl font-bold">Blink an LED</h1>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+        <p className="mt-1 text-sm dark:text-slate-400">
           Your node has pins you can switch on and off from software. Wire an LED to one and control it from this page.
         </p>
       </div>

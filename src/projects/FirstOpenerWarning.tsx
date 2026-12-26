@@ -4,7 +4,7 @@
  */
 export function FirstOpenerWarning() {
   return (
-    <p role="note" className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300">
+    <p role="note" className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-sm dark:text-amber-300">
       Finish the WordPress setup yourself, right away. Until you do, anyone on your network who opens this address first can finish it and become the site&apos;s administrator.
     </p>
   );

@@ -104,7 +104,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
     if (step?.kind === "done") { build.pending = null; redraw((n) => n + 1); }
   }, [step, build]);
 
-  if (!can("operator")) return <p className="text-sm text-amber-700 dark:text-amber-400">Building onto nodes needs an operator account.</p>;
+  if (!can("operator")) return <p className="text-sm dark:text-amber-400">Building onto nodes needs an operator account.</p>;
   if (wanted.problem && found.length === 0 && !pending) return <p className="text-sm text-slate-500">{wanted.problem}</p>;
 
   const settings: BuildSettings = { ...form, password: shownPassword ?? "placeholder1", replPassword: "placeholder1" };
@@ -162,7 +162,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
     return (
       <div className="space-y-4">
         {watch.unreachable.length > 0 && (
-          <p role="alert" className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300">
+          <p role="alert" className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-sm dark:text-amber-300">
             Could not check {watch.unreachable.map((u) => `${u.name} (${u.message})`).join(", ")}. A part of this project already running there would not be seen.
           </p>
         )}
@@ -204,7 +204,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
         <ul className="space-y-1 text-sm">
           {wanted.parts.map((p) => <li key={p.key}>{p.label} on <strong>{p.node.name}</strong></li>)}
         </ul>
-        <p role="note" className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300">
+        <p role="note" className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-sm dark:text-amber-300">
           This changes {touched.length} node{touched.length === 1 ? "" : "s"}: <strong>{touched.map((n) => n.name).join(", ") || "none"}</strong>.
           Docker is installed on any of them that doesn't have it yet, which changes the node. Go back and pick other nodes if any of these should be left alone.
         </p>
@@ -213,8 +213,8 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
             ? "We start a node exporter on each node you left ticked, then Prometheus pointed at them, then Grafana pointed at Prometheus with a ready-made dashboard. Each runs in Docker, installed first if missing, so the first time can take several minutes. Sign in to Grafana as admin with the password shown after you build it."
             : `We start the database first, then the web server${wanted.parts.filter((p) => p.app === "wordpress").length === 1 ? "" : "s"} once it runs${hasLb ? ", then the load balancer pointed at them" : ""}. Each runs in Docker, installed first if missing, so the first time can take several minutes. A database password is made for you.`}
         </p>
-        {problems.length > 0 && <ul role="alert" className="list-disc pl-5 text-sm text-amber-700 dark:text-amber-400">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
-        {failures.map((m) => <p key={m} role="alert" className="text-sm text-red-700 dark:text-red-400">{m}</p>)}
+        {problems.length > 0 && <ul role="alert" className="list-disc pl-5 text-sm dark:text-amber-400">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
+        {failures.map((m) => <p key={m} role="alert" className="text-sm dark:text-red-400">{m}</p>)}
         <Button disabled={problems.length > 0} onClick={start}>Build it on these nodes</Button>
       </div>
     );
@@ -230,7 +230,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
 
   return (
     <div className="space-y-4">
-      {failures.map((m) => <p key={m} role="alert" className="text-sm text-red-700 dark:text-red-400">{m}</p>)}
+      {failures.map((m) => <p key={m} role="alert" className="text-sm dark:text-red-400">{m}</p>)}
       {build.refused.size > 0 && !build.dataChoice && (
         <ExistingDataChoice
           parts={pending?.parts.filter((p) => build.refused.has(p.key)).map((p) => `${p.label} on ${p.node.name}`) ?? []}
@@ -239,7 +239,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
         />
       )}
       {olderAgents.size > 0 && (
-        <p role="note" className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300">
+        <p role="note" className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-sm dark:text-amber-300">
           {[...olderAgents].join(", ")} {olderAgents.size === 1 ? "has" : "have"} an older agent, so the monitoring app{olderAgents.size === 1 ? "" : "s"} there listen{olderAgents.size === 1 ? "s" : ""} on every network interface until the agent is updated.
         </p>
       )}
@@ -247,7 +247,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
         {parts.map((p) => {
           const s = statusOf(p.node, p.app);
           return (
-            <li key={p.key} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-800">
+            <li key={p.key} className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm dark:border-slate-800">
               <span>{p.label} on {p.node.name}: {s ? phaseLabel(s.phase) : "Waiting for its turn"}</span>
               <StatusBadge status={appBadge(s)} />
             </li>
@@ -259,40 +259,40 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
           {(() => {
             const down = pending.parts.flatMap((p) => { const q = queryOf(p.node, p.app); return q?.isError ? [{ name: p.node.name, message: q.error instanceof Error ? q.error.message : "no answer" }] : []; });
             return down.length > 0
-              ? <p role="alert" className="text-sm text-amber-700 dark:text-amber-400">{down.map((d) => `${d.name} can't be reached: ${d.message}`).join(". ")}. Bring it back, or stop waiting.</p>
+              ? <p role="alert" className="text-sm dark:text-amber-400">{down.map((d) => `${d.name} can't be reached: ${d.message}`).join(". ")}. Bring it back, or stop waiting.</p>
               : <p className="text-sm text-slate-500">{step.why} This can take a few minutes the first time.</p>;
           })()}
           <Button variant="outline" onClick={() => { stopWaiting(projectId); redraw((n) => n + 1); }}>Stop waiting (removes nothing)</Button>
         </div>
       )}
       {failed.map(({ p, s }) => (
-        <div key={p.key} role="alert" className="space-y-1 rounded-md bg-red-50 p-3 text-sm text-red-800 dark:bg-red-950/40 dark:text-red-300">
+        <div key={p.key} role="alert" className="space-y-1 rounded-md p-3 text-sm dark:bg-red-950/40 dark:text-red-300">
           <p className="font-medium">{p.label} on {p.node.name} failed. {failureHint(s?.message)}</p>
           {s?.message && <p className="break-words font-mono text-xs">{s.message}</p>}
           <p>The build stops here. Remove everything and try again once that is fixed.</p>
         </div>
       ))}
-      {setupProblem && <p role="alert" className="rounded border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-800 dark:text-red-300">{setupProblem}</p>}
+      {setupProblem && <p role="alert" className="rounded border border-red-500/40 bg-red-500/10 p-3 text-sm dark:text-red-300">{setupProblem}</p>}
       {allRunning && url && !monitoring && !handed && <FirstOpenerWarning />}
       {allRunning && !monitoring && handed && !shownAdminPassword && !setupProblem && (
-        <p role="note" className="rounded border border-slate-500/40 bg-slate-500/10 p-3 text-sm text-slate-700 dark:text-slate-300">
+        <p role="note" className="rounded border border-slate-500/40 bg-slate-500/10 p-3 text-sm dark:text-slate-300">
           WordPress is already set up, with an administrator password that was shown once when it was built. If you did not save it, remove the web server and its data and build again.
         </p>
       )}
       {allRunning && url && (
-        <a className="inline-flex items-center gap-1 text-sm text-indigo-600 hover:underline dark:text-indigo-400" href={url} target="_blank" rel="noreferrer">
+        <a className="inline-flex items-center gap-1 text-sm hover:underline dark:text-indigo-400" href={url} target="_blank" rel="noreferrer">
           {monitoring ? "Open Grafana" : handed ? "Open the site" : "Open the site and finish WordPress setup"} <ExternalLink size={14} aria-hidden />
         </a>
       )}
       {shownAdminPassword && !setupProblem && (
-        <div className="space-y-2 rounded-md bg-slate-100 p-3 text-sm dark:bg-slate-800">
+        <div className="space-y-2 rounded-md p-3 text-sm dark:bg-slate-800">
           <p>WordPress administrator password. Sign in as <strong>admin</strong>. Write it down: it is shown only here and is gone once you reload or leave this page.</p>
           <p className="select-all font-mono">{shownAdminPassword}</p>
           <Button variant="outline" onClick={() => { build.shownAdminPassword = null; redraw((n) => n + 1); }}>I have saved it</Button>
         </div>
       )}
       {shownPassword && (
-        <div className="space-y-2 rounded-md bg-slate-100 p-3 text-sm dark:bg-slate-800">
+        <div className="space-y-2 rounded-md p-3 text-sm dark:bg-slate-800">
           <p>{monitoring ? "Grafana admin password." : "Database password."} Write it down: it is shown only here and is gone once you reload or leave this page.</p>
           <p className="select-all font-mono">{shownPassword}</p>
           <Button variant="outline" onClick={() => { build.shownPassword = null; redraw((n) => n + 1); }}>I have saved it</Button>

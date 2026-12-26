@@ -27,10 +27,10 @@ export function Box({ x, y, w, h, role, slot }: { x: number; y: number; w: numbe
   return (
     <g>
       <rect x={x} y={y} width={w} height={h} rx={8}
-        className={clsx("fill-white dark:fill-slate-900", empty ? "stroke-slate-300 dark:stroke-slate-600" : (slot.status && STATUS_STROKE[slot.status]) || "stroke-indigo-400")}
+        className={clsx("dark:fill-slate-900", empty ? "dark:stroke-slate-600" : (slot.status && STATUS_STROKE[slot.status]) || "stroke-indigo-400")}
         strokeWidth={2} strokeDasharray={empty ? "5 4" : undefined} />
       <text x={x + w / 2} y={y + 20} textAnchor="middle" className="fill-cyan-300/70 text-[10px] uppercase tracking-wide">{role}</text>
-      <text x={x + w / 2} y={y + 42} textAnchor="middle" className={clsx("text-[13px] font-semibold", empty ? "fill-slate-400" : "fill-slate-900 dark:fill-slate-100")}>
+      <text x={x + w / 2} y={y + 42} textAnchor="middle" className={clsx("text-[13px] font-semibold", empty ? "fill-slate-400" : "dark:fill-slate-100")}>
         {empty ? "pick a node" : slot.label}
       </text>
       {slot.sub && <text x={x + w / 2} y={y + 58} textAnchor="middle" className="fill-slate-500 text-[10px]">{slot.sub}</text>}
