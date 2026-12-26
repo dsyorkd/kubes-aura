@@ -39,6 +39,7 @@ export const useNodeSystem = (id: number) =>
 export interface DiskHealthRow {
   device: string; model?: string; protocol?: string; verdict: "ok" | "warning" | "failing" | "asleep" | "unknown";
   temperature_c?: number; power_on_hours?: number; percent_used?: number; notes?: string[];
+  self_test_supported?: boolean; self_test_running?: boolean; self_test_percent_left?: number; last_self_test?: string; last_self_test_failed?: boolean;
 }
 export interface DiskHealthResponse { disks?: DiskHealthRow[]; smartctl_installed: boolean; message?: string; age_seconds?: number }
 
@@ -277,7 +278,7 @@ export function usePreviewPackages(nodeId: number) {
 }
 
 export interface SystemChangeRequest {
-  kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount" | "firewall" | "ssh" | "security" | "sysctl" | "wifi" | "account" | "hosts" | "swap" | "locale" | "module" | "certificate" | "mac" | "firmware" | "cpu" | "journald" | "route";
+  kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount" | "firewall" | "ssh" | "security" | "sysctl" | "wifi" | "account" | "hosts" | "swap" | "locale" | "module" | "certificate" | "mac" | "firmware" | "cpu" | "journald" | "route" | "smart";
   hostname?: string; timezone?: string; ntp_servers?: string[]; dns_servers?: string[]; dns_search?: string[]; allow_netboot?: boolean;
   interface?: string; ipv4_method?: "dhcp" | "static"; ipv4_address?: string; ipv4_gateway?: string; allow_path?: boolean;
   storage_action?: "mount" | "unmount"; device?: string; mountpoint?: string; persist?: boolean; read_only?: boolean; allow_shared?: boolean;
@@ -293,6 +294,7 @@ export interface SystemChangeRequest {
   module_action?: "load" | "unload" | "persist" | "unpersist"; module_name?: string;
   mac_action?: "aa_complain" | "aa_enforce" | "se_enforce" | "se_permissive" | "se_bool_on" | "se_bool_off"; mac_name?: string;
   cpu_action?: "set_governor"; cpu_governor?: string;
+  smart_action?: "start_short" | "start_long" | "abort"; smart_dev?: string;
   route_action?: "mtu_set" | "route_add" | "route_del"; route_dev?: string; route_mtu?: number; route_dest?: string; route_via?: string; route_metric?: number;
   journald_action?: "set_limits" | "clear_limits"; journald_max_use_mb?: number; journald_max_age_days?: number;
   firmware_action?: "set_channel"; firmware_channel?: "default" | "latest";

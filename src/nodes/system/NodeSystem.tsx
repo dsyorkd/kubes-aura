@@ -10,6 +10,7 @@ import { BootLineCard } from "./BootLine";
 import { PiConfigCard } from "./PiConfig";
 import { SysctlCard } from "./Sysctl";
 import { WifiCard } from "./Wifi";
+import { SelfTestCard } from "./SelfTest";
 import { RoutesCard } from "./Routes";
 import { AccountsCard } from "./Accounts";
 import { JobsCard } from "./Jobs";
@@ -71,7 +72,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
           </button>
         ))}
       </nav>
-      {section === "Storage" && <><DiskHealthCard nodeId={nodeId} /><Storage inv={inv} />{can("admin") && <MountControls nodeId={nodeId} inv={inv} />}{can("admin") && <FormatCard nodeId={nodeId} inv={inv} />}{can("admin") && <StorageLayoutCard nodeId={nodeId} />}</>}
+      {section === "Storage" && <><DiskHealthCard nodeId={nodeId} /><Storage inv={inv} />{can("admin") && <MountControls nodeId={nodeId} inv={inv} />}{can("admin") && <SelfTestCard nodeId={nodeId} />}{can("admin") && <FormatCard nodeId={nodeId} inv={inv} />}{can("admin") && <StorageLayoutCard nodeId={nodeId} />}</>}
       {section === "Services" && <ServicesWithActions inv={inv} nodeId={nodeId} />}
       {section === "Updates" && <><Updates inv={inv} />{can("admin") && inv.package_manager && <PackageActions nodeId={nodeId} inv={inv} />}</>}
       {section === "Names" && can("admin") && <HostsCard nodeId={nodeId} />}
