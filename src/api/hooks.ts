@@ -171,7 +171,10 @@ export const useAccounts = (nodeId: number) =>
 export interface JobTimer { unit: string; activates?: string; description?: string; enabled?: string; active?: string; next_unix?: number; last_unix?: number }
 export interface JobCron { schedule: string; user?: string; command?: string; file?: string; line?: number; user_crontab?: boolean }
 export interface JobPeriodic { folder: string; scripts?: string[] }
-export interface JobsResponse { timers_known?: boolean; cron_known?: boolean; timers?: JobTimer[]; cron?: JobCron[]; periodic?: JobPeriodic[]; warnings?: string[]; truncated?: boolean }
+export interface JobsResponse { timers_known?: boolean; cron_known?: boolean; timers?: JobTimer[]; cron?: JobCron[]; periodic?: JobPeriodic[]; warnings?: string[]; truncated?: boolean; journal?: JournalInfo }
+
+/** How much disk the journal uses and the limits set from the page. Zeros are missing in the JSON. */
+export interface JournalInfo { known?: boolean; disk_bytes?: number; persistent?: boolean; ours?: boolean; max_use_mb?: number; max_age_days?: number; other_files?: string[]; can_change?: boolean }
 
 /** What the node has scheduled: systemd timers, cron and the run-parts folders (admins only, read only). */
 export const useJobs = (nodeId: number) =>
@@ -274,7 +277,7 @@ export function usePreviewPackages(nodeId: number) {
 }
 
 export interface SystemChangeRequest {
-  kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount" | "firewall" | "ssh" | "security" | "sysctl" | "wifi" | "account" | "hosts" | "swap" | "locale" | "module" | "certificate" | "mac" | "firmware" | "cpu";
+  kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount" | "firewall" | "ssh" | "security" | "sysctl" | "wifi" | "account" | "hosts" | "swap" | "locale" | "module" | "certificate" | "mac" | "firmware" | "cpu" | "journald";
   hostname?: string; timezone?: string; ntp_servers?: string[]; dns_servers?: string[]; dns_search?: string[]; allow_netboot?: boolean;
   interface?: string; ipv4_method?: "dhcp" | "static"; ipv4_address?: string; ipv4_gateway?: string; allow_path?: boolean;
   storage_action?: "mount" | "unmount"; device?: string; mountpoint?: string; persist?: boolean; read_only?: boolean; allow_shared?: boolean;
@@ -290,6 +293,7 @@ export interface SystemChangeRequest {
   module_action?: "load" | "unload" | "persist" | "unpersist"; module_name?: string;
   mac_action?: "aa_complain" | "aa_enforce" | "se_enforce" | "se_permissive" | "se_bool_on" | "se_bool_off"; mac_name?: string;
   cpu_action?: "set_governor"; cpu_governor?: string;
+  journald_action?: "set_limits" | "clear_limits"; journald_max_use_mb?: number; journald_max_age_days?: number;
   firmware_action?: "set_channel"; firmware_channel?: "default" | "latest";
   cert_action?: "add" | "remove"; cert_pem?: string; cert_fingerprint?: string;
   account_name?: string; account_group?: string; account_shell?: string; account_comment?: string; account_groups?: string[]; account_sudo?: "yes" | "no";
