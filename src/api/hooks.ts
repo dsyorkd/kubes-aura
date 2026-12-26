@@ -278,7 +278,7 @@ export function usePreviewPackages(nodeId: number) {
 }
 
 export interface SystemChangeRequest {
-  kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount" | "firewall" | "ssh" | "security" | "sysctl" | "wifi" | "account" | "hosts" | "swap" | "locale" | "module" | "certificate" | "mac" | "firmware" | "cpu" | "journald" | "route" | "smart";
+  kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount" | "firewall" | "ssh" | "security" | "sysctl" | "wifi" | "account" | "hosts" | "swap" | "locale" | "module" | "certificate" | "mac" | "firmware" | "cpu" | "journald" | "route" | "smart" | "watchdog";
   hostname?: string; timezone?: string; ntp_servers?: string[]; dns_servers?: string[]; dns_search?: string[]; allow_netboot?: boolean;
   interface?: string; ipv4_method?: "dhcp" | "static"; ipv4_address?: string; ipv4_gateway?: string; allow_path?: boolean;
   storage_action?: "mount" | "unmount"; device?: string; mountpoint?: string; persist?: boolean; read_only?: boolean; allow_shared?: boolean;
@@ -294,6 +294,7 @@ export interface SystemChangeRequest {
   module_action?: "load" | "unload" | "persist" | "unpersist"; module_name?: string;
   mac_action?: "aa_complain" | "aa_enforce" | "se_enforce" | "se_permissive" | "se_bool_on" | "se_bool_off"; mac_name?: string;
   cpu_action?: "set_governor"; cpu_governor?: string;
+  watchdog_action?: "set" | "remove"; watchdog_seconds?: number;
   smart_action?: "start_short" | "start_long" | "abort"; smart_dev?: string;
   route_action?: "mtu_set" | "route_add" | "route_del"; route_dev?: string; route_mtu?: number; route_dest?: string; route_via?: string; route_metric?: number;
   journald_action?: "set_limits" | "clear_limits"; journald_max_use_mb?: number; journald_max_age_days?: number;
