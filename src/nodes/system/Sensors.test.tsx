@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { SecurityFail2ban, SensorsResponse } from "@/api/hooks";
 import { Fail2banControls, banRequest, bannedText, unbanRequest } from "./Fail2ban";
-import { SensorsView, cpuText, readingLevel, readingText } from "./Sensors";
+import { SensorsView, cpuText, governorChoices, governorRequest, readingLevel, readingText } from "./Sensors";
 
 const data: SensorsResponse = {
   pi: true,
@@ -75,5 +75,23 @@ describe("banned addresses", () => {
     expect(t).toContain("Let back in");
     expect(t).toContain("Review ban");
     expect(wrap(<Fail2banControls nodeId={1} data={{ installed: true, active: false }} />)).toBe("");
+  });
+  it("offers the governors the node lists, except the one in use and userspace", () => {
+    const cpu = { known: true, governor: "ondemand", available_governors: ["conservative", "ondemand", "userspace", "powersave", "performance"] };
+    expect(governorChoices(cpu)).toEqual(["conservative", "powersave", "performance"]);
+    expect(governorChoices({ known: true })).toEqual([]);
+    expect(governorChoices(undefined)).toEqual([]);
+    expect(governorRequest("powersave")).toEqual({ kind: "cpu", cpu_action: "set_governor", cpu_governor: "powersave" });
+    expect(governorRequest("-a")).toBeNull();
+    expect(governorRequest("a b")).toBeNull();
+    expect(governorRequest("")).toBeNull();
+  });
+  it("shows the governor buttons only when the page may change the node", () => {
+    const d: SensorsResponse = { readings: [], cpu: { known: true, current_khz: 1500000, governor: "ondemand", available_governors: ["ondemand", "powersave"] } };
+    const withNode = wrap(<SensorsView data={d} nodeId={1} />);
+    expect(withNode).toContain("Use powersave");
+    expect(withNode).not.toContain("Use ondemand");
+    expect(withNode).toContain("until the node restarts");
+    expect(wrap(<SensorsView data={d} />)).not.toContain("Use powersave");
   });
 });

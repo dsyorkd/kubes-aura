@@ -274,7 +274,7 @@ export function usePreviewPackages(nodeId: number) {
 }
 
 export interface SystemChangeRequest {
-  kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount" | "firewall" | "ssh" | "security" | "sysctl" | "wifi" | "account" | "hosts" | "swap" | "locale" | "module" | "certificate" | "mac" | "firmware";
+  kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount" | "firewall" | "ssh" | "security" | "sysctl" | "wifi" | "account" | "hosts" | "swap" | "locale" | "module" | "certificate" | "mac" | "firmware" | "cpu";
   hostname?: string; timezone?: string; ntp_servers?: string[]; dns_servers?: string[]; dns_search?: string[]; allow_netboot?: boolean;
   interface?: string; ipv4_method?: "dhcp" | "static"; ipv4_address?: string; ipv4_gateway?: string; allow_path?: boolean;
   storage_action?: "mount" | "unmount"; device?: string; mountpoint?: string; persist?: boolean; read_only?: boolean; allow_shared?: boolean;
@@ -289,6 +289,7 @@ export interface SystemChangeRequest {
   locale_action?: "set_locale" | "set_keymap"; locale_name?: string;
   module_action?: "load" | "unload" | "persist" | "unpersist"; module_name?: string;
   mac_action?: "aa_complain" | "aa_enforce" | "se_enforce" | "se_permissive" | "se_bool_on" | "se_bool_off"; mac_name?: string;
+  cpu_action?: "set_governor"; cpu_governor?: string;
   firmware_action?: "set_channel"; firmware_channel?: "default" | "latest";
   cert_action?: "add" | "remove"; cert_pem?: string; cert_fingerprint?: string;
   account_name?: string; account_group?: string; account_shell?: string; account_comment?: string; account_groups?: string[]; account_sudo?: "yes" | "no";
@@ -785,7 +786,7 @@ export function useApplyRaid(nodeId: number) {
 
 export interface SensorReading { source?: string; name?: string; kind?: "temperature" | "fan" | "voltage" | "current" | "power"; value?: number; unit?: string; high?: number; critical?: number }
 export interface SensorThrottle { known?: boolean; raw?: string; now?: string[]; since_boot?: string[]; detail?: string }
-export interface SensorCpu { known?: boolean; current_khz?: number; min_khz?: number; max_khz?: number; governor?: string }
+export interface SensorCpu { known?: boolean; current_khz?: number; min_khz?: number; max_khz?: number; governor?: string; available_governors?: string[] }
 export interface SensorSupply { name?: string; type?: string; status?: string; capacity_percent?: number; online?: boolean; online_known?: boolean }
 export interface SensorsResponse { readings?: SensorReading[]; throttle?: SensorThrottle; cpu?: SensorCpu; supplies?: SensorSupply[]; warnings?: string[]; pi?: boolean; truncated?: boolean }
 
