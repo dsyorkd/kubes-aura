@@ -2,7 +2,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { AccessControlResponse } from "@/api/hooks";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { AccessControlView, activeText, appArmorOffer, appArmorRequest } from "./AccessControl";
+import { AccessControlView, activeText, appArmorOffer, appArmorRequest, selinuxModeOffer, selinuxRequest, tickText } from "./AccessControl";
 
 const se: AccessControlResponse = {
   active: "selinux", lsm_known: true, lsms: ["selinux", "yama"],
@@ -72,5 +72,35 @@ describe("access control", () => {
     expect(withNode).toContain("Put in complain mode");
     expect(withNode).toContain("Put back in enforce mode");
     expect(renderToString(<AccessControlView data={aa} />)).not.toContain("Put in complain mode");
+  });
+  it("builds SELinux requests only for what the node would accept", () => {
+    expect(selinuxRequest("se_permissive")).toEqual({ kind: "mac", mac_action: "se_permissive", ack_risk: undefined });
+    expect(selinuxRequest("se_enforce", "", true)?.ack_risk).toBe(true);
+    expect(selinuxRequest("se_permissive", "x")).toBeNull();
+    expect(selinuxRequest("se_bool_on", "httpd_can_network_connect")).toEqual({ kind: "mac", mac_action: "se_bool_on", mac_name: "httpd_can_network_connect", ack_risk: undefined });
+    expect(selinuxRequest("se_bool_off", "")).toBeNull();
+    expect(selinuxRequest("se_bool_off", "-P")).toBeNull();
+    expect(selinuxRequest("se_bool_off", "a b")).toBeNull();
+  });
+  it("offers the one mode switch that fits and nothing for an unknown mode", () => {
+    expect(selinuxModeOffer("enforcing")?.action).toBe("se_permissive");
+    expect(selinuxModeOffer("permissive")?.action).toBe("se_enforce");
+    expect(selinuxModeOffer("unknown")).toBeNull();
+    expect(selinuxModeOffer("disabled")).toBeNull();
+  });
+  it("asks for the tick in words that fit the change, and says SELinux enforcing is untried", () => {
+    expect(tickText("se_enforce")).toContain("another way into this node");
+    expect(tickText("se_enforce")).toContain("not been tried");
+    expect(tickText("aa_enforce")).toContain("enforced");
+  });
+  it("shows the SELinux buttons only when the page knows the node", () => {
+    const withNode = renderToString(<QueryClientProvider client={new QueryClient()}><AccessControlView data={se} nodeId={1} /></QueryClientProvider>);
+    expect(withNode).toContain("Switch to enforcing until restart");
+    expect(withNode).toContain("turn off");
+    expect(withNode).toContain("turn on");
+    expect(withNode).toContain("lasts until the node restarts");
+    const without = renderToString(<AccessControlView data={se} />);
+    expect(without).not.toContain("Switch to enforcing");
+    expect(without).not.toContain("turn off");
   });
 });
