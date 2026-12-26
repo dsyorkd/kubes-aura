@@ -12,6 +12,7 @@ import { SysctlCard } from "./Sysctl";
 import { WifiCard } from "./Wifi";
 import { SelfTestCard } from "./SelfTest";
 import { RoutesCard } from "./Routes";
+import { WatchdogCard } from "./Watchdog";
 import { AccountsCard } from "./Accounts";
 import { JobsCard } from "./Jobs";
 import { LogsCard } from "./Logs";
@@ -93,7 +94,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
       {section === "Firmware" && can("admin") && <FirmwareCard nodeId={nodeId} />}
       {section === "Jobs" && can("admin") && <JobsCard nodeId={nodeId} />}
       {section === "Logs" && can("admin") && <LogsCard nodeId={nodeId} />}
-      {section === "Power" && can("admin") && <PowerCard nodeId={nodeId} />}
+      {section === "Power" && can("admin") && <><PowerCard nodeId={nodeId} /><WatchdogCard nodeId={nodeId} info={inv.watchdog} netboot={inv.netboot} /></>}
       {section === "Time and DNS" && <><TimeAndDns inv={inv} />{can("admin") && <SystemChanges nodeId={nodeId} inv={inv} />}{can("admin") && <RoutesCard nodeId={nodeId} />}{can("admin") && <WifiCard nodeId={nodeId} />}</>}
     </div>
   );
