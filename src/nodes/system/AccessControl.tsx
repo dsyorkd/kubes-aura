@@ -1,6 +1,23 @@
-import { useAccessControl, type AccessControlResponse, type AppArmorInfo, type SelinuxInfo } from "@/api/hooks";
-import { Card, Empty, ErrorState } from "@/components/ui";
-import { AgentTooOld, isAgentTooOld } from "./NodeSystem";
+import { useState } from "react";
+import { useAccessControl, useApplySystemChange, usePlanSystemChange, type AccessControlResponse, type AppArmorInfo, type AppArmorProfileInfo, type SelinuxInfo, type SystemChangeRequest } from "@/api/hooks";
+import { Button, Card, Empty, ErrorState } from "@/components/ui";
+import { AgentTooOld, ChangeOutcome, ChangePlan, PlanError, isAgentTooOld } from "./NodeSystem";
+
+/**
+ * What to send to put one AppArmor profile in complain or enforce mode. A name the node would refuse anyway
+ * (blank, dash-led, odd characters) is not sent. The warning is acknowledged only when the person ticked it.
+ */
+export function appArmorRequest(action: "aa_complain" | "aa_enforce", name: string, ackRisk = false): SystemChangeRequest | null {
+  if (!/^[A-Za-z0-9_.:+@/~][A-Za-z0-9_.:+@/~-]{0,199}$/.test(name) || name.includes("..")) return null;
+  return { kind: "mac", mac_action: action, mac_name: name, ack_risk: ackRisk || undefined };
+}
+
+/** The one change a profile in this mode can be offered: enforcing ones can go to complain, complain ones back to enforce. */
+export function appArmorOffer(mode?: string): { action: "aa_complain" | "aa_enforce"; label: (name: string) => string } | null {
+  if (mode === "enforce") return { action: "aa_complain", label: () => "Put in complain mode" };
+  if (mode === "complain") return { action: "aa_enforce", label: () => "Put back in enforce mode" };
+  return null;
+}
 
 /** What is enforcing access rules, in words. */
 export function activeText(a?: string, known = true): string {
@@ -34,16 +51,69 @@ function SelinuxCard({ s }: { s: SelinuxInfo }) {
   );
 }
 
-function AppArmorCard({ a }: { a: AppArmorInfo }) {
+function ProfileLine({ p, extra }: { p: AppArmorProfileInfo; extra?: React.ReactNode }) {
+  return (
+    <li className="flex flex-wrap items-center gap-2 font-mono">
+      <span className="text-slate-300">{p.name}</span>
+      <span className={p.mode === "enforce" ? "text-emerald-300" : "text-amber-300"}>{p.mode}</span>
+      {extra}
+    </li>
+  );
+}
+
+/** The profile list with a button on each profile that can be switched, and the review of the change below it. */
+function AppArmorProfiles({ nodeId, profiles }: { nodeId: number; profiles: AppArmorProfileInfo[] }) {
+  const plan = usePlanSystemChange(nodeId);
+  const apply = useApplySystemChange(nodeId);
+  const [req, setReq] = useState<SystemChangeRequest | null>(null);
+  const [ack, setAck] = useState(false);
+  const busy = plan.isPending || apply.isPending;
+  const start = (r: SystemChangeRequest | null) => { if (!r) return; setReq(r); setAck(false); apply.reset(); plan.mutate(r); };
+  const tick = (on: boolean) => {
+    if (!req) return;
+    setAck(on);
+    const r = { ...req, ack_risk: on || undefined };
+    setReq(r);
+    plan.mutate(r);
+  };
+  const needsTick = !!plan.data?.needs_ack;
+  return (
+    <>
+      <ul className="mt-1 text-xs">
+        {profiles.map((p, i) => {
+          const offer = appArmorOffer(p.mode);
+          const r = offer && p.name ? appArmorRequest(offer.action, p.name) : null;
+          return <ProfileLine key={`${p.name}${i}`} p={p} extra={offer && r && <Button variant="outline" disabled={busy} onClick={() => start(r)}>{offer.label(p.name ?? "")}</Button>} />;
+        })}
+      </ul>
+      {plan.error && <PlanError error={plan.error} />}
+      {plan.data && (
+        <>
+          <ChangePlan plan={plan.data} busy={apply.isPending} blocked={needsTick && !ack} onApply={() => { if (req) apply.mutate(req); }} />
+          {needsTick && !plan.data.refused && (
+            <label className="mt-2 flex items-start gap-2 text-sm text-slate-300">
+              <input type="checkbox" checked={ack} disabled={busy} onChange={(e) => tick(e.target.checked)} />
+              <span>I read the warning above: a program that was only being watched may stop working once its rules are enforced.</span>
+            </label>
+          )}
+        </>
+      )}
+      <ChangeOutcome result={apply.data} error={apply.error} />
+    </>
+  );
+}
+
+function AppArmorCard({ a, nodeId }: { a: AppArmorInfo; nodeId?: number }) {
   const profiles = a.profiles ?? [];
   return (
     <Card title="AppArmor">
       {!a.known ? <Empty>The profile list could not be read.</Empty> : (
         <>
           <p className="text-sm text-slate-200">{`${a.enforce_count ?? 0} enforcing · ${a.complain_count ?? 0} complain · ${a.other_count ?? 0} other`}</p>
-          {profiles.length === 0 ? <Empty>No profiles are loaded.</Empty> : (
-            <ul className="mt-1 text-xs">{profiles.map((p, i) => <li key={`${p.name}${i}`} className="font-mono"><span className="text-slate-300">{p.name}</span><span className={`ml-2 ${p.mode === "enforce" ? "text-emerald-300" : "text-amber-300"}`}>{p.mode}</span></li>)}</ul>
-          )}
+          {profiles.length === 0 ? <Empty>No profiles are loaded.</Empty> : nodeId === undefined
+            ? <ul className="mt-1 text-xs">{profiles.map((p, i) => <ProfileLine key={`${p.name}${i}`} p={p} />)}</ul>
+            : <AppArmorProfiles nodeId={nodeId} profiles={profiles} />}
+          <p className="mt-2 text-xs text-slate-500">Complain mode logs what a profile would block without blocking it, so it is a safe way to find out what a program needs. If the node does not show the new mode afterwards, the switch is put back by itself.</p>
         </>
       )}
       {a.truncated && <p className="mt-1 text-xs text-slate-500">The profile list was cut short.</p>}
@@ -51,7 +121,7 @@ function AppArmorCard({ a }: { a: AppArmorInfo }) {
   );
 }
 
-export function AccessControlView({ data }: { data: AccessControlResponse }) {
+export function AccessControlView({ data, nodeId }: { data: AccessControlResponse; nodeId?: number }) {
   return (
     <div className="space-y-4">
       {(data.warnings ?? []).map((w) => <p key={w} className="text-sm text-amber-300">{w}</p>)}
@@ -60,8 +130,8 @@ export function AccessControlView({ data }: { data: AccessControlResponse }) {
         <p className="text-xs text-slate-400">{!data.lsm_known ? "The kernel's module list could not be read." : `Kernel modules: ${(data.lsms ?? []).join(", ") || "none"}`}</p>
       </Card>
       {data.selinux?.present && <SelinuxCard s={data.selinux} />}
-      {data.apparmor?.present && <AppArmorCard a={data.apparmor} />}
-      <p className="text-xs text-slate-500">This page only reads. Modes, booleans and profiles are not changed from here.</p>
+      {data.apparmor?.present && <AppArmorCard a={data.apparmor} nodeId={nodeId} />}
+      <p className="text-xs text-slate-500">SELinux modes and booleans are only read here. AppArmor profiles can be put in complain or enforce mode above.</p>
     </div>
   );
 }
@@ -71,5 +141,5 @@ export function AccessControlCard({ nodeId }: { nodeId: number }) {
   if (q.isLoading) return <Card title="Access control"><Empty>Reading the access control state…</Empty></Card>;
   if (isAgentTooOld(q.error)) return <AgentTooOld />;
   if (q.error || !q.data) return <Card title="Access control"><ErrorState error={q.error ?? new Error("No answer")} /></Card>;
-  return <AccessControlView data={q.data} />;
+  return <AccessControlView data={q.data} nodeId={nodeId} />;
 }

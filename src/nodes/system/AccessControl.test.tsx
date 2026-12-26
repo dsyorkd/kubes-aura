@@ -1,7 +1,8 @@
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { AccessControlResponse } from "@/api/hooks";
-import { AccessControlView, activeText } from "./AccessControl";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { AccessControlView, activeText, appArmorOffer, appArmorRequest } from "./AccessControl";
 
 const se: AccessControlResponse = {
   active: "selinux", lsm_known: true, lsms: ["selinux", "yama"],
@@ -51,5 +52,25 @@ describe("access control", () => {
     // The node read the kernel's list and it holds neither module.
     const none = renderToString(<AccessControlView data={{ lsm_known: true, lsms: ["yama"] }} />);
     expect(none).toContain("No SELinux or AppArmor is active on this node.");
+  });
+  it("offers each AppArmor profile the one switch that fits its mode, and nothing for other modes", () => {
+    expect(appArmorOffer("enforce")?.action).toBe("aa_complain");
+    expect(appArmorOffer("complain")?.action).toBe("aa_enforce");
+    expect(appArmorOffer("kill")).toBeNull();
+    expect(appArmorOffer(undefined)).toBeNull();
+  });
+  it("builds a profile switch only for a name the node would accept", () => {
+    expect(appArmorRequest("aa_complain", "/usr/sbin/cupsd")).toEqual({ kind: "mac", mac_action: "aa_complain", mac_name: "/usr/sbin/cupsd", ack_risk: undefined });
+    expect(appArmorRequest("aa_enforce", "lsb_release", true)?.ack_risk).toBe(true);
+    expect(appArmorRequest("aa_complain", "-r")).toBeNull();
+    expect(appArmorRequest("aa_complain", "")).toBeNull();
+    expect(appArmorRequest("aa_complain", "/usr/../etc/x")).toBeNull();
+    expect(appArmorRequest("aa_complain", "a b")).toBeNull();
+  });
+  it("shows the switch buttons only when the page knows the node", () => {
+    const withNode = renderToString(<QueryClientProvider client={new QueryClient()}><AccessControlView data={aa} nodeId={1} /></QueryClientProvider>);
+    expect(withNode).toContain("Put in complain mode");
+    expect(withNode).toContain("Put back in enforce mode");
+    expect(renderToString(<AccessControlView data={aa} />)).not.toContain("Put in complain mode");
   });
 });
