@@ -12,6 +12,8 @@ export interface GitForm {
   adminEmail: string;
   /** Empty means the node's own address and the web port. */
   siteUrl: string;
+  /** Switch the Git server's CI on, so a build runner can sign in to it. Off unless asked for. */
+  actions: boolean;
 }
 
 export const GIT_DEFAULTS = { webPort: "3030", sshPort: "2222", adminUser: "owner", adminEmail: "owner@example.com" };
@@ -54,6 +56,7 @@ function siteUrlOk(v: string): boolean {
 export function settingsOf(f: GitForm, password: string, dataChoice?: "reuse" | "move_aside"): Record<string, string> {
   const s: Record<string, string> = { web_port: f.webPort, ssh_port: f.sshPort, admin_user: f.adminUser, admin_email: f.adminEmail, admin_password: password };
   if (f.siteUrl) s.site_url = f.siteUrl;
+  if (f.actions) s.actions = "true";
   if (dataChoice) s.existing_data = dataChoice;
   return s;
 }

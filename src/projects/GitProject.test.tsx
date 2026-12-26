@@ -15,6 +15,9 @@ vi.mock("@/api/hooks", () => ({
   appStatusQuery: (id: number, app: string) => ({ queryKey: ["s", id, app], queryFn: async () => state.status, initialData: state.status }),
   useDeployApp: () => ({ mutate: () => {}, isPending: false, error: state.deployError }),
   useRemoveApp: () => ({ mutate: () => {}, isPending: false, error: null }),
+  useCIRunner: () => ({ data: { enabled: false, running: false }, isLoading: false, error: null }),
+  useEnableCIRunner: () => ({ mutate: () => {}, isPending: false, error: null }),
+  useDisableCIRunner: () => ({ mutate: () => {}, isPending: false, error: null }),
 }));
 
 const node = { id: 1, name: "pi-a", ip_address: "10.0.0.1", status: "ready", memory: 4 * 1024 ** 3 } as unknown as PiNode;
@@ -33,6 +36,13 @@ describe("GitProject", () => {
     expect(out).toContain("sign-up is off");
     expect(out).toContain("CI switched off");
     expect(out).toContain("Site address (optional)");
+  });
+  it("offers CI as a box that is off, and says what turning it on later takes", () => {
+    const out = html();
+    expect(out).toContain("Allow CI (Gitea Actions)");
+    expect(out).toMatch(/type="checkbox"(?![^>]*checked)/);
+    expect(out).toContain("remove the Git server keeping its repositories and start it again");
+    expect(out).toContain("need CI turned on in their own settings");
   });
   it("says plainly that sign-ins are not encrypted unless the site address is https", () => {
     expect(html()).toContain("Sign-ins and passwords are not encrypted unless the site address starts with https://");
