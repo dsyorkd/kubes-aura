@@ -40,6 +40,12 @@ export default function NodeDetail() {
         )}
       </div>
       {del.error && <ErrorState error={del.error} />}
+      {n.secret_unreadable && (
+        <div role="alert" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200">
+          This node's stored agent token cannot be read, so nothing is sent to its agent. Enrol the node again (join it with a
+          new token and choose Replace) to give it a new one.
+        </div>
+      )}
       {can("operator") && (
         <nav className="flex gap-1 border-b border-slate-700/60" aria-label="Node sections">
           {([["overview", "Overview"], ["system", "System"]] as const).map(([k, label]) => (

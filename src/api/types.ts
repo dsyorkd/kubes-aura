@@ -42,6 +42,8 @@ export interface PiNode {
   os_version: string;
   kernel_version: string;
   last_seen: string;
+  /** Set when this node's stored agent token could not be read (damaged row or wrong key). */
+  secret_unreadable?: boolean;
   created_at: string;
   updated_at: string;
 }
