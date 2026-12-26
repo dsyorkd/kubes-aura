@@ -1,6 +1,7 @@
 import { useJobs, type JobCron, type JobTimer, type JobsResponse } from "@/api/hooks";
 import { Card, Empty, ErrorState } from "@/components/ui";
 import { AgentTooOld, isAgentTooOld } from "./NodeSystem";
+import { JournalCard } from "./Journal";
 
 /** A time the node gave in seconds, or "never" when it gave none. */
 export function unixText(s?: number): string {
@@ -66,5 +67,5 @@ export function JobsCard({ nodeId }: { nodeId: number }) {
   if (q.isLoading) return <Card title="Scheduled jobs"><Empty>Reading the scheduled jobs…</Empty></Card>;
   if (isAgentTooOld(q.error)) return <AgentTooOld />;
   if (q.error || !q.data) return <Card title="Scheduled jobs"><ErrorState error={q.error ?? new Error("No answer")} /></Card>;
-  return <JobsView data={q.data} />;
+  return <><JobsView data={q.data} />{q.data.journal && <JournalCard nodeId={nodeId} info={q.data.journal} />}</>;
 }
