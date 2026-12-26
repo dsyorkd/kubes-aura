@@ -5,7 +5,7 @@ import { useAuth } from "@/auth/AuthContext";
 import UnreadableTokenNotice from "@/nodes/UnreadableTokenNotice";
 import NodeSystem from "@/nodes/system/NodeSystem";
 import { NodeMetrics } from "@/observability/LiveMetrics";
-import { Button, Card, Empty, ErrorState, Loading, StatusBadge, fmtBytes, fmtTime } from "@/components/ui";
+import { Button, Card, Empty, ErrorState, Loading, NodeStatusBadge, StatusBadge, fmtBytes, fmtTime } from "@/components/ui";
 
 export default function NodeDetail() {
   const id = Number(useParams().id);
@@ -32,7 +32,7 @@ export default function NodeDetail() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="flex items-center gap-3 text-2xl font-bold">{n.name}<StatusBadge status={n.status} /></h1>
+        <h1 className="flex items-center gap-3 text-2xl font-bold">{n.name}<NodeStatusBadge status={n.status} /></h1>
         {can("admin") && (
           <Button variant="danger" disabled={del.isPending}
             onClick={() => { if (confirm(`Delete node ${n.name}?`)) del.mutate(id, { onSuccess: () => nav("/nodes") }); }}>

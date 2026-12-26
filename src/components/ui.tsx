@@ -1,3 +1,4 @@
+import { nodeStatusLabel } from "@/lib/fleetState";
 import clsx from "clsx";
 import { Check, Copy, Loader2, WrapText } from "lucide-react";
 import { Link, type LinkProps } from "react-router-dom";
@@ -38,6 +39,11 @@ export function StatusBadge({ status, label }: { status: string; label?: string 
       {label ?? status.replace(/_/g, " ")}
     </span>
   );
+}
+
+/** A node's status, in words a newcomer would not read as a fault. */
+export function NodeStatusBadge({ status }: { status: string }) {
+  return <StatusBadge status={status} label={nodeStatusLabel(status)} />;
 }
 
 type Variant = "default" | "outline" | "danger";

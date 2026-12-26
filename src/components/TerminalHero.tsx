@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { nodeStatusLabel } from "@/lib/fleetState";
 import type { PiNode } from "@/api/types";
 
 /** Types `lines` out one character at a time; shows them all at once if the user prefers reduced motion. */
@@ -21,7 +22,7 @@ export function TerminalHero({ nodes, clusters }: { nodes: PiNode[]; clusters: n
   const lines = [
     "$ pi status",
     `${nodes.length} nodes · ${ready} ready · ${clusters} ${clusters === 1 ? "cluster" : "clusters"}`,
-    ...nodes.slice(0, 5).map((n) => `${n.status === "ready" ? "●" : "○"} ${n.name.padEnd(10)} ${n.ip_address.padEnd(15)} ${n.status.replace("_", " ")}`),
+    ...nodes.slice(0, 5).map((n) => `${n.status === "ready" ? "●" : "○"} ${n.name.padEnd(10)} ${n.ip_address.padEnd(15)} ${nodeStatusLabel(n.status)}`),
   ];
   const shown = useTypewriter(lines);
   return (

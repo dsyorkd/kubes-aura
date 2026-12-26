@@ -5,7 +5,8 @@ import { TerminalHero } from "@/components/TerminalHero";
 import { Sparkline } from "@/components/Sparkline";
 import { ago, useFleetHistory } from "@/observability/history";
 import { TOOLS, loadSaved } from "@/observability/integrations";
-import { Card, ErrorState, LinkButton, Loading, Stat, StatusBadge, fmtBytes } from "@/components/ui";
+import { Card, ErrorState, LinkButton, Loading, NodeStatusBadge, Stat, fmtBytes } from "@/components/ui";
+import { justStarting, needsAttention } from "@/lib/fleetState";
 
 
 export default function Dashboard() {
@@ -20,7 +21,7 @@ export default function Dashboard() {
 
   const list = nodes.data?.nodes ?? [];
   const ready = list.filter((n) => n.status === "ready").length;
-  const attention = list.filter((n) => n.status !== "ready");
+  const attention = needsAttention(list);
   const uptime = metrics.data ? `${Math.floor(metrics.data.uptime_seconds / 3600)}h` : "–";
 
   if (list.length === 0 && (clusters.data?.clusters ?? []).length === 0) {
@@ -47,6 +48,18 @@ export default function Dashboard() {
         <div className="font-mono text-xs uppercase tracking-[0.25em] text-cyan-300/80">mission control</div>
         <h1 className="aurora-text text-3xl font-bold">Your fleet</h1>
       </div>
+      {justStarting(list, clusters.data?.total ?? 0) && (
+        <Card title="Welcome to Pi Controller">
+          <p className="text-sm dark:text-slate-300">
+            This machine is already your first node. Add another with <Link className="underline" to="/nodes/add">Add a node</Link>, or start with a project: each one walks you through it, from a first Kubernetes cluster to blinking an LED.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <LinkButton to="/projects">Start your first project</LinkButton>
+            {can("admin") && <LinkButton to="/nodes/add" variant="outline">Add a node</LinkButton>}
+            {can("admin") && <LinkButton to="/discovery" variant="outline">Nodes on another network?</LinkButton>}
+          </div>
+        </Card>
+      )}
       <TerminalHero nodes={list} clusters={clusters.data?.total ?? 0} />
       <Card>
         <dl className="grid grid-cols-2 gap-6 md:grid-cols-4">
@@ -63,7 +76,7 @@ export default function Dashboard() {
             <li key={n.id}>
               <Link to={`/nodes/${n.id}`} className="flex items-center justify-between rounded-md border px-3 py-2 text-sm dark:border-slate-800 dark:hover:bg-slate-800">
                 <span className="font-medium">{n.name}</span>
-                <span className="flex items-center gap-2 text-xs text-slate-500">{ago(n.last_seen)}<StatusBadge status={n.status} /></span>
+                <span className="flex items-center gap-2 text-xs text-slate-500">{ago(n.last_seen)}<NodeStatusBadge status={n.status} /></span>
               </Link>
             </li>
           ))}
@@ -77,7 +90,7 @@ export default function Dashboard() {
               {attention.map((n) => (
                 <li key={n.id} className="flex items-center justify-between text-sm">
                   <Link className="font-medium hover:underline" to={`/nodes/${n.id}`}>{n.name}</Link>
-                  <StatusBadge status={n.status} />
+                  <NodeStatusBadge status={n.status} />
                 </li>
               ))}
             </ul>

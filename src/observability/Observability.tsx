@@ -3,7 +3,7 @@ import { ExternalLink, Eye, Trash2 } from "lucide-react";
 import LiveMetrics from "./LiveMetrics";
 import { useNodes } from "@/api/hooks";
 import { Sparkline } from "@/components/Sparkline";
-import { Button, Card, CodeBlock, ErrorState, Loading, StatusBadge, inputClass } from "@/components/ui";
+import { Button, Card, CodeBlock, ErrorState, Loading, NodeStatusBadge, inputClass } from "@/components/ui";
 import { ago, useFleetHistory } from "./history";
 import {
   NODE_EXPORTER_INSTALL, SIGNALS, TOOLS, cleanUrl, loadSaved, promtailConfig, prometheusConfig, save, type Saved, type Tool,
@@ -43,7 +43,7 @@ export default function Observability() {
             {list.map((n) => (
               <li key={n.id} className="flex items-center justify-between rounded-md border px-3 py-2 text-sm dark:border-slate-800">
                 <span className="font-medium">{n.name}</span>
-                <span className="flex items-center gap-2 text-xs text-slate-500">{ago(n.last_seen)}<StatusBadge status={n.status} /></span>
+                <span className="flex items-center gap-2 text-xs text-slate-500">{ago(n.last_seen)}<NodeStatusBadge status={n.status} /></span>
               </li>
             ))}
           </ul>
