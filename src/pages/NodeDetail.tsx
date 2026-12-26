@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useClusters, useDeleteNode, useDeprovisionNode, useProvisionNode, valid, useNode, useNodeGPIO, useWriteGPIO } from "@/api/hooks";
 import { useAuth } from "@/auth/AuthContext";
+import UnreadableTokenNotice from "@/nodes/UnreadableTokenNotice";
 import NodeSystem from "@/nodes/system/NodeSystem";
 import { NodeMetrics } from "@/observability/LiveMetrics";
 import { Button, Card, Empty, ErrorState, Loading, StatusBadge, fmtBytes, fmtTime } from "@/components/ui";
@@ -40,6 +41,7 @@ export default function NodeDetail() {
         )}
       </div>
       {del.error && <ErrorState error={del.error} />}
+      <UnreadableTokenNotice node={n} />
       {can("operator") && (
         <nav className="flex gap-1 border-b border-slate-700/60" aria-label="Node sections">
           {([["overview", "Overview"], ["system", "System"]] as const).map(([k, label]) => (
