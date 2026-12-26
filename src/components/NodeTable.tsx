@@ -1,8 +1,9 @@
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import type { PiNode } from "@/api/types";
 import { Empty, StatusBadge, fmtBytes, fmtTime } from "./ui";
 
 export default function NodeTable({ nodes }: { nodes: PiNode[] }) {
+  const navigate = useNavigate();
   if (nodes.length === 0) return <Empty>No nodes yet.</Empty>;
   return (
     <>
@@ -27,7 +28,7 @@ export default function NodeTable({ nodes }: { nodes: PiNode[] }) {
         </thead>
         <tbody className="divide-y dark:divide-slate-800">
           {nodes.map((n) => (
-            <tr key={n.id}>
+            <tr key={n.id} className="cursor-pointer dark:hover:bg-slate-800/60" onClick={(e) => { if (!(e.target as HTMLElement).closest("a,button")) navigate(`/nodes/${n.id}`); }}>
               <td className="px-3 py-2 font-medium"><Link className="hover:underline" to={`/nodes/${n.id}`}>{n.name}</Link></td>
               <td className="px-3 py-2"><StatusBadge status={n.status} /></td>
               <td className="px-3 py-2">{n.role}</td>
