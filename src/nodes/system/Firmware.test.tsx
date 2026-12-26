@@ -1,7 +1,8 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { FirmwareResponse } from "@/api/hooks";
-import { FirmwareView, bootloaderVerdict, platformText } from "./Firmware";
+import { FirmwareView, bootloaderVerdict, channelRequest, otherChannel, platformText } from "./Firmware";
 
 const pi: FirmwareResponse = {
   platform: "raspberry-pi", model: "Raspberry Pi 5 Model B", throttle_known: true, under_voltage_seen: true,
@@ -23,7 +24,7 @@ describe("firmware", () => {
     expect(h).toContain("A newer bootloader is available");
     expect(h).toContain("Under-voltage has happened");
     expect(h).not.toContain("fwupd");
-    expect(h).toContain("only reads");
+    expect(h).toContain("Nothing is installed or flashed");
   });
   it("shows an x86 board with its BIOS and the updates fwupd offers", () => {
     const h = renderToString(<FirmwareView data={x86} />);
@@ -51,5 +52,18 @@ describe("firmware", () => {
   });
   it("explains that a device without an update line has none on offer", () => {
     expect(renderToString(<FirmwareView data={x86} />)).toContain("No line under a device means fwupd offers no update for it.");
+  });
+  it("offers the other channel only when the node reports default or latest, and only when it knows the node", () => {
+    expect(otherChannel("default")).toBe("latest");
+    expect(otherChannel("latest")).toBe("default");
+    expect(otherChannel("critical")).toBeNull();
+    expect(otherChannel(undefined)).toBeNull();
+    expect(channelRequest("latest")).toEqual({ kind: "firmware", firmware_action: "set_channel", firmware_channel: "latest", ack_risk: undefined });
+    expect(channelRequest("latest", true).ack_risk).toBe(true);
+    const wrap = (n?: number, d: FirmwareResponse = pi) => renderToString(<QueryClientProvider client={new QueryClient()}><FirmwareView data={d} nodeId={n} /></QueryClientProvider>);
+    expect(wrap(1)).toContain("Use the latest channel");
+    expect(wrap(undefined)).not.toContain("Use the latest channel");
+    expect(wrap(1, { ...pi, pi: { ...pi.pi, release: "latest" } })).toContain("Use the default channel");
+    expect(wrap(1, { ...pi, pi: { ...pi.pi, release: "critical" } })).toContain("not switched from here");
   });
 });
