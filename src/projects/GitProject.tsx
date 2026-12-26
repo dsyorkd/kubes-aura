@@ -8,6 +8,8 @@ import type { AppStatus, PiNode } from "@/api/types";
 import { Button, Card, ErrorState, Field, Loading, StatusBadge, inputClass } from "@/components/ui";
 import { clearOnSignOut } from "@/lib/sessionSecrets";
 import { KeptSettingsChoice, NeedNode, PasswordOnce } from "./AppParts";
+import BuildJobs from "./BuildJobs";
+import { defaultGitUrl } from "./buildjobs";
 import { usableNodes } from "./catalog";
 import { agentLacksApp, appBadge, describeNode } from "./format";
 import { GIT_DEFAULTS, failureHint, formProblems, isPresent, phaseLabel, settingsOf, setupUnfinished, sshClone, webUrl, type GitForm } from "./gitserver";
@@ -50,14 +52,14 @@ export default function GitProject() {
         <p className="mt-1 text-sm dark:text-slate-400">
           Keep your repositories on a node you own, with a web page to browse them, issues and pull requests. Nothing can be seen without signing in, and nobody can make an account but you.
         </p>
-        <p className="mt-1 text-sm text-slate-500">Build runners come later: this starts the Git server on its own, with CI switched off until a runner exists.</p>
+        <p className="mt-1 text-sm text-slate-500">This starts the Git server on its own, with CI switched off. Once it runs you can turn build jobs on, on a node of your choice.</p>
       </div>
       {nodes.length === 0 ? (
         <NeedNode canAdd={can("admin")} />
       ) : checking ? (
         <Loading />
       ) : node && status && !(retrying && status.phase === "failed") ? (
-        <Installed node={node} status={status} onRetry={() => setRetrying(true)} />
+        <Installed node={node} nodes={nodes} status={status} onRetry={() => setRetrying(true)} />
       ) : (
         <Setup nodes={nodes} preferred={node?.id} onStarted={() => setRetrying(false)} />
       )}
@@ -68,7 +70,7 @@ export default function GitProject() {
 function Setup({ nodes, preferred, onStarted }: { nodes: PiNode[]; preferred?: number; onStarted: () => void }) {
   const { can } = useAuth();
   const deploy = useDeployApp();
-  const [form, setForm] = useState<GitForm>({ nodeId: preferred ?? nodes[0].id, ...GIT_DEFAULTS, siteUrl: "" });
+  const [form, setForm] = useState<GitForm>({ nodeId: preferred ?? nodes[0].id, ...GIT_DEFAULTS, siteUrl: "", actions: false });
   const set = (p: Partial<GitForm>) => setForm((f) => ({ ...f, ...p }));
   const problems = formProblems(form);
   const refused = deploy.error !== null && isExistingData(deploy.error);
@@ -100,6 +102,10 @@ function Setup({ nodes, preferred, onStarted }: { nodes: PiNode[]; preferred?: n
         <Field label="Site address (optional)" hint="The address people will type, such as http://git.lan:3030/. Clone links use it. Leave empty to use the node's own address and web port; it is set when the server first starts, so change it by removing and starting again.">
           <input className={inputClass} value={form.siteUrl} placeholder="http://git.lan:3030/" onChange={(e) => set({ siteUrl: e.target.value.trim() })} />
         </Field>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1" checked={form.actions} onChange={(e) => set({ actions: e.target.checked })} />
+          <span>Allow CI (Gitea Actions)<span className="block text-xs text-slate-500">Needed before a build runner can sign in to this server. It is read when the server starts, so to change it later you remove the Git server keeping its repositories and start it again (that gives a new administrator password). Repositories made while it was off need CI turned on in their own settings.</span></span>
+        </label>
         <p role="note" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm dark:text-amber-200">Sign-ins and passwords are not encrypted unless the site address starts with https://. By default this server answers over plain http, so on a network you do not fully trust, put it behind a TLS front and give that https address above.</p>
         <p className="text-xs text-slate-500">This runs Gitea in Docker on that node and installs Docker first if it is missing. The first time can take a few minutes. You get one administrator account with a password made here and shown once; sign-up is off.</p>
         {problems.length > 0 && <ul role="alert" className="list-disc pl-5 text-sm dark:text-amber-400">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
@@ -118,7 +124,7 @@ function Setup({ nodes, preferred, onStarted }: { nodes: PiNode[]; preferred?: n
   );
 }
 
-function Installed({ node, status, onRetry }: { node: PiNode; status: AppStatus; onRetry: () => void }) {
+function Installed({ node, nodes, status, onRetry }: { node: PiNode; nodes: PiNode[]; status: AppStatus; onRetry: () => void }) {
   const { can } = useAuth();
   const remove = useRemoveApp();
   const [confirming, setConfirming] = useState(false);
@@ -185,9 +191,11 @@ function Installed({ node, status, onRetry }: { node: PiNode; status: AppStatus;
             <li>Over HTTP the clone address is on each repository's page, and asks for your user name and password.</li>
           </ol>
           <p className="mt-3 text-sm">Lost the password? Remove the Git server keeping its repositories, then start it again: you get a new password and the repositories stay.</p>
-          <p className="mt-2 text-xs text-slate-500">Anyone who can reach this node on your network can try to sign in, so keep the password private. CI is off: a build runner is a later step.</p>
+          <p className="mt-2 text-xs text-slate-500">Anyone who can reach this node on your network can try to sign in, so keep the password private. CI is off until you turn build jobs on, below.</p>
         </Card>
       )}
+
+      {status.phase === "running" && !unfinished && <BuildJobs nodes={nodes} gitNode={node} gitUrl={defaultGitUrl(url)} />}
 
       {!busy && can("admin") && (
         <Card title="Remove">
