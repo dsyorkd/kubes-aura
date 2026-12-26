@@ -1,8 +1,9 @@
 import { RefreshCw } from "lucide-react";
 import clsx from "clsx";
-import { useSensors, type SensorReading, type SensorsResponse } from "@/api/hooks";
+import { useState } from "react";
+import { useApplySystemChange, usePlanSystemChange, useSensors, type SensorReading, type SensorsResponse, type SystemChangeRequest } from "@/api/hooks";
 import { Button, Card, DataTable, Empty, ErrorState, StatusBadge } from "@/components/ui";
-import { AgentTooOld, isAgentTooOld } from "./NodeSystem";
+import { AgentTooOld, ChangeOutcome, ChangePlan, PlanError, isAgentTooOld } from "./NodeSystem";
 
 const unitText: Record<string, string> = { temperature: "°C", fan: "RPM", voltage: "V", current: "A", power: "W" };
 
@@ -29,7 +30,40 @@ export function cpuText(c?: SensorsResponse["cpu"]): string {
   return `${mhz(c.current_khz)} now (range ${mhz(c.min_khz)} to ${mhz(c.max_khz)})${c.governor ? `, governor ${c.governor}` : ""}`;
 }
 
-export function SensorsView({ data }: { data: SensorsResponse }) {
+/** What to send to set the CPU governor. A name the node would refuse anyway is not sent. */
+export function governorRequest(governor: string): SystemChangeRequest | null {
+  if (!/^[a-z0-9_]{1,32}$/.test(governor)) return null;
+  return { kind: "cpu", cpu_action: "set_governor", cpu_governor: governor };
+}
+
+/** The governors the page offers: those the node lists, except the one in use and userspace, which needs another program. */
+export function governorChoices(c?: SensorsResponse["cpu"]): string[] {
+  return (c?.available_governors ?? []).filter((g) => g !== c?.governor && g !== "userspace");
+}
+
+/** One button per governor the node lists, with the review of the change below them. */
+function GovernorChange({ nodeId, cpu }: { nodeId: number; cpu: NonNullable<SensorsResponse["cpu"]> }) {
+  const plan = usePlanSystemChange(nodeId);
+  const apply = useApplySystemChange(nodeId);
+  const [req, setReq] = useState<SystemChangeRequest | null>(null);
+  const choices = governorChoices(cpu);
+  const busy = plan.isPending || apply.isPending;
+  if (choices.length === 0) return null;
+  const start = (g: string) => { const r = governorRequest(g); if (!r) return; setReq(r); apply.reset(); plan.mutate(r); };
+  return (
+    <div className="mt-2">
+      <p className="text-xs text-slate-400">Governor, until the node restarts:</p>
+      <div className="mt-1 flex flex-wrap gap-2">
+        {choices.map((g) => <Button key={g} variant="outline" disabled={busy} onClick={() => start(g)}>{`Use ${g}`}</Button>)}
+      </div>
+      {plan.error && <PlanError error={plan.error} />}
+      {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => { if (req) apply.mutate(req); }} />}
+      <ChangeOutcome result={apply.data} error={apply.error} />
+    </div>
+  );
+}
+
+export function SensorsView({ data, nodeId }: { data: SensorsResponse; nodeId?: number }) {
   const readings = data.readings ?? [];
   const t = data.throttle;
   const cpu = cpuText(data.cpu);
@@ -65,7 +99,7 @@ export function SensorsView({ data }: { data: SensorsResponse }) {
         )}
         {data.truncated && <p className="mt-2 text-xs text-slate-500">The list was cut short.</p>}
       </Card>
-      {cpu && <Card title="Processor speed"><p className="text-sm" data-testid="cpu">{cpu}</p></Card>}
+      {cpu && <Card title="Processor speed"><p className="text-sm" data-testid="cpu">{cpu}</p>{nodeId !== undefined && data.cpu && <GovernorChange nodeId={nodeId} cpu={data.cpu} />}</Card>}
       {(data.supplies?.length ?? 0) > 0 && (
         <Card title="Power supplies and batteries">
           <DataTable rows={data.supplies!} rowKey={(s) => s.name ?? ""} columns={[
@@ -82,7 +116,7 @@ export function SensorsView({ data }: { data: SensorsResponse }) {
 }
 
 /** Live temperatures, fans, voltages and throttling for a node. Reads only; refresh to read again. */
-export function SensorsCard({ nodeId }: { nodeId: number }) {
+export function SensorsCard({ nodeId, canChange = false }: { nodeId: number; canChange?: boolean }) {
   const q = useSensors(nodeId);
   if (q.isLoading) return <Card title="Sensors"><Empty>Reading the sensors…</Empty></Card>;
   if (isAgentTooOld(q.error)) return <AgentTooOld />;
@@ -90,7 +124,7 @@ export function SensorsCard({ nodeId }: { nodeId: number }) {
   return (
     <div className="space-y-4">
       <div><Button variant="outline" disabled={q.isFetching} onClick={() => q.refetch()}><RefreshCw size={14} className={clsx("mr-1 inline", q.isFetching && "animate-spin")} />Read again</Button></div>
-      <SensorsView data={q.data} />
+      <SensorsView data={q.data} nodeId={canChange ? nodeId : undefined} />
     </div>
   );
 }

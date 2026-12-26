@@ -80,7 +80,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
       {section === "SSH" && can("admin") && <SSHCard nodeId={nodeId} />}
       {section === "Security" && can("admin") && <SecurityCard nodeId={nodeId} />}
       {section === "Access control" && can("admin") && <AccessControlCard nodeId={nodeId} />}
-      {section === "Sensors" && can("operator") && <SensorsCard nodeId={nodeId} />}
+      {section === "Sensors" && can("operator") && <SensorsCard nodeId={nodeId} canChange={can("admin")} />}
       {section === "Users" && can("admin") && <AccountsCard nodeId={nodeId} />}
       {section === "Kernel" && can("admin") && <SysctlCard nodeId={nodeId} />}
       {section === "Modules" && can("admin") && <ModulesCard nodeId={nodeId} />}
