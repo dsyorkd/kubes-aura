@@ -1,7 +1,7 @@
 import { CheckCircle2, Download } from "lucide-react";
 import { useCa, useCaMutations, useCertRequests } from "@/certs/hooks";
 import { Button, Card, Empty, ErrorState, Loading, StatusBadge, fmtTime } from "@/components/ui";
-import type { CertRequest } from "@/api/types";
+import type { CertRequest, NameLimits } from "@/api/types";
 import { TrustNodes } from "@/certs/TrustNodes";
 import { ServiceCerts } from "@/certs/ServiceCerts";
 
@@ -23,7 +23,7 @@ export default function Certificates() {
           outside service. A certificate is only signed after you approve its request below.
         </p>
       </div>
-      <AuthorityCard exists={ca.data.exists} fingerprint={ca.data.fingerprint} />
+      <AuthorityCard exists={ca.data.exists} fingerprint={ca.data.fingerprint} limits={ca.data.name_limits} />
       {ca.data.exists && <TrustCard />}
       {ca.data.exists && <TrustNodes />}
       {ca.data.exists && <ServiceCerts />}
@@ -32,7 +32,7 @@ export default function Certificates() {
   );
 }
 
-function AuthorityCard({ exists, fingerprint }: { exists: boolean; fingerprint?: string }) {
+function AuthorityCard({ exists, fingerprint, limits }: { exists: boolean; fingerprint?: string; limits?: NameLimits }) {
   const { create } = useCaMutations();
   if (!exists) {
     return (
@@ -48,7 +48,29 @@ function AuthorityCard({ exists, fingerprint }: { exists: boolean; fingerprint?:
       <p className="flex items-center gap-2 text-sm text-emerald-300"><CheckCircle2 className="h-4 w-4" /> Ready.</p>
       <p className="mt-2 text-xs text-slate-400">Fingerprint (SHA-256). Compare it before you trust the certificate on a device.</p>
       <p className="mt-1 break-all font-mono text-xs text-slate-200">{fingerprint}</p>
+      {limits && <NameLimitsNote limits={limits} />}
     </Card>
+  );
+}
+
+/**
+ * What the authority may sign for. With limits, a stolen key still cannot make a certificate for a public site; without
+ * them it could, for any device that trusts the authority, so the page says so and what to do.
+ */
+function NameLimitsNote({ limits }: { limits: NameLimits }) {
+  if (!limits.limited) {
+    return (
+      <p role="alert" className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+        This authority has no limits on the names it can sign. If its key were ever stolen, it could be used to make a certificate for any website that
+        a device trusting it would accept. Replace it with a new one before many devices trust it.
+      </p>
+    );
+  }
+  return (
+    <div className="mt-3 text-xs text-slate-400">
+      <p>Limits: this authority can only sign for private and local names, so a stolen key could not be used for a public website.</p>
+      <p className="mt-1 break-words text-slate-500">Names under {limits.domains.join(", ")}; addresses in {limits.ranges.join(", ")}.</p>
+    </div>
   );
 }
 
