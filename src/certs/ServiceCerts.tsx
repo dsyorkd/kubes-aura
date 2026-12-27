@@ -5,7 +5,7 @@ import { api } from "@/api/client";
 import { Button, Card, Empty, ErrorState, Loading, StatusBadge, fmtTime } from "@/components/ui";
 
 export interface IssuedCert { id: string; label: string; names?: string[] | null; ips?: string[] | null; serial: string; not_after: string; days_left: number; issued_by?: string }
-export interface IssuedList { certificates: IssuedCert[]; warn_days: number }
+export interface IssuedList { certificates: IssuedCert[] | null; warn_days: number }
 export interface IssueBody { label: string; names: string[]; ips: string[]; ttl_days: number; csr?: string }
 export interface Issued { id: string; label: string; not_after: string; cert: string; full_chain: string; key?: string }
 
@@ -119,14 +119,14 @@ export function ServiceCerts() {
         <p className="mt-2 text-xs text-slate-400">Install: {preset.steps}</p>
         <Button className="mt-3" onClick={submit} disabled={issue.isPending}>Issue certificate</Button>
         {problem && <p role="alert" className="mt-2 text-sm text-rose-300">{problem}</p>}
-        {issue.error && <p role="alert" className="mt-2 text-sm text-rose-300">{(issue.error as Error).message}</p>}
+        {issue.error && <p role="alert" className="mt-2 text-sm text-rose-300">{(issue.error as Error).message.replace(/^invalid input:\s*/i, "")}</p>}
         {result && <Result r={result} />}
       </Card>
       <Card title="Certificates and when they expire">
         {list.isLoading ? <Loading /> : list.error || !list.data ? <ErrorState error={list.error} /> : (
-          list.data.certificates.length === 0 ? <Empty>No certificates yet.</Empty> : (
+          (list.data.certificates ?? []).length === 0 ? <Empty>No certificates yet.</Empty> : (
             <ul className="divide-y divide-slate-700/60">
-              {list.data.certificates.map((c) => {
+              {(list.data.certificates ?? []).map((c) => {
                 const tone = expiryTone(c.days_left, list.data.warn_days);
                 return (
                   <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
