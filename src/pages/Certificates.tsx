@@ -62,14 +62,14 @@ function NameLimitsNote({ limits }: { limits: NameLimits }) {
     return (
       <p role="alert" className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
         This authority has no limits on the names it can sign. If its key were ever stolen, it could be used to make a certificate for any website that
-        a device trusting it would accept. Replace it with a new one before many devices trust it.
+        a device trusting it would accept. A way to replace the authority is being built; until then, keep its key safe and trust it on few devices.
       </p>
     );
   }
   return (
     <div className="mt-3 text-xs text-slate-400">
       <p>Limits: this authority can only sign for private and local names, so a stolen key could not be used for a public website.</p>
-      <p className="mt-1 break-words text-slate-500">Names under {limits.domains.join(", ")}; addresses in {limits.ranges.join(", ")}.</p>
+      <p className="mt-1 break-words text-slate-500">Names under {(limits.domains ?? []).join(", ")}; addresses in {(limits.ranges ?? []).join(", ")}.</p>
     </div>
   );
 }
