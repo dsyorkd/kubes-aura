@@ -3,6 +3,7 @@ import { useCa, useCaMutations, useCertRequests } from "@/certs/hooks";
 import { Button, Card, Empty, ErrorState, Loading, StatusBadge, fmtTime } from "@/components/ui";
 import type { CertRequest } from "@/api/types";
 import { TrustNodes } from "@/certs/TrustNodes";
+import { ServiceCerts } from "@/certs/ServiceCerts";
 
 /**
  * The fleet's own certificate authority: create it, check its fingerprint, and
@@ -25,6 +26,7 @@ export default function Certificates() {
       <AuthorityCard exists={ca.data.exists} fingerprint={ca.data.fingerprint} />
       {ca.data.exists && <TrustCard />}
       {ca.data.exists && <TrustNodes />}
+      {ca.data.exists && <ServiceCerts />}
       {ca.data.exists && <Requests />}
     </div>
   );
