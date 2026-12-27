@@ -19,6 +19,16 @@ describe("Certificates", () => {
     expect(out).not.toContain("Certificate requests");
   });
 
+  it("draws with no certificates issued yet, even when the list arrives as null", () => {
+    const qc = new QueryClient();
+    qc.setQueryData(["ca"], { exists: true, fingerprint: "AB:CD" });
+    qc.setQueryData(["ca", "requests"], { requests: [] });
+    qc.setQueryData(["ca", "issued"], { certificates: null, warn_days: 30 });
+    const out = renderToString(<QueryClientProvider client={qc}><Certificates /></QueryClientProvider>).split("<!-- -->").join("");
+    expect(out).toContain("No certificates yet.");
+    expect(out).toContain("Issue a certificate for a service");
+  });
+
   it("shows the fingerprint and pending requests with approve and deny", () => {
     const out = html({ exists: true, fingerprint: "AB:CD" }, [
       { id: "1", label: "pi-03 UI", names: ["pi-03.fleet.home.arpa"], ips: ["192.168.4.12"], usage: "server", state: "pending", created_at: "2026-12-22T07:00:00Z" },
