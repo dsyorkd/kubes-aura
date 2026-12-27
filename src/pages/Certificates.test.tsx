@@ -46,4 +46,31 @@ describe("Certificates", () => {
     expect(out.match(/Approve/g)).toHaveLength(1); // only the pending one
     expect(out).toContain("Deny");
   });
+
+  it("says what a limited authority can sign, and warns when there are no limits", () => {
+    const limited = html({ exists: true, fingerprint: "AB:CD", name_limits: { limited: true, domains: ["home.arpa", "lan"], ranges: ["10.0.0.0/8"] } });
+    expect(limited).toContain("could not be used for a public website");
+    expect(limited).toContain("Names under home.arpa, lan; addresses in 10.0.0.0/8.");
+    expect(limited).not.toContain("no limits on the names");
+
+    const open = html({ exists: true, fingerprint: "AB:CD", name_limits: { limited: false, domains: [], ranges: [] } });
+    expect(open).toContain("no limits on the names it can sign");
+    expect(open).toContain("A way to replace the authority is being built");
+    expect(open).not.toContain("Replace it with a new one");
+
+    // An older controller that does not say: nothing is claimed either way.
+    const unknown = html({ exists: true, fingerprint: "AB:CD" });
+    expect(unknown).not.toContain("Limits:");
+    expect(unknown).not.toContain("no limits on the names");
+  });
+
+  it("draws when the controller sends null for an empty list of limits", () => {
+    // Go sends null for a list it never filled; this is how the page crashed once before.
+    const nullLists = { domains: null, ranges: null } as unknown as { domains: string[]; ranges: string[] };
+    const limited = html({ exists: true, fingerprint: "AB:CD", name_limits: { limited: true, ...nullLists } });
+    expect(limited).toContain("Limits:");
+    expect(limited).toContain("Names under ; addresses in .");
+    const open = html({ exists: true, fingerprint: "AB:CD", name_limits: { limited: false, ...nullLists } });
+    expect(open).toContain("no limits on the names it can sign");
+  });
 });

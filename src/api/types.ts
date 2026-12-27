@@ -324,7 +324,9 @@ export interface DnsSdStatus {
   unifi: { configured: boolean; allow_changes: boolean; forwards: DnsSdForward[]; missing: string[]; error?: string };
 }
 
-export interface CaInfo { exists: boolean; fingerprint?: string }
+/** Which names the root may ever sign for. A root made before limits existed has none (`limited: false`). */
+export interface NameLimits { limited: boolean; domains: string[]; ranges: string[] }
+export interface CaInfo { exists: boolean; fingerprint?: string; name_limits?: NameLimits }
 export interface CertRequest {
   id: string;
   label: string;
