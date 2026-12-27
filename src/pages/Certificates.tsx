@@ -4,6 +4,7 @@ import { Button, Card, Empty, ErrorState, Loading, StatusBadge, fmtTime } from "
 import type { CertRequest, NameLimits } from "@/api/types";
 import { TrustNodes } from "@/certs/TrustNodes";
 import { ServiceCerts } from "@/certs/ServiceCerts";
+import { ReplaceAuthority } from "@/certs/ReplaceAuthority";
 
 /**
  * The fleet's own certificate authority: create it, check its fingerprint, and
@@ -28,6 +29,7 @@ export default function Certificates() {
       {ca.data.exists && <TrustNodes />}
       {ca.data.exists && <ServiceCerts />}
       {ca.data.exists && <Requests />}
+      {ca.data.exists && <ReplaceAuthority />}
     </div>
   );
 }
@@ -62,7 +64,7 @@ function NameLimitsNote({ limits }: { limits: NameLimits }) {
     return (
       <p role="alert" className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
         This authority has no limits on the names it can sign. If its key were ever stolen, it could be used to make a certificate for any website that
-        a device trusting it would accept. A way to replace the authority is being built; until then, keep its key safe and trust it on few devices.
+        a device trusting it would accept. Replace it with a new one that has limits (see Replace the authority below); until then, keep its key safe and trust it on few devices.
       </p>
     );
   }
