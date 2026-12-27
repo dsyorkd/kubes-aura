@@ -3,7 +3,7 @@ import { useAuth } from "@/auth/AuthContext";
 import { useCIRunner, useDisableCIRunner, useEnableCIRunner } from "@/api/hooks";
 import type { PiNode } from "@/api/types";
 import { Button, Card, ErrorState, Field, Loading, StatusBadge, inputClass } from "@/components/ui";
-import { agentLacksRunner, buildNodeLabel, buildProblems, guardHint, lacksRunnerBuild, plainHttp } from "./buildjobs";
+import { agentLacksRunner, buildNodeLabel, buildProblems, guardHint, lacksRunnerBuild, plainHttp } from "./buildJobHelpers";
 
 /** Build jobs for the Git server: off until an admin turns them on, on a node of their choice. */
 export default function BuildJobs({ nodes, gitNode, gitUrl }: { nodes: PiNode[]; gitNode: PiNode; gitUrl: string }) {
