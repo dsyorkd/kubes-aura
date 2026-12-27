@@ -25,7 +25,11 @@ describe("Certificates", () => {
       { id: "2", label: "old", names: ["x.lan"], ips: null, usage: "both", state: "approved", created_at: "2026-12-21T07:00:00Z" },
     ]);
     expect(out).toContain("AB:CD");
-    expect(out).toContain("Download the CA certificate");
+    expect(out).toContain("Trust this authority on your devices");
+    expect(out).toContain("/api/v1/ca/certificate?format=mobileconfig");
+    expect(out).toContain("/api/v1/ca/certificate?format=der");
+    expect(out).toContain("/api/v1/ca/certificate?format=chain");
+    expect(out).toContain("Certificate Trust Settings"); // the iPhone step people miss
     expect(out).toContain("pi-03.fleet.home.arpa, 192.168.4.12");
     expect(out.match(/Approve/g)).toHaveLength(1); // only the pending one
     expect(out).toContain("Deny");
