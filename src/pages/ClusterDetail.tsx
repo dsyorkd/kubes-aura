@@ -28,14 +28,17 @@ function NetworkCard({ cluster }: { cluster: Cluster }) {
 
 export default function ClusterDetail() {
   const id = Number(useParams().id);
-  const cluster = useCluster(id);
-  const nodes = useClusterNodes(id);
+  const del = useDeleteCluster();
+  // While the delete runs and after it, the cluster's queries stop, so the page does not ask for a cluster that is gone
+  // (closing the confirm dialog refocuses the window, which would refetch them at that moment).
+  const gone = del.isPending || del.isSuccess;
+  const cluster = useCluster(id, !gone);
+  const nodes = useClusterNodes(id, !gone);
   const nav = useNavigate();
   const { can } = useAuth();
-  const del = useDeleteCluster();
 
   if (!valid(id)) return <ErrorState error={new Error("Invalid cluster id")} />;
-  if (cluster.isLoading) return <Loading />;
+  if (cluster.isLoading || del.isSuccess) return <Loading />;
   if (cluster.error || !cluster.data) return <ErrorState error={cluster.error ?? new Error("Cluster not found")} />;
   const c = cluster.data;
 
