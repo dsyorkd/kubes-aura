@@ -2,6 +2,7 @@ import { CheckCircle2, Download } from "lucide-react";
 import { useCa, useCaMutations, useCertRequests } from "@/certs/hooks";
 import { Button, Card, Empty, ErrorState, Loading, StatusBadge, fmtTime } from "@/components/ui";
 import type { CertRequest } from "@/api/types";
+import { TrustNodes } from "@/certs/TrustNodes";
 
 /**
  * The fleet's own certificate authority: create it, check its fingerprint, and
@@ -23,6 +24,7 @@ export default function Certificates() {
       </div>
       <AuthorityCard exists={ca.data.exists} fingerprint={ca.data.fingerprint} />
       {ca.data.exists && <TrustCard />}
+      {ca.data.exists && <TrustNodes />}
       {ca.data.exists && <Requests />}
     </div>
   );
@@ -70,6 +72,9 @@ export const DEVICES: Device[] = [
 function TrustCard() {
   return (
     <Card title="Trust this authority on your devices">
+      <p className="text-sm text-slate-300">
+        Easiest from a phone: open <a className="underline" href="/trust" target="_blank" rel="noreferrer">/trust</a> on this controller's address. It needs no login and has a QR code.
+      </p>
       <p className="text-sm text-slate-300">Once a device trusts the CA, every certificate it signs shows as secure there, and nothing needs to be reachable to check it afterwards.</p>
       <ul className="mt-3 divide-y divide-slate-700/60">
         {DEVICES.map((d) => (

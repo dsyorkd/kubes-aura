@@ -29,6 +29,8 @@ describe("Certificates", () => {
     expect(out).toContain("/api/v1/ca/certificate?format=mobileconfig");
     expect(out).toContain("/api/v1/ca/certificate?format=der");
     expect(out).toContain("/api/v1/ca/certificate?format=chain");
+    expect(out).toContain("Trust this authority on your nodes");
+    expect(out).toContain('href="/trust"');
     expect(out).toContain("Certificate Trust Settings"); // the iPhone step people miss
     expect(out).toContain("pi-03.fleet.home.arpa, 192.168.4.12");
     expect(out.match(/Approve/g)).toHaveLength(1); // only the pending one
