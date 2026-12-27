@@ -22,6 +22,7 @@ export default function Certificates() {
         </p>
       </div>
       <AuthorityCard exists={ca.data.exists} fingerprint={ca.data.fingerprint} />
+      {ca.data.exists && <TrustCard />}
       {ca.data.exists && <Requests />}
     </div>
   );
@@ -43,9 +44,46 @@ function AuthorityCard({ exists, fingerprint }: { exists: boolean; fingerprint?:
       <p className="flex items-center gap-2 text-sm text-emerald-300"><CheckCircle2 className="h-4 w-4" /> Ready.</p>
       <p className="mt-2 text-xs text-slate-400">Fingerprint (SHA-256). Compare it before you trust the certificate on a device.</p>
       <p className="mt-1 break-all font-mono text-xs text-slate-200">{fingerprint}</p>
-      <a className="mt-3 inline-flex items-center gap-2 text-sm underline" href="/api/v1/ca/certificate" download>
-        <Download className="h-4 w-4" /> Download the CA certificate
-      </a>
+    </Card>
+  );
+}
+
+const CA_URL = "/api/v1/ca/certificate";
+
+interface Device { name: string; format: string; label: string; steps: string }
+
+/** What to download and do on each kind of device. The downloads are public, so any device on the network can fetch them. */
+export const DEVICES: Device[] = [
+  { name: "iPhone, iPad and Mac", format: "mobileconfig", label: "Download profile",
+    steps: "Open the file, then Settings, Profile Downloaded, Install. Then Settings, General, About, Certificate Trust Settings, and switch on Pi Controller CA. It says Not Verified because it is not signed by Apple. Check the fingerprint above." },
+  { name: "Windows", format: "der", label: "Download .cer",
+    steps: "Double-click the file, Install Certificate, Local Machine, then place it in Trusted Root Certification Authorities." },
+  { name: "Android", format: "der", label: "Download .cer",
+    steps: "Settings, Security, Encryption and credentials, Install a certificate, CA certificate. The path differs a little between phones." },
+  { name: "Linux and other tools", format: "pem", label: "Download .crt",
+    steps: "On a node, run sudo pi ca trust with this controller's address and the fingerprint above. Elsewhere, copy the file to /usr/local/share/ca-certificates and run sudo update-ca-certificates. Firefox keeps its own list: Settings, Privacy and Security, View Certificates, Authorities, Import." },
+  { name: "Services (Grafana, Prometheus, curl)", format: "chain", label: "Download CA file",
+    steps: "Use this as the service's CA file, for example tls_ca_file or curl --cacert, so it trusts certificates this CA signed." },
+];
+
+/** Gives a device the root certificate. The download needs no login, so a phone can fetch it. */
+function TrustCard() {
+  return (
+    <Card title="Trust this authority on your devices">
+      <p className="text-sm text-slate-300">Once a device trusts the CA, every certificate it signs shows as secure there, and nothing needs to be reachable to check it afterwards.</p>
+      <ul className="mt-3 divide-y divide-slate-700/60">
+        {DEVICES.map((d) => (
+          <li key={d.name} className="flex flex-wrap items-start justify-between gap-3 py-3 text-sm">
+            <div className="min-w-0 max-w-xl">
+              <p className="font-medium text-slate-100">{d.name}</p>
+              <p className="text-slate-400">{d.steps}</p>
+            </div>
+            <a className="inline-flex shrink-0 items-center gap-2 underline" href={`${CA_URL}?format=${d.format}`} download>
+              <Download className="h-4 w-4" /> {d.label}
+            </a>
+          </li>
+        ))}
+      </ul>
     </Card>
   );
 }
