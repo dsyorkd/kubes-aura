@@ -55,8 +55,7 @@ describe("Certificates", () => {
 
     const open = html({ exists: true, fingerprint: "AB:CD", name_limits: { limited: false, domains: [], ranges: [] } });
     expect(open).toContain("no limits on the names it can sign");
-    expect(open).toContain("A way to replace the authority is being built");
-    expect(open).not.toContain("Replace it with a new one");
+    expect(open).toContain("Replace it with a new one that has limits");
 
     // An older controller that does not say: nothing is claimed either way.
     const unknown = html({ exists: true, fingerprint: "AB:CD" });
