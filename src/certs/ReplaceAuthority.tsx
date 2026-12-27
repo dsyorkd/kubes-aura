@@ -120,7 +120,7 @@ function Under({ replacement: r }: { replacement: Replacement }) {
         </li>
         {switched && (
           <li>
-            <Worksheet fingerprint={r.new_fingerprint} />
+            <Worksheet />
           </li>
         )}
         {switched && (
@@ -148,28 +148,19 @@ function Under({ replacement: r }: { replacement: Replacement }) {
   );
 }
 
-const ticksKey = (fingerprint: string) => `ca-worksheet-${fingerprint}`;
-
-function loadTicks(fingerprint: string): Record<string, boolean> {
-  if (typeof window === "undefined") return {};
-  try { return JSON.parse(window.localStorage.getItem(ticksKey(fingerprint)) ?? "{}"); } catch { return {}; }
-}
-
 /** One tick box per service certificate: issue it again under the new authority, install it, then tick. The page checks nothing. */
-export function Worksheet({ fingerprint }: { fingerprint: string }) {
+export function Worksheet() {
   const issued = useQuery({ queryKey: ["ca", "issued"], queryFn: () => api.get<IssuedList>("/ca/issued") });
-  const [ticks, setTicks] = useState<Record<string, boolean>>(() => loadTicks(fingerprint));
+  const [ticks, setTicks] = useState<Record<string, boolean>>({});
   const rows = issued.data?.certificates ?? [];
   const toggle = (id: string) => {
-    const next = { ...ticks, [id]: !ticks[id] };
-    setTicks(next);
-    if (typeof window !== "undefined") window.localStorage.setItem(ticksKey(fingerprint), JSON.stringify(next));
+    setTicks({ ...ticks, [id]: !ticks[id] });
   };
   return (
     <>
       <p className="font-medium text-slate-100">3. Move each service to a new certificate</p>
       <p className="text-xs text-slate-400">
-        Issue each certificate again below, install it on the service, then tick it. Ticks are your own notes; this page does not check the services.
+        Issue each certificate again below, install it on the service, then tick it. Ticks are your own notes, kept only while this page is open; it does not check the services.
       </p>
       {rows.length === 0 ? <p className="mt-2 text-xs text-slate-500">No service certificates were issued from here.</p> : (
         <ul className="mt-2 space-y-1">
