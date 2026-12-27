@@ -10,11 +10,26 @@ export function trustRequest(pem: string, ack: boolean): SystemChangeRequest {
 }
 
 /** What happened on one node. */
-export type NodeTrust = { node: PiNode; state: "ready" | "refused" | "failed" | "done"; note?: string };
+export type NodeTrust = { node: PiNode; state: "ready" | "refused" | "failed" | "done" | "skipped"; note?: string };
 
-/** Only nodes that are ready can be asked. */
+/**
+ * Nodes that are being set up or are being upgraded have an agent that is stopped on purpose, so they are left out
+ * and said so. Every other node is asked, whatever its cluster status: a node that has joined but is not in a cluster
+ * is "discovered" (shown as available) and is the normal case. A node whose agent cannot be reached shows up as
+ * failed, with the reason, instead of silently missing.
+ */
+const LEFT_OUT: Record<string, string> = {
+  provisioning: "it is being set up; try again when it has finished",
+  maintenance: "it is in maintenance, so its agent is stopped on purpose",
+};
+
 export function askableNodes(nodes: PiNode[]): PiNode[] {
-  return nodes.filter((n) => n.status === "ready");
+  return nodes.filter((n) => !LEFT_OUT[n.status]);
+}
+
+/** The nodes that were not asked, each with why. */
+export function skippedNodes(nodes: PiNode[]): NodeTrust[] {
+  return nodes.filter((n) => LEFT_OUT[n.status]).map((node) => ({ node, state: "skipped" as const, note: LEFT_OUT[node.status] }));
 }
 
 /** Turns a node's plan into a row. A refusal ("already trusted") is shown, not treated as an error. */
@@ -29,7 +44,7 @@ export function rowFromResult(node: PiNode, res: SystemChangeResult): NodeTrust 
 
 /** Counts rows by state, for the one-line summary. */
 export function tally(rows: NodeTrust[]): Record<NodeTrust["state"], number> {
-  const out = { ready: 0, refused: 0, failed: 0, done: 0 };
+  const out = { ready: 0, refused: 0, failed: 0, done: 0, skipped: 0 };
   for (const r of rows) out[r.state]++;
   return out;
 }
@@ -47,7 +62,8 @@ export function TrustNodes() {
   const [ack, setAck] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const list = askableNodes(nodes.data?.nodes ?? []);
+  const all = nodes.data?.nodes ?? [];
+  const list = askableNodes(all);
 
   async function review() {
     setBusy(true);
@@ -64,7 +80,7 @@ export function TrustNodes() {
           out.push({ node, state: "failed", note: (e as Error).message });
         }
       }
-      setRows(out);
+      setRows([...out, ...skippedNodes(all)]);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -94,10 +110,10 @@ export function TrustNodes() {
   return (
     <Card title="Trust this authority on your nodes">
       <p className="text-sm text-slate-300">
-        Adds the CA to each ready node's trusted list, so programs on the node accept certificates it signs. This changes the
+        Adds the CA to each node's trusted list, so programs on the node accept certificates it signs. This changes the
         node as root, so you see what each node would do before anything happens.
       </p>
-      <Button className="mt-3" variant="outline" onClick={review} disabled={busy || list.length === 0}>Review {list.length} ready node{list.length === 1 ? "" : "s"}</Button>
+      <Button className="mt-3" variant="outline" onClick={review} disabled={busy || list.length === 0}>Review {list.length} node{list.length === 1 ? "" : "s"}</Button>
       {error && <p role="alert" className="mt-2 text-sm text-rose-300">{error}</p>}
       {rows && t && (
         <div className="mt-3 space-y-2">
@@ -129,4 +145,5 @@ const stateWords: Record<NodeTrust["state"], string> = {
   refused: "left as it is",
   failed: "could not be checked or changed",
   done: "now trusts the CA",
+  skipped: "not asked",
 };
