@@ -379,14 +379,20 @@ export const useClusters = () =>
     refetchInterval: pollInterval,
   });
 
-export const useCluster = (id: number) =>
-  useQuery({ queryKey: ["clusters", id], queryFn: () => api.get<Cluster>(`/clusters/${id}`), enabled: valid(id), refetchInterval: pollInterval });
+/** `live` false stops the query, for a page that has just deleted the cluster and is about to leave. */
+export const clusterQuery = (id: number, live = true) => ({
+  queryKey: ["clusters", id] as const,
+  queryFn: () => api.get<Cluster>(`/clusters/${id}`),
+  enabled: valid(id) && live,
+  refetchInterval: pollInterval,
+});
+export const useCluster = (id: number, live = true) => useQuery(clusterQuery(id, live));
 
-export const useClusterNodes = (id: number) =>
+export const useClusterNodes = (id: number, live = true) =>
   useQuery({
     queryKey: ["clusters", id, "nodes"],
     queryFn: () => api.get<{ nodes: PiNode[] }>(`/clusters/${id}/nodes`),
-    enabled: valid(id),
+    enabled: valid(id) && live,
     refetchInterval: pollInterval,
   });
 
@@ -434,10 +440,11 @@ export function useDeleteCluster() {
   return useMutation({
     mutationFn: (id: number) => api.del(`/clusters/${id}`),
     onSuccess: (_data, id) => {
-      // The deleted cluster's own queries are dropped, not refetched: the page showing it is still mounted for a
-      // moment, and asking for a cluster that is gone would log a 404.
+      // The deleted cluster's own queries are left alone, neither refetched nor removed: the page showing it is
+      // still mounted for a moment, a refetch would ask for a cluster that is gone and log a 404, and removing the
+      // query under a mounted page makes it fetch again. They are dropped by the cache once nothing uses them.
       const own = (key: readonly unknown[]) => key[0] === "clusters" && key[1] === id;
-      qc.removeQueries({ predicate: (q) => own(q.queryKey) });
+      qc.cancelQueries({ predicate: (q) => own(q.queryKey) });
       qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "clusters" && !own(q.queryKey) });
       qc.invalidateQueries({ queryKey: ["nodes"] }); // member nodes become unassigned
     },
