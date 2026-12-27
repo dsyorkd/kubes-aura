@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildProblems, defaultGitUrl, guardHint, lacksRunnerBuild } from "./buildjobs";
+import { buildProblems, defaultGitUrl, guardHint, lacksRunnerBuild } from "./buildJobHelpers";
 
 const good = { nodeId: 2, gitUrl: "http://192.168.1.5:3030", token: "tok-1234567890", name: "" };
 

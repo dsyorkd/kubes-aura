@@ -9,7 +9,7 @@ import { Button, Card, ErrorState, Field, Loading, StatusBadge, inputClass } fro
 import { clearOnSignOut } from "@/lib/sessionSecrets";
 import { KeptSettingsChoice, NeedNode, PasswordOnce } from "./AppParts";
 import BuildJobs from "./BuildJobs";
-import { defaultGitUrl } from "./buildjobs";
+import { defaultGitUrl } from "./buildJobHelpers";
 import { usableNodes } from "./catalog";
 import { agentLacksApp, appBadge, describeNode } from "./format";
 import { GIT_DEFAULTS, failureHint, formProblems, isPresent, phaseLabel, settingsOf, setupUnfinished, sshClone, webUrl, type GitForm } from "./gitserver";
