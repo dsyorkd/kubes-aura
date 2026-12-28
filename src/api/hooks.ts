@@ -956,6 +956,30 @@ export const useProcesses = (nodeId: number) =>
     retry: false,
   });
 
+export interface FileEntryInfo { name?: string; kind?: string; size?: number; mode?: number; owner?: string; group?: string; mtime_unix?: number; link_target?: string; hidden?: boolean }
+export interface FilesResponse { path?: string; entries?: FileEntryInfo[]; truncated?: boolean; refused?: string }
+export interface FileContentResponse { path?: string; kind?: string; size?: number; mode?: number; owner?: string; group?: string; mtime_unix?: number; link_target?: string; content?: string; sha256?: string; unreadable?: string; can_edit?: boolean; edit_refusal?: string; critical?: boolean }
+
+/** One folder on the node (admins only; read only). */
+export const useNodeFiles = (nodeId: number, path: string) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "files", path],
+    queryFn: () => api.get<FilesResponse>(`/nodes/${nodeId}/system/files?path=${encodeURIComponent(path)}`),
+    enabled: valid(nodeId),
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+
+/** One text file on the node (admins only). Not asked for until a file is chosen. */
+export const useNodeFile = (nodeId: number, path: string | null) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "file", path],
+    queryFn: () => api.get<FileContentResponse>(`/nodes/${nodeId}/system/files/content?path=${encodeURIComponent(path ?? "")}`),
+    enabled: valid(nodeId) && !!path,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+
 export interface CertAnchorInfo { file?: string; subject?: string; issuer?: string; fingerprint?: string; not_before?: string; not_after?: string; is_ca?: boolean; ours?: boolean; expired?: boolean; problem?: string }
 export interface CertificatesResponse { known?: boolean; tool?: string; anchor_dir?: string; bundle_count?: number; anchors?: CertAnchorInfo[]; truncated?: boolean; can_change?: boolean; warnings?: string[] }
 
