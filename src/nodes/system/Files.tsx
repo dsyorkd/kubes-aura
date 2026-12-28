@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNodeFile, useNodeFiles, type FileContentResponse, type FileEntryInfo, type FilesResponse } from "@/api/hooks";
 import { Button, Card, CodeBlock, Empty, ErrorState, fmtBytes } from "@/components/ui";
+import { FileEditor } from "./FileEditor";
 import { isAgentTooOld } from "./NodeSystem";
 
 /** The folder above a path ("/" stays "/"). */
@@ -74,8 +75,9 @@ export function fileNotice(f: FileContentResponse): string {
   return "";
 }
 
-export function FileView({ data, onOpenTarget }: { data: FileContentResponse; onOpenTarget: (p: string) => void }) {
+export function FileView({ data, onOpenTarget, nodeId }: { data: FileContentResponse; onOpenTarget: (p: string) => void; nodeId?: number }) {
   const notice = fileNotice(data);
+  const [editing, setEditing] = useState(false);
   return (
     <div className="space-y-2">
       <p className="font-mono text-sm text-slate-100">{data.path}</p>
@@ -83,7 +85,10 @@ export function FileView({ data, onOpenTarget }: { data: FileContentResponse; on
       {data.critical && <p className="text-xs text-amber-300">A mistake in this file can stop the node from starting or lock you out of it.</p>}
       {notice && <p className="text-sm text-amber-300">{notice}</p>}
       {data.kind === "link" && data.link_target?.startsWith("/") && <Button variant="outline" onClick={() => onOpenTarget(data.link_target!)}>{`Open ${data.link_target}`}</Button>}
-      {!notice && <CodeBlock label={data.path ?? "file"} text={data.content ?? ""} maxHeight />}
+      {!notice && !editing && <CodeBlock label={data.path ?? "file"} text={data.content ?? ""} maxHeight />}
+      {!notice && nodeId !== undefined && !editing && data.can_edit && <Button variant="outline" onClick={() => setEditing(true)}>Edit this file</Button>}
+      {!notice && data.can_edit === false && data.edit_refusal && <p className="text-xs text-slate-400">{`Not edited here: ${data.edit_refusal}`}</p>}
+      {editing && nodeId !== undefined && <FileEditor key={data.sha256} nodeId={nodeId} file={data} />}
     </div>
   );
 }
@@ -104,10 +109,10 @@ export function FilesCard({ nodeId }: { nodeId: number }) {
           {dir !== "/" && <Button variant="outline" onClick={() => { setDir(parentPath(dir)); setFile(null); }}>Up</Button>}
         </nav>
         {list.isLoading ? <Empty>Listing the folder…</Empty> : list.error || !list.data ? <ErrorState error={list.error ?? new Error("No answer")} /> : <FolderView data={list.data} path={dir} onOpen={go} />}
-        <p className="mt-2 text-xs text-slate-500">Read only for now. Secrets (keys, password files, Wi-Fi passphrases), /proc, /sys, /dev and anything that is not text are never shown.</p>
+        <p className="mt-2 text-xs text-slate-500">Files can be edited here; a save is a reviewed change that the node can roll back. Secrets (keys, password files, Wi-Fi passphrases), /proc, /sys, /dev and anything that is not text are never shown.</p>
       </Card>
       <Card title="File">
-        {!file ? <Empty>Choose a file to read it.</Empty> : one.isLoading ? <Empty>Reading the file…</Empty> : one.error || !one.data ? <ErrorState error={one.error ?? new Error("No answer")} /> : <FileView data={one.data} onOpenTarget={(p) => setFile(p)} />}
+        {!file ? <Empty>Choose a file to read it.</Empty> : one.isLoading ? <Empty>Reading the file…</Empty> : one.error || !one.data ? <ErrorState error={one.error ?? new Error("No answer")} /> : <FileView key={file} data={one.data} nodeId={nodeId} onOpenTarget={(p) => setFile(p)} />}
       </Card>
     </div>
   );
