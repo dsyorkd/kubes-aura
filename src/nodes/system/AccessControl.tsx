@@ -28,7 +28,7 @@ export function selinuxRequest(action: "se_enforce" | "se_permissive" | "se_bool
 
 /** The one switch SELinux's running mode can be offered. Any mode other than the two is not switched from here. */
 export function selinuxModeOffer(mode?: string): { action: "se_enforce" | "se_permissive"; label: string } | null {
-  if (mode === "enforcing") return { action: "se_permissive", label: "Put in permissive mode until restart" };
+  if (mode === "enforcing") return { action: "se_permissive", label: "Troubleshoot: permissive until restart" };
   if (mode === "permissive") return { action: "se_enforce", label: "Switch to enforcing until restart" };
   return null;
 }
@@ -94,7 +94,8 @@ function SelinuxBody({ s, change }: { s: SelinuxInfo; change?: MacChange }) {
   return (
     <Card title="SELinux">
       <p className="text-sm text-slate-200">{`Mode now: ${s.mode || "unknown"}${s.config_mode ? ` · next boot: ${s.config_mode}` : ""}${s.policy_type ? ` · policy ${s.policy_type}` : ""}`}</p>
-      {s.mode === "permissive" && <p className="text-sm text-amber-300">Permissive mode logs violations but does not block them.</p>}
+      {s.mode === "permissive" && <p className="text-sm text-amber-300">Permissive mode logs violations but does not block them. It is for short-term troubleshooting, not a fix: read the denials below, give the program the label or boolean it needs, then switch back to enforcing.</p>}
+      {s.mode === "enforcing" && change && <p className="text-xs text-slate-500">SELinux should stay on. Permissive mode is only for finding out whether SELinux is what blocks something, and it ends at the next restart.</p>}
       {change && modeOffer && <div className="mt-1"><Button variant="outline" disabled={change.busy} onClick={() => change.start(selinuxRequest(modeOffer.action))}>{modeOffer.label}</Button></div>}
       <p className="mt-2 text-sm text-slate-300">{!s.denials_known ? "Denials could not be counted (the audit log is not being written by a running auditd)." : `${s.denial_count ?? 0} access denials since boot.`}</p>
       {denials.length > 0 && <ul className="mt-1 space-y-1 font-mono text-xs text-slate-400">{denials.map((d, i) => <li key={i}>{d}</li>)}</ul>}
