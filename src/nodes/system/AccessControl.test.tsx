@@ -27,6 +27,7 @@ describe("access control", () => {
     expect(h).toContain("Mode now: permissive");
     expect(h).toContain("next boot: enforcing");
     expect(h).toContain("does not block");
+    expect(h).toContain("short-term troubleshooting, not a fix");
     expect(h).toContain("3 access denials since boot");
     expect(h).toContain("ssh_port_t tcp 2222");
     expect(h).toContain("httpd_can_network_connect");
@@ -84,6 +85,7 @@ describe("access control", () => {
   });
   it("offers the one mode switch that fits and nothing for an unknown mode", () => {
     expect(selinuxModeOffer("enforcing")?.action).toBe("se_permissive");
+    expect(selinuxModeOffer("enforcing")?.label).toContain("Troubleshoot");
     expect(selinuxModeOffer("permissive")?.action).toBe("se_enforce");
     expect(selinuxModeOffer("unknown")).toBeNull();
     expect(selinuxModeOffer("disabled")).toBeNull();
