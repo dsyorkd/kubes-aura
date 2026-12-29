@@ -38,7 +38,9 @@ describe("what can be done", () => {
     expect(canRollback(ns("a", { changed: true }), "paused")).toBe(true);
     expect(canRollback(ns("a", { changed: true }), "aborted")).toBe(true);
     expect(canRollback(ns("a", { changed: true }), "running")).toBe(false); // the controller refuses it while the update runs
-    expect(canRollback(ns("a", { changed: true }), "done")).toBe(false); // a finished update has let its restore point go
+    expect(canRollback(ns("a", { changed: true }), "done")).toBe(true); // a finished update keeps its restore points
+    expect(canRollback(ns("a", { changed: true, released: true }), "done")).toBe(false);
+    expect(canRollback(ns("a", { changed: true, rolled_back: true }), "done")).toBe(false);
     expect(canRollback(ns("a", { changed: true, rolled_back: true }), "paused")).toBe(false);
     expect(canRelease(ns("a", { changed: true }), "paused")).toBe(false);
     expect(canRelease(ns("a", { changed: true }), "aborted")).toBe(true);

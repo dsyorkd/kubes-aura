@@ -29,12 +29,12 @@ export function nodeLine(ns: NodeProgress, index: number, r: Pick<Rollout, "stat
 }
 
 /**
- * A changed node that was not rolled back or let go can be rolled back from its restore point while the update is paused or
- * stopped. The controller refuses it while the update is running, and once it is done it has let the restore point go (a
- * finished update is undone from the node's own restore points page).
+ * A changed node that was not rolled back or let go can be rolled back from its restore point while the update is paused,
+ * stopped or finished. The controller refuses it only while the update is running. A finished update keeps the restore
+ * points until the same node is updated again or a person lets them go.
  */
 export const canRollback = (ns: NodeProgress, status: string) =>
-  (status === "paused" || status === "aborted") && !!ns.changed && !ns.rolled_back && !ns.released && !ns.rollback_active;
+  (status === "paused" || status === "aborted" || status === "done") && !!ns.changed && !ns.rolled_back && !ns.released && !ns.rollback_active;
 
 /** After the rollout ended, a changed node keeps its restore point until it is rolled back or let go. */
 export const canRelease = (ns: NodeProgress, status: string) =>
