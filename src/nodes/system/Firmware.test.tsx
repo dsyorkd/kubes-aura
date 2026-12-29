@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { FirmwareResponse } from "@/api/hooks";
-import { FirmwareView, bootloaderVerdict, channelRequest, otherChannel, platformText } from "./Firmware";
+import { FirmwareView, bootloaderVerdict, channelRequest, otherChannel, platformText, stageRequest, stagedText } from "./Firmware";
 
 const pi: FirmwareResponse = {
   platform: "raspberry-pi", model: "Raspberry Pi 5 Model B", throttle_known: true, under_voltage_seen: true,
@@ -24,7 +24,7 @@ describe("firmware", () => {
     expect(h).toContain("A newer bootloader is available");
     expect(h).toContain("Under-voltage has happened");
     expect(h).not.toContain("fwupd");
-    expect(h).toContain("Nothing is installed or flashed");
+    expect(h).toContain("Nothing is flashed from here");
   });
   it("shows an x86 board with its BIOS and the updates fwupd offers", () => {
     const h = renderToString(<FirmwareView data={x86} />);
@@ -65,5 +65,25 @@ describe("firmware", () => {
     expect(wrap(undefined)).not.toContain("Use the latest channel");
     expect(wrap(1, { ...pi, pi: { ...pi.pi, release: "latest" } })).toContain("Use the default channel");
     expect(wrap(1, { ...pi, pi: { ...pi.pi, release: "critical" } })).toContain("not switched from here");
+  });
+  it("builds the stage and cancel requests, and ticks only when asked to", () => {
+    expect(stageRequest("stage")).toEqual({ kind: "firmware", firmware_action: "stage", ack_risk: undefined });
+    expect(stageRequest("stage", true).ack_risk).toBe(true);
+    expect(stageRequest("cancel").firmware_action).toBe("cancel");
+  });
+  it("says what a staged, an offered and a flash-at-once node means, in the person's words", () => {
+    expect(stagedText({ staged: true })).toContain("restart this node yourself");
+    expect(stagedText({ staged: true })).toContain("cancel it");
+    expect(stagedText({ update_available: true })).toContain("Nothing is flashed until you restart");
+    expect(stagedText({ update_available: true, immediate_update: true })).toContain("flash at once");
+    expect(stagedText({})).toBe("");
+  });
+  it("shows the staging controls only on a node page and not in the read-only view", () => {
+    const staged = { ...pi, pi: { ...pi.pi, staged: true } };
+    const h = renderToString(<QueryClientProvider client={new QueryClient()}><FirmwareView data={staged} nodeId={1} /></QueryClientProvider>);
+    expect(h).toContain("Cancel the staged update");
+    const o = renderToString(<QueryClientProvider client={new QueryClient()}><FirmwareView data={pi} nodeId={1} /></QueryClientProvider>);
+    expect(o).toContain("Stage the update");
+    expect(renderToString(<FirmwareView data={staged} />)).not.toContain("Cancel the staged update");
   });
 });
