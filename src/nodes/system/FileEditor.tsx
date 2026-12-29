@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useApplySystemChange, usePlanSystemChange, type FileContentResponse, type SystemChangeRequest } from "@/api/hooks";
 import { Button } from "@/components/ui";
 import { ChangeOutcome, ChangePlan, PlanError } from "./NodeSystem";
@@ -84,6 +84,14 @@ export function changedUnderneath(base: FileContentResponse, current: FileConten
   return !applied && !!base.sha256 && current.sha256 !== base.sha256 && current.content !== text;
 }
 
+/**
+ * The starting point for the next save. After a good save the node's file holds the person's text, so the next edit
+ * starts from that copy (and its checksum); otherwise the starting point stays.
+ */
+export function nextBase(base: FileContentResponse, current: FileContentResponse, text: string, applied: boolean): FileContentResponse {
+  return applied && !!current.sha256 && current.sha256 !== base.sha256 && current.content === text ? current : base;
+}
+
 /** Shown when the file changed on the node while it was being edited: the text stays, saving waits for the new version. */
 export function ChangedNotice({ onReopen }: { onReopen: () => void }) {
   return (
@@ -107,6 +115,12 @@ export function FileEditor({ nodeId, file }: { nodeId: number; file: FileContent
   const changed = text !== original;
   const needsTick = !!plan.data?.needs_ack;
   const stale = changedUnderneath(base, file, text, !!apply.data);
+  // After a good save the refreshed file holds the saved text: it becomes the starting point, so a second save works
+  // without reopening the file. The outcome of the first save stays on screen until the next edit.
+  useEffect(() => {
+    const next = nextBase(base, file, text, !!apply.data);
+    if (next !== base) setBase(next);
+  }, [base, file, text, apply.data]);
   const edit = (v: string) => { setText(v); setAck(false); plan.reset(); apply.reset(); };
   const reopen = () => { setBase(file); setAck(false); plan.reset(); apply.reset(); };
   return (

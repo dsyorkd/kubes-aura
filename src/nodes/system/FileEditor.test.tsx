@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ChangedNotice, DiffView, FileEditor, changedUnderneath, diffRows, linesOf, saveRequest, withContext } from "./FileEditor";
+import { ChangedNotice, DiffView, FileEditor, changedUnderneath, nextBase, diffRows, linesOf, saveRequest, withContext } from "./FileEditor";
 import { FileView } from "./Files";
 
 const noop = () => {};
@@ -77,5 +77,18 @@ describe("file editor", () => {
     expect(h).toContain("changed on the node after you opened it");
     expect(h).toContain("Your text is kept");
     expect(h).toContain("Open the new version");
+  });
+  it("moves the starting point to the saved text, so a second save needs no reopening", () => {
+    const base = { path: "/srv/a", content: "one\n", sha256: "a".repeat(64) };
+    const saved = { path: "/srv/a", content: "mine\n", sha256: "c".repeat(64) };
+    const theirs = { path: "/srv/a", content: "two\n", sha256: "b".repeat(64) };
+    expect(nextBase(base, saved, "mine\n", true)).toBe(saved);
+    // before the save is applied, or when the file is not the saved text, the starting point stays
+    expect(nextBase(base, saved, "mine\n", false)).toBe(base);
+    expect(nextBase(base, theirs, "mine\n", true)).toBe(base);
+    expect(nextBase(base, base, "mine\n", true)).toBe(base);
+    // a second save then compares against the saved copy: someone else's change after it is still noticed
+    expect(changedUnderneath(saved, theirs, "again\n", false)).toBe(true);
+    expect(changedUnderneath(saved, saved, "again\n", false)).toBe(false);
   });
 });
