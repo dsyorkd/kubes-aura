@@ -118,11 +118,11 @@ describe("plans", () => {
     expect(canStart(view([step("a", { needs_ask: ["reboot"] })]), form)).toMatch(/still asks/);
   });
 
-  it("sends only the choices that were made", () => {
+  it("sends only the choices that were made, and always the restart choice", () => {
     const form = { cluster: "home", scope: "security" as const, targetK3s: " v1.34.13+k3s1 ", allowLowQuorum: false, autoRollbackFailing: true, autoReboot: false, allowMinorK3s: false, api: false, netboot: { a: true, b: false }, migrations: {}, noRollback: {} };
     expect(requestOf(form)).toEqual({
       cluster: "home", scope: "security", target_k3s: "v1.34.13+k3s1", allow_low_quorum: undefined, auto_rollback_failing: true,
-      confirmed_api_host: undefined, confirmed_netboot: { a: true }, confirmed_migrations: undefined, accept_no_rollback: undefined,
+      confirmed_api_host: undefined, auto_reboot: false, confirmed_netboot: { a: true }, confirmed_migrations: undefined, accept_no_rollback: undefined,
     });
   });
 });
