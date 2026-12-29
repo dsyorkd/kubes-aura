@@ -209,3 +209,8 @@ export function ageWords(seconds: number): string {
   if (s < 86400 * 2) return unit(Math.round(s / 3600), "hour");
   return unit(Math.round(s / 86400), "day");
 }
+
+/** Puts keyboard focus on the confirmation's field when it opens; nothing happens before the field exists. */
+export function focusConfirmation(field: { focus: () => void } | null): void {
+  field?.focus();
+}

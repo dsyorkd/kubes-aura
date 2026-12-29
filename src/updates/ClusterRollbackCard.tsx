@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui";
-import { ageWords, canRollBackCluster, rollbackConfirmed } from "./logic";
+import { ageWords, canRollBackCluster, focusConfirmation, rollbackConfirmed } from "./logic";
 import { useClusterRollback } from "./hooks";
 import type { ClusterRollbackPlan, Rollout } from "./types";
 
@@ -12,6 +12,9 @@ const inputClass = "w-full rounded-lg border border-slate-600 bg-slate-950/60 px
  */
 export function RollbackConfirm({ plan, busy, onYes, onNo }: { plan: ClusterRollbackPlan; busy: boolean; onYes: () => void; onNo: () => void }) {
   const [typed, setTyped] = useState("");
+  // Keyboard focus goes to the confirmation when it opens, so it can be answered without finding it first.
+  const nameField = useRef<HTMLInputElement>(null);
+  useEffect(() => focusConfirmation(nameField.current), []);
   return (
     <div role="alertdialog" aria-label="Put the whole cluster back" className="mt-3 space-y-3 rounded-lg border border-rose-500/40 bg-slate-950/60 p-3">
       <p className="text-sm text-slate-100">
@@ -23,7 +26,7 @@ export function RollbackConfirm({ plan, busy, onYes, onNo }: { plan: ClusterRoll
       </ul>
       <label className="block text-sm text-slate-200">
         Type the cluster's name, <code>{plan.type_to_confirm}</code>, to confirm
-        <input className={`${inputClass} mt-1`} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" spellCheck={false} />
+        <input ref={nameField} className={`${inputClass} mt-1`} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" spellCheck={false} />
       </label>
       <div className="flex gap-2">
         <Button variant="danger" onClick={onYes} disabled={busy || !rollbackConfirmed(typed, plan)}>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ageWords, canRelease, canRollBackCluster, clusterRollbackHolds, k3sMinor, rollbackConfirmed, canRollback, canStart, confirmationsNeeded, invalidatesPlan, nodeLine, pickRollout, requestOf, rolloutsToShow, rolloutActions, stepSummary, unansweredAsks } from "./logic";
+import { ageWords, canRelease, canRollBackCluster, focusConfirmation, clusterRollbackHolds, k3sMinor, rollbackConfirmed, canRollback, canStart, confirmationsNeeded, invalidatesPlan, nodeLine, pickRollout, requestOf, rolloutsToShow, rolloutActions, stepSummary, unansweredAsks } from "./logic";
 import type { NodeProgress, Rollout, UpdateFacts, UpdatePlanView, UpdateStep } from "./types";
 
 const step = (node: string, extra: Partial<UpdateStep> = {}): UpdateStep => ({
@@ -180,5 +180,14 @@ describe("putting a whole cluster back", () => {
     expect(ageWords(600)).toBe("10 minutes");
     expect(ageWords(3 * 3600)).toBe("3 hours");
     expect(ageWords(3 * 86400)).toBe("3 days");
+  });
+});
+
+describe("focusConfirmation", () => {
+  it("focuses the field once it exists and does nothing before", () => {
+    let focused = 0;
+    focusConfirmation({ focus: () => { focused++; } });
+    expect(focused).toBe(1);
+    expect(() => focusConfirmation(null)).not.toThrow();
   });
 });
