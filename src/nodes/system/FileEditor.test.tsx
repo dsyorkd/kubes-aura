@@ -35,6 +35,12 @@ describe("file editor", () => {
     expect(h).toContain("unchanged lines");
     expect(h).not.toContain("l0<");
   });
+  it("shows HTML in the compared text as text, never as markup", () => {
+    const h = renderToString(<DiffView before={"<b>old</b>\n"} after={"<script>alert(1)</script>\n"} />);
+    expect(h).not.toContain("<script>");
+    expect(h).not.toContain("<b>old");
+    expect(h).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+  });
   it("says when nothing changed", () => {
     expect(renderToString(<DiffView before="a\n" after="a\n" />)).toContain("No line changes");
   });
