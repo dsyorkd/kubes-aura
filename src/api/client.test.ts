@@ -266,6 +266,15 @@ describe("api client", () => {
     await expect(api.post("/clusters", {})).rejects.toMatchObject({ status: 400, message: "name is required" });
   });
 
+  it("tells a request that waits for the person's confirmation from other conflicts", async () => {
+    const { api } = await import("./client");
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(json({ error: "conflict", message: "rollout 7 may still need it", needs_confirm: true }, 409))
+      .mockResolvedValueOnce(json({ error: "conflict", message: "busy" }, 409)));
+    await expect(api.del("/x")).rejects.toMatchObject({ status: 409, needsConfirm: true });
+    await expect(api.del("/x")).rejects.toMatchObject({ status: 409, needsConfirm: undefined });
+  });
+
   it("returns plain-text bodies and reports errors from them", async () => {
     const { api, ApiError } = await import("./client");
     vi.stubGlobal("fetch", vi.fn()

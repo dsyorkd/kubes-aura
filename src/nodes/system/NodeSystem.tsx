@@ -8,6 +8,7 @@ import { ApiError } from "@/api/client";
 import { Button, Card, CodeBlock, DataTable, Empty, ErrorState, Loading, StatusBadge, fmtBytes, fmtTime } from "@/components/ui";
 import { BootLineCard } from "./BootLine";
 import { PiConfigCard } from "./PiConfig";
+import { PackageRestoreCard } from "./PackageRestore";
 import { SysctlCard } from "./Sysctl";
 import { WifiCard } from "./Wifi";
 import { SelfTestCard } from "./SelfTest";
@@ -76,7 +77,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
       </nav>
       {section === "Storage" && <><DiskHealthCard nodeId={nodeId} /><Storage inv={inv} />{can("admin") && <MountControls nodeId={nodeId} inv={inv} />}{can("admin") && <SelfTestCard nodeId={nodeId} />}{can("admin") && <FormatCard nodeId={nodeId} inv={inv} />}{can("admin") && <StorageLayoutCard nodeId={nodeId} />}</>}
       {section === "Services" && <ServicesWithActions inv={inv} nodeId={nodeId} />}
-      {section === "Updates" && <><Updates inv={inv} />{can("admin") && inv.package_manager && <PackageActions nodeId={nodeId} inv={inv} />}</>}
+      {section === "Updates" && <><Updates inv={inv} />{can("admin") && inv.package_manager && <PackageActions nodeId={nodeId} inv={inv} />}{can("admin") && inv.package_manager && <PackageRestoreCard nodeId={nodeId} />}</>}
       {section === "Names" && can("admin") && <HostsCard nodeId={nodeId} />}
       {section === "Memory" && can("admin") && <SwapCard nodeId={nodeId} />}
       {section === "Language" && can("admin") && <LocaleCard nodeId={nodeId} />}
