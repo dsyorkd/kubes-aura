@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { DiffView, FileEditor, diffRows, linesOf, saveRequest, withContext } from "./FileEditor";
+import { ChangedNotice, DiffView, FileEditor, changedUnderneath, diffRows, linesOf, saveRequest, withContext } from "./FileEditor";
 import { FileView } from "./Files";
 
 const noop = () => {};
@@ -61,5 +61,21 @@ describe("file editor", () => {
     expect(h).toContain("Edit /etc/motd");
     expect(h).toContain(">hi\n</textarea>");
     expect(h).toContain("disabled");
+  });
+  it("notices a file changed by someone else, but not the person's own save", () => {
+    const base = { path: "/srv/a", content: "one\n", sha256: "a".repeat(64) };
+    const theirs = { path: "/srv/a", content: "two\n", sha256: "b".repeat(64) };
+    expect(changedUnderneath(base, base, "mine\n", false)).toBe(false);
+    expect(changedUnderneath(base, theirs, "mine\n", false)).toBe(true);
+    // after a good save the file holds the person's text: not a conflict, so the "kept" message stays
+    expect(changedUnderneath(base, { ...theirs, content: "mine\n" }, "mine\n", false)).toBe(false);
+    expect(changedUnderneath(base, theirs, "mine\n", true)).toBe(false);
+    expect(changedUnderneath({ path: "/srv/new" }, theirs, "mine\n", false)).toBe(false);
+  });
+  it("says the file changed, keeps the text, and offers the new version", () => {
+    const h = renderToString(<ChangedNotice onReopen={() => undefined} />);
+    expect(h).toContain("changed on the node after you opened it");
+    expect(h).toContain("Your text is kept");
+    expect(h).toContain("Open the new version");
   });
 });

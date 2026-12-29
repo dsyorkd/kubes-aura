@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNodeFile, useNodeFiles, type FileContentResponse, type FileEntryInfo, type FilesResponse } from "@/api/hooks";
 import { Button, Card, CodeBlock, Empty, ErrorState, fmtBytes } from "@/components/ui";
 import { FileEditor } from "./FileEditor";
-import { isAgentTooOld } from "./NodeSystem";
+import { LatestChange, isAgentTooOld } from "./NodeSystem";
 
 /** The folder above a path ("/" stays "/"). */
 export function parentPath(p: string): string {
@@ -88,7 +88,7 @@ export function FileView({ data, onOpenTarget, nodeId }: { data: FileContentResp
       {!notice && !editing && <CodeBlock label={data.path ?? "file"} text={data.content ?? ""} maxHeight />}
       {!notice && nodeId !== undefined && !editing && data.can_edit && <Button variant="outline" onClick={() => setEditing(true)}>Edit this file</Button>}
       {!notice && data.can_edit === false && data.edit_refusal && <p className="text-xs text-slate-400">{`Not edited here: ${data.edit_refusal}`}</p>}
-      {editing && nodeId !== undefined && <FileEditor key={data.sha256} nodeId={nodeId} file={data} />}
+      {editing && nodeId !== undefined && <FileEditor nodeId={nodeId} file={data} />}
     </div>
   );
 }
@@ -102,6 +102,8 @@ export function FilesCard({ nodeId }: { nodeId: number }) {
   const go = (p: string, kind: string) => { if (kind === "dir") { setDir(p); setFile(null); } else setFile(p); };
   if (isAgentTooOld(list.error)) return <Card title="Files"><Empty>This node's agent is too old to browse files. Update the node first.</Empty></Card>;
   return (
+    <div className="space-y-4">
+    <LatestChange nodeId={nodeId} />
     <div className="grid gap-4 lg:grid-cols-2">
       <Card title="Files">
         <nav className="mb-2 flex flex-wrap items-center gap-1 text-sm" aria-label="Folder">
@@ -114,6 +116,7 @@ export function FilesCard({ nodeId }: { nodeId: number }) {
       <Card title="File">
         {!file ? <Empty>Choose a file to read it.</Empty> : one.isLoading ? <Empty>Reading the file…</Empty> : one.error || !one.data ? <ErrorState error={one.error ?? new Error("No answer")} /> : <FileView key={file} data={one.data} nodeId={nodeId} onOpenTarget={(p) => setFile(p)} />}
       </Card>
+    </div>
     </div>
   );
 }

@@ -76,16 +76,39 @@ export function DiffView({ before, after }: { before: string; after: string }) {
   );
 }
 
+/**
+ * Whether the node's copy of the file changed under the editor: its checksum is no longer the one the edit started from,
+ * and the change is not this person's own save (which leaves the file holding their text).
+ */
+export function changedUnderneath(base: FileContentResponse, current: FileContentResponse, text: string, applied: boolean): boolean {
+  return !applied && !!base.sha256 && current.sha256 !== base.sha256 && current.content !== text;
+}
+
+/** Shown when the file changed on the node while it was being edited: the text stays, saving waits for the new version. */
+export function ChangedNotice({ onReopen }: { onReopen: () => void }) {
+  return (
+    <div className="space-y-2 rounded border border-amber-500/40 bg-amber-500/10 p-2 text-sm text-amber-300" role="alert">
+      <p>This file changed on the node after you opened it. Your text is kept here, but it cannot be saved over the new version until you open the new one.</p>
+      <Button variant="outline" onClick={onReopen}>Open the new version (keeps my text)</Button>
+    </div>
+  );
+}
+
 /** Edit and save a text file (admins only). The page shows the line changes and the node's own review, and saving restarts nothing. */
 export function FileEditor({ nodeId, file }: { nodeId: number; file: FileContentResponse }) {
-  const original = file.content ?? "";
+  // The text the edit started from. The page refreshes the open file after every save, so this is kept here and the
+  // editor is never restarted by a new copy: the person's text and the outcome stay.
+  const [base, setBase] = useState(file);
+  const original = base.content ?? "";
   const [text, setText] = useState(original);
   const [ack, setAck] = useState(false);
   const plan = usePlanSystemChange(nodeId);
   const apply = useApplySystemChange(nodeId);
   const changed = text !== original;
   const needsTick = !!plan.data?.needs_ack;
+  const stale = changedUnderneath(base, file, text, !!apply.data);
   const edit = (v: string) => { setText(v); setAck(false); plan.reset(); apply.reset(); };
+  const reopen = () => { setBase(file); setAck(false); plan.reset(); apply.reset(); };
   return (
     <div className="mt-3 space-y-2">
       <textarea
@@ -95,15 +118,16 @@ export function FileEditor({ nodeId, file }: { nodeId: number; file: FileContent
         value={text}
         onChange={(e) => edit(e.target.value)}
       />
+      {stale && <ChangedNotice onReopen={reopen} />}
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" disabled={!changed || plan.isPending} onClick={() => plan.mutate(saveRequest(file, text, ack))}>Review the change</Button>
+        <Button variant="outline" disabled={stale || !changed || plan.isPending} onClick={() => plan.mutate(saveRequest(base, text, ack))}>Review the change</Button>
         <Button variant="outline" disabled={!changed} onClick={() => edit(original)}>Undo my edits</Button>
       </div>
       {plan.error && <PlanError error={plan.error} />}
-      {plan.data && changed && (
+      {plan.data && changed && !stale && (
         <>
           <DiffView before={original} after={text} />
-          <ChangePlan plan={plan.data} busy={apply.isPending} blocked={needsTick && !ack} onApply={() => apply.mutate(saveRequest(file, text, ack))} />
+          <ChangePlan plan={plan.data} busy={apply.isPending} blocked={needsTick && !ack} onApply={() => apply.mutate(saveRequest(base, text, ack))} />
           {needsTick && !plan.data.refused && (
             <label className="flex items-start gap-2 text-sm text-amber-300">
               <input type="checkbox" checked={ack} onChange={(e) => { setAck(e.target.checked); apply.reset(); }} />
