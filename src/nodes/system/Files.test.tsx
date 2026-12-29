@@ -48,6 +48,13 @@ describe("files", () => {
     expect(h).toContain("sha256 aaaaaaaaaaaa");
     expect(h).toContain("stop the node from starting");
   });
+  it("shows HTML in a file's text as text, never as markup", () => {
+    const text = '<script>alert(1)</script><img src=x onerror=alert(2)>';
+    const h = renderToString(<FileView onOpenTarget={noop} data={{ path: "/srv/page.html", kind: "file", size: text.length, mode: 0o644, owner: "pi", group: "pi", content: text, sha256: "b".repeat(64) }} />);
+    expect(h).not.toContain("<script>");
+    expect(h).not.toContain("<img");
+    expect(h).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+  });
   it("shows why a file is not shown, and no text", () => {
     const f = { path: "/etc/shadow", kind: "file", unreadable: "hidden: this file holds secrets" };
     expect(fileNotice(f)).toContain("hidden");
