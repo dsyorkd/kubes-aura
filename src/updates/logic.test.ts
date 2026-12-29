@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canRelease, canRollback, canStart, confirmationsNeeded, invalidatesPlan, nodeLine, pickRollout, requestOf, rolloutsToShow, rolloutActions, stepSummary, unansweredAsks } from "./logic";
+import { ageWords, canRelease, canRollBackCluster, clusterRollbackHolds, k3sMinor, rollbackConfirmed, canRollback, canStart, confirmationsNeeded, invalidatesPlan, nodeLine, pickRollout, requestOf, rolloutsToShow, rolloutActions, stepSummary, unansweredAsks } from "./logic";
 import type { NodeProgress, Rollout, UpdateFacts, UpdatePlanView, UpdateStep } from "./types";
 
 const step = (node: string, extra: Partial<UpdateStep> = {}): UpdateStep => ({
@@ -132,5 +132,53 @@ describe("plans", () => {
       cluster: "home", scope: "security", target_k3s: "v1.34.13+k3s1", allow_low_quorum: undefined, auto_rollback_failing: true,
       confirmed_api_host: undefined, auto_reboot: false, confirmed_netboot: { a: true }, confirmed_migrations: undefined, accept_no_rollback: undefined,
     });
+  });
+});
+
+describe("putting a whole cluster back", () => {
+  const k3sNs = (extra: Partial<NodeProgress> = {}): NodeProgress =>
+    ns("s1", { step: step("s1", { k3s: true }), changed: true, restore: { k3s_ref: "ro-1", k3s_version: "v1.34.12+k3s1" }, ...extra });
+  const ended = (extra: Partial<Rollout> = {}) => rollout({ status: "done", settings: { target_k3s: "v1.35.2+k3s1" }, nodes: [k3sNs()], ...extra });
+
+  it("reads the minor version", () => {
+    expect(k3sMinor("v1.34.12+k3s1")).toBe("1.34");
+    expect(k3sMinor("1.35.0")).toBe("1.35");
+    expect(k3sMinor("")).toBe("");
+    expect(k3sMinor(undefined)).toBe("");
+  });
+
+  it("is offered only for an ended update that moved a minor version and still holds the restore point", () => {
+    expect(canRollBackCluster(ended())).toBe(true);
+    expect(canRollBackCluster(ended({ status: "aborted" }))).toBe(true);
+    expect(canRollBackCluster(ended({ status: "running" }))).toBe(false);
+    expect(canRollBackCluster(ended({ status: "paused" }))).toBe(false);
+    expect(canRollBackCluster(ended({ settings: { target_k3s: "v1.34.13+k3s1" } }))).toBe(false); // a patch update: nodes roll back one by one
+    expect(canRollBackCluster(ended({ settings: {} }))).toBe(true); // target unknown: the controller's plan decides
+    expect(canRollBackCluster(ended({ nodes: [k3sNs({ rolled_back: true })] }))).toBe(false);
+    expect(canRollBackCluster(ended({ nodes: [k3sNs({ released: true })] }))).toBe(false);
+    expect(canRollBackCluster(ended({ nodes: [ns("w1", { changed: true })] }))).toBe(false); // packages only
+    expect(canRollBackCluster(ended({ minor_back: { phase: "done", restore: "s1", snapshot_unix: 1 } }))).toBe(false);
+    expect(canRollBackCluster(ended({ minor_back: { phase: "cancelled", restore: "s1", snapshot_unix: 1 } }))).toBe(true);
+  });
+
+  it("holds the nodes while it runs or has stopped", () => {
+    expect(clusterRollbackHolds(ended({ minor_back: { phase: "running", restore: "s1", snapshot_unix: 1 } }))).toBe(true);
+    expect(clusterRollbackHolds(ended({ minor_back: { phase: "failed", restore: "s1", snapshot_unix: 1 } }))).toBe(true);
+    expect(clusterRollbackHolds(ended({ minor_back: { phase: "done", restore: "s1", snapshot_unix: 1 } }))).toBe(false);
+    expect(clusterRollbackHolds(ended())).toBe(false);
+  });
+
+  it("is confirmed only by the cluster's name, exactly", () => {
+    expect(rollbackConfirmed("home", { type_to_confirm: "home" })).toBe(true);
+    expect(rollbackConfirmed(" home ", { type_to_confirm: "home" })).toBe(true);
+    expect(rollbackConfirmed("Home", { type_to_confirm: "home" })).toBe(false);
+    expect(rollbackConfirmed("", { type_to_confirm: "home" })).toBe(false);
+  });
+
+  it("says how long ago the snapshot was taken", () => {
+    expect(ageWords(30)).toBe("a minute");
+    expect(ageWords(600)).toBe("10 minutes");
+    expect(ageWords(3 * 3600)).toBe("3 hours");
+    expect(ageWords(3 * 86400)).toBe("3 days");
   });
 });

@@ -57,7 +57,7 @@ export function PlanCard({ clusters, canChange }: { clusters: string[]; canChang
         <div className="space-y-2 self-end">
           <Check checked={form.autoRollbackFailing} onChange={(v) => set({ autoRollbackFailing: v })}>Roll a node back by itself if it does not come back healthy</Check>
           <Check checked={form.autoReboot} onChange={(v) => set({ autoReboot: v })}>Restart a node when its updates need it (it is drained first, and checked before the next one)</Check>
-          <Check checked={form.allowMinorK3s} onChange={(v) => set({ allowMinorK3s: v })}>Allow a K3s minor-version upgrade (Kubernetes cannot go back a minor version; the app cannot undo it yet)</Check>
+          <Check checked={form.allowMinorK3s} onChange={(v) => set({ allowMinorK3s: v })}>Allow a K3s minor-version upgrade (Kubernetes cannot go back a minor version one node at a time; afterwards the whole cluster can be put back from the snapshot saved before the update, and everything changed in the cluster since is lost)</Check>
           <Check checked={form.allowLowQuorum} onChange={(v) => set({ allowLowQuorum: v })}>Allow a cluster with fewer than three servers (it may lose its API while a server updates)</Check>
         </div>
       </div>

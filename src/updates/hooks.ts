@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
-import type { Rollout, UpdatePlanView, UpdateRequest } from "./types";
+import type { ClusterRollbackPlan, Rollout, UpdatePlanView, UpdateRequest } from "./types";
 import { isActive, type RolloutAction } from "./logic";
 
 const KEY = ["updates", "rollouts"];
@@ -27,5 +27,21 @@ export function useRolloutMutations() {
       onSettled: refresh,
     }),
     release: useMutation({ mutationFn: ({ id, node }: { id: string; node: string }) => api.post(`/updates/rollouts/${id}/release`, { node }), onSettled: refresh }),
+  };
+}
+
+/** Putting a whole cluster back: the plan to confirm (read only), then starting it or giving it up. */
+export function useClusterRollback() {
+  const qc = useQueryClient();
+  const refresh = () => qc.invalidateQueries({ queryKey: KEY });
+  const path = (id: string) => `/updates/rollouts/${id}/cluster-rollback`;
+  return {
+    plan: useMutation({ mutationFn: (id: string) => api.get<ClusterRollbackPlan>(path(id)) }),
+    start: useMutation({
+      mutationFn: ({ id, cluster, snapshotUnix }: { id: string; cluster: string; snapshotUnix: number }) =>
+        api.post(path(id), { cluster, snapshot_unix: snapshotUnix }),
+      onSettled: refresh,
+    }),
+    cancel: useMutation({ mutationFn: (id: string) => api.post(`${path(id)}/cancel`, {}), onSettled: refresh }),
   };
 }

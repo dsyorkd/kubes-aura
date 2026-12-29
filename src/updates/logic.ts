@@ -176,3 +176,36 @@ export function canStart(v: UpdatePlanView, f: UpdateForm): string | null {
 /** The choices a plan is made from. Changing any of them makes the plan on screen out of date. */
 export const PLANNED_FIELDS: (keyof UpdateForm)[] = ["cluster", "scope", "targetK3s", "allowLowQuorum", "allowMinorK3s", "autoReboot"];
 export const invalidatesPlan = (patch: Partial<UpdateForm>) => PLANNED_FIELDS.some((k) => k in patch);
+
+/** "1.34" of "v1.34.12+k3s1": the minor version, or "" when it cannot be read. */
+export const k3sMinor = (v?: string | null): string => /^v?(\d+\.\d+)\./.exec(v ?? "")?.[1] ?? "";
+
+/** A cluster rollback has started and not ended: it holds the update's nodes. */
+export const clusterRollbackHolds = (r: Rollout): boolean => r.minor_back?.phase === "running" || r.minor_back?.phase === "failed";
+
+/**
+ * The whole cluster can be put back from this update's saved snapshots: it has ended, a K3s step changed a node that still
+ * holds its restore point, and the K3s went up a minor version (or the target is not known, in which case the controller's
+ * plan decides). One-node rollbacks cannot undo a minor version: the datastore has to go back with it.
+ */
+export function canRollBackCluster(r: Rollout): boolean {
+  if (r.status !== "done" && r.status !== "aborted") return false;
+  if (r.minor_back?.phase === "done") return false;
+  const held = (r.nodes ?? []).filter((n) => n.step.k3s && n.changed && !n.rolled_back && !n.released && n.restore?.k3s_version);
+  if (held.length === 0) return false;
+  const target = k3sMinor(r.settings?.target_k3s);
+  return !target || held.some((n) => k3sMinor(n.restore?.k3s_version) !== target);
+}
+
+/** The confirmation: the cluster's name typed exactly as the plan shows it. */
+export const rollbackConfirmed = (typed: string, p: { type_to_confirm: string }): boolean => typed.trim() === p.type_to_confirm;
+
+/** "3 hours", "2 days": how long ago a snapshot was taken, for people. */
+export function ageWords(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const unit = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  if (s < 90) return "a minute";
+  if (s < 3600 * 2) return unit(Math.round(s / 60), "minute");
+  if (s < 86400 * 2) return unit(Math.round(s / 3600), "hour");
+  return unit(Math.round(s / 86400), "day");
+}
