@@ -277,6 +277,67 @@ export function usePreviewPackages(nodeId: number) {
   });
 }
 
+export interface PackageVersion {
+  name: string; installed_version: string; candidate_version?: string;
+  /** Where the installed version could be had again: saved (a copy is kept), cache, repo or none. */
+  old_source: "saved" | "cache" | "repo" | "none" | (string & {});
+  kernel_or_firmware?: boolean; migrates_data?: boolean; protected_reason?: string;
+}
+export interface PackageVersions {
+  package_manager: string; restore_supported?: boolean; unsupported_reason?: string; packages: PackageVersion[]; truncated?: boolean;
+}
+
+/** Installed and available versions of the packages with an upgrade waiting (admins only). */
+export const usePackageVersions = (nodeId: number) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "package-versions"],
+    queryFn: () => api.get<PackageVersions>(`/nodes/${nodeId}/system/packages/versions`),
+    enabled: valid(nodeId),
+    retry: false,
+  });
+
+export interface RestoreEntry {
+  name: string; old_version: string; new_version?: string; saved?: boolean; source?: "file" | "repo" | (string & {}); not_saved_reason?: string; bytes?: number;
+}
+export interface RestorePoint {
+  ref: string; package_manager: string; supported?: boolean; unsupported_reason?: string; entries: RestoreEntry[]; bytes?: number; created_at?: string;
+  /** Held by a rollout: it is not deleted when newer ones are saved. */
+  pinned?: boolean;
+}
+export interface RestoreSave { state: "running" | "succeeded" | "failed" | (string & {}); error?: string; started_at: string; finished_at?: string; point?: RestorePoint }
+export interface RestorePoints { package_manager: string; supported?: boolean; unsupported_reason?: string; points: RestorePoint[]; save?: RestoreSave }
+
+/** The restore points kept on the node, and how the latest save is going (polled while one runs). */
+export const useRestorePoints = (nodeId: number) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "system", "restore-points"],
+    queryFn: () => api.get<RestorePoints>(`/nodes/${nodeId}/system/packages/restore-points`),
+    enabled: valid(nodeId),
+    refetchInterval: (q) => (q.state.data?.save?.state === "running" ? 3_000 : false),
+    retry: false,
+  });
+
+/** Starts saving a restore point (none named: every package with an upgrade waiting). It runs on its own. */
+export function useSaveRestorePoint(nodeId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (packages?: string[]) => api.post<{ state: string }>(`/nodes/${nodeId}/system/packages/restore-points`, packages ? { packages } : {}),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["nodes", nodeId, "system", "restore-points"] }),
+  });
+}
+
+/** What going back to a restore point would do, without doing it. */
+export const usePreviewRestore = (nodeId: number) =>
+  useMutation({
+    mutationFn: (req: { ref: string; packages: string[] }) => api.post<PackagePreview>(`/nodes/${nodeId}/system/packages/restore/preview`, req),
+  });
+
+/** Puts packages back to the versions in a restore point; follow it with usePackageJob. */
+export const useStartRestore = (nodeId: number) =>
+  useMutation({
+    mutationFn: (req: { ref: string; packages: string[] }) => api.post<{ job_id: string }>(`/nodes/${nodeId}/system/packages/restore`, req),
+  });
+
 export interface SystemChangeRequest {
   kind: "hostname" | "timezone" | "ntp" | "dns" | "network" | "mount" | "firewall" | "ssh" | "security" | "sysctl" | "wifi" | "account" | "hosts" | "swap" | "locale" | "module" | "certificate" | "mac" | "firmware" | "cpu" | "journald" | "route" | "smart" | "watchdog" | "file";
   hostname?: string; timezone?: string; ntp_servers?: string[]; dns_servers?: string[]; dns_search?: string[]; allow_netboot?: boolean;
