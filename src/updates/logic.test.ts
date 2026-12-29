@@ -44,6 +44,9 @@ describe("what can be done", () => {
     expect(canRelease(ns("a", { changed: true }), "aborted")).toBe(true);
     expect(canRelease(ns("a", { changed: true, released: true }), "done")).toBe(false);
   });
+  it("says what the soak wait is for", () => {
+    expect(nodeLine(ns("a", { in_flight: "soak" }), 0, { status: "running", cursor: 0 }).label).toBe("Updating: watching that it stays healthy");
+  });
   it("keeps an older update on screen while it still holds a changed node", () => {
     const held = rollout({ id: "held", status: "aborted", nodes: [ns("a", { changed: true })] });
     const clean = rollout({ id: "clean", status: "done", nodes: [ns("b", { changed: true, released: true })] });

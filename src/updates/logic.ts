@@ -11,6 +11,9 @@ const PHASE_DONE = 11;
 export type Tone = "green" | "blue" | "amber" | "red" | "gray";
 
 /** One line saying where a node is, in words and a tone for its badge. */
+/** The controller names what it is doing in short words; "soak" is the wait after the node is back, to see that it stays healthy. */
+const doing = (what: string) => (what === "soak" ? "watching that it stays healthy" : what);
+
 export function nodeLine(ns: NodeProgress, index: number, r: Pick<Rollout, "status" | "cursor">): { label: string; tone: Tone } {
   if (ns.rollback_active) return { label: "Rolling back", tone: "blue" };
   if (ns.rolled_back) return { label: "Rolled back", tone: "gray" };
@@ -19,7 +22,7 @@ export function nodeLine(ns: NodeProgress, index: number, r: Pick<Rollout, "stat
   if (ns.skipped) return { label: "Skipped", tone: "gray" };
   if (ns.phase >= PHASE_DONE) return { label: "Done", tone: "green" };
   if (ns.err) return { label: "Stopped: " + ns.err, tone: "red" };
-  if (index === r.cursor && r.status === "running") return { label: "Updating: " + (ns.in_flight || PHASES[Math.min(ns.phase + 1, PHASE_DONE)]), tone: "blue" };
+  if (index === r.cursor && r.status === "running") return { label: "Updating: " + doing(ns.in_flight || PHASES[Math.min(ns.phase + 1, PHASE_DONE)]), tone: "blue" };
   if (index === r.cursor && r.status === "paused") return { label: "Next, after you resume", tone: "amber" };
   if (r.status === "aborted") return { label: "Not started", tone: "gray" };
   return { label: "Waiting", tone: "gray" };
