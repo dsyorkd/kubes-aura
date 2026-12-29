@@ -298,7 +298,7 @@ export interface SystemChangeRequest {
   smart_action?: "start_short" | "start_long" | "abort"; smart_dev?: string;
   route_action?: "mtu_set" | "route_add" | "route_del"; route_dev?: string; route_mtu?: number; route_dest?: string; route_via?: string; route_metric?: number;
   journald_action?: "set_limits" | "clear_limits"; journald_max_use_mb?: number; journald_max_age_days?: number;
-  firmware_action?: "set_channel"; firmware_channel?: "default" | "latest";
+  firmware_action?: "set_channel" | "stage" | "cancel"; firmware_channel?: "default" | "latest";
   cert_action?: "add" | "remove"; cert_pem?: string; cert_fingerprint?: string;
   account_name?: string; account_group?: string; account_shell?: string; account_comment?: string; account_groups?: string[]; account_sudo?: "yes" | "no";
   hosts_action?: "add" | "remove"; hosts_ip?: string; hosts_names?: string[];
@@ -926,7 +926,7 @@ export const useAccessControl = (nodeId: number) =>
     retry: false,
   });
 
-export interface PiBootloaderInfo { installed?: boolean; known?: boolean; update_available?: boolean; current?: string; latest?: string; release?: string; frozen?: boolean; detail?: string }
+export interface PiBootloaderInfo { installed?: boolean; known?: boolean; update_available?: boolean; current?: string; latest?: string; release?: string; frozen?: boolean; detail?: string; staged?: boolean; immediate_update?: boolean }
 export interface FirmwareDeviceInfo { name?: string; id?: string; version?: string; vendor?: string; updatable?: boolean; update_version?: string; update_summary?: string }
 export interface FirmwareResponse {
   platform?: string; model?: string; vendor?: string; bios_vendor?: string; bios_version?: string; bios_date?: string; efi?: boolean;

@@ -43,39 +43,65 @@ export function otherChannel(release?: string): "default" | "latest" | null {
   return null;
 }
 
-/** A button for the other channel, its review, and the tick when the plan asks for one. */
-function ChannelChange({ nodeId, release }: { nodeId: number; release?: string }) {
+const CHANNEL_TICK = "I read the warning above: this node may stage a newer, less tested bootloader by itself and flash it at a restart nobody chose, and a bad flash can leave a board that does not start.";
+const STAGE_TICK = "I read the warnings above. I will restart this node myself when I am ready. I know the update is flashed during that boot and cannot be undone afterwards, that the node must not lose power while it boots, and that I have another way to recover this board (another computer and a bootloader recovery SD card) if the flash goes wrong.";
+
+/** What to send to stage the bootloader update the node's channel offers, or to take a staged one away. */
+export function stageRequest(action: "stage" | "cancel", ackRisk = false): SystemChangeRequest {
+  return { kind: "firmware", firmware_action: action, ack_risk: ackRisk || undefined };
+}
+
+/** A button, the node's review of what it would do, and the tick when the plan asks for one. */
+function GuardedChange({ nodeId, label, build, tickText }: { nodeId: number; label: string; build: (ack: boolean) => SystemChangeRequest; tickText: string }) {
   const plan = usePlanSystemChange(nodeId);
   const apply = useApplySystemChange(nodeId);
   const [req, setReq] = useState<SystemChangeRequest | null>(null);
   const [ack, setAck] = useState(false);
-  const other = otherChannel(release);
-  if (!other) return <p className="text-xs text-slate-500">{`The release channel is "${release || "unknown"}", which is not switched from here.`}</p>;
   const busy = plan.isPending || apply.isPending;
-  const start = () => { const r = channelRequest(other); setReq(r); setAck(false); apply.reset(); plan.mutate(r); };
-  const tick = (on: boolean) => {
-    setAck(on);
-    const r = channelRequest(other, on);
-    setReq(r);
-    plan.mutate(r);
-  };
+  const ask = (on: boolean) => { const r = build(on); setAck(on); setReq(r); plan.mutate(r); };
   const needsTick = !!plan.data?.needs_ack;
   return (
     <div className="mt-2">
-      <Button variant="outline" disabled={busy} onClick={start}>{`Use the ${other} channel`}</Button>
+      <Button variant="outline" disabled={busy} onClick={() => { apply.reset(); ask(false); }}>{label}</Button>
       {plan.error && <PlanError error={plan.error} />}
       {plan.data && (
         <>
           <ChangePlan plan={plan.data} busy={apply.isPending} blocked={needsTick && !ack} onApply={() => { if (req) apply.mutate(req); }} />
           {needsTick && !plan.data.refused && (
             <label className="mt-2 flex items-start gap-2 text-sm text-slate-300">
-              <input type="checkbox" checked={ack} disabled={busy} onChange={(e) => tick(e.target.checked)} />
-              <span>I read the warning above: this node may stage a newer, less tested bootloader by itself and flash it at a restart nobody chose, and a bad flash can leave a board that does not start.</span>
+              <input type="checkbox" checked={ack} disabled={busy} onChange={(e) => ask(e.target.checked)} />
+              <span>{tickText}</span>
             </label>
           )}
         </>
       )}
       <ChangeOutcome result={apply.data} error={apply.error} />
+    </div>
+  );
+}
+
+function ChannelChange({ nodeId, release }: { nodeId: number; release?: string }) {
+  const other = otherChannel(release);
+  if (!other) return <p className="text-xs text-slate-500">{`The release channel is "${release || "unknown"}", which is not switched from here.`}</p>;
+  return <GuardedChange nodeId={nodeId} label={`Use the ${other} channel`} build={(ack) => channelRequest(other, ack)} tickText={CHANNEL_TICK} />;
+}
+
+/** What the page says about a bootloader update that is waiting to be flashed, or can be staged. */
+export function stagedText(pi: { staged?: boolean; update_available?: boolean; immediate_update?: boolean }): string {
+  if (pi.staged) return "A bootloader update is staged. The firmware flashes it during the next boot; restart this node yourself when you are ready, and keep its power on while it boots. Until then you can cancel it.";
+  if (pi.immediate_update) return "This node's updater settings let it flash at once, so staging an update is not offered here.";
+  if (pi.update_available) return "The update can be staged here. Nothing is flashed until you restart the node yourself.";
+  return "";
+}
+
+function StageChange({ nodeId, pi }: { nodeId: number; pi: { staged?: boolean; update_available?: boolean; immediate_update?: boolean } }) {
+  const text = stagedText(pi);
+  if (!text) return null;
+  return (
+    <div className="mt-2 border-t border-slate-800 pt-2">
+      <p className={`text-sm ${pi.staged ? "text-amber-300" : "text-slate-300"}`}>{text}</p>
+      {pi.staged && <GuardedChange nodeId={nodeId} label="Cancel the staged update" build={(ack) => stageRequest("cancel", ack)} tickText="" />}
+      {!pi.staged && pi.update_available && !pi.immediate_update && <GuardedChange nodeId={nodeId} label="Stage the update" build={(ack) => stageRequest("stage", ack)} tickText={STAGE_TICK} />}
     </div>
   );
 }
@@ -92,6 +118,7 @@ function PiCard({ data, nodeId }: { data: FirmwareResponse; nodeId?: number }) {
           <p className={pi.update_available ? "text-amber-300" : "text-slate-400"}>{bootloaderVerdict(pi)}</p>
           {pi.frozen && <p className="text-slate-400">The EEPROM is write-protected, so it cannot be updated.</p>}
           {nodeId !== undefined && <ChannelChange nodeId={nodeId} release={pi.release} />}
+          {nodeId !== undefined && <StageChange nodeId={nodeId} pi={pi} />}
         </div>
       )}
     </Card>
@@ -129,7 +156,7 @@ export function FirmwareView({ data, nodeId }: { data: FirmwareResponse; nodeId?
       <PiCard data={data} nodeId={nodeId} />
       <FwupdCard data={data} />
       {data.truncated && <p className="text-xs text-slate-500">One of the lists was cut short.</p>}
-      <p className="text-xs text-slate-500">Nothing is installed or flashed from here. Only a Raspberry Pi bootloader’s release channel can be changed, above.</p>
+      <p className="text-xs text-slate-500">Nothing is flashed from here and no node is restarted from here. On a Raspberry Pi the release channel can be changed and a bootloader update can be staged, above; the firmware flashes it at the next boot, which you start yourself.</p>
     </div>
   );
 }
