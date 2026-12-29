@@ -34,12 +34,18 @@ describe("what can be done", () => {
     expect(rolloutActions("aborted")).toEqual([]);
   });
   it("offers a rollback for a changed node and releasing only after the update ended", () => {
-    expect(canRollback(ns("a"))).toBe(false);
-    expect(canRollback(ns("a", { changed: true }))).toBe(true);
-    expect(canRollback(ns("a", { changed: true, rolled_back: true }))).toBe(false);
+    expect(canRollback(ns("a"), "paused")).toBe(false);
+    expect(canRollback(ns("a", { changed: true }), "paused")).toBe(true);
+    expect(canRollback(ns("a", { changed: true }), "aborted")).toBe(true);
+    expect(canRollback(ns("a", { changed: true }), "running")).toBe(false); // the controller refuses it while the update runs
+    expect(canRollback(ns("a", { changed: true }), "done")).toBe(false); // a finished update has let its restore point go
+    expect(canRollback(ns("a", { changed: true, rolled_back: true }), "paused")).toBe(false);
     expect(canRelease(ns("a", { changed: true }), "paused")).toBe(false);
     expect(canRelease(ns("a", { changed: true }), "aborted")).toBe(true);
     expect(canRelease(ns("a", { changed: true, released: true }), "done")).toBe(false);
+  });
+  it("says what the soak wait is for", () => {
+    expect(nodeLine(ns("a", { in_flight: "soak" }), 0, { status: "running", cursor: 0 }).label).toBe("Updating: watching that it stays healthy");
   });
   it("keeps an older update on screen while it still holds a changed node", () => {
     const held = rollout({ id: "held", status: "aborted", nodes: [ns("a", { changed: true })] });

@@ -59,7 +59,7 @@ export function RolloutCard({ r, canChange }: { r: Rollout; canChange: boolean }
               <span className="w-28 font-medium text-slate-100">{ns.step.node}</span>
               <span className="text-xs text-slate-500">{stepSummary(ns.step)}</span>
               <span className={`w-full break-words sm:w-auto sm:min-w-[10rem] sm:flex-1 ${TONE_CLASS[line.tone]}`}>{line.label}</span>
-              {canChange && canRollback(ns) && (
+              {canChange && canRollback(ns, r.status) && (
                 <Button variant="outline" onClick={() => setPending({ kind: "rollback", node: ns.step.node })}>Roll back</Button>
               )}
               {canChange && canRelease(ns, r.status) && (
