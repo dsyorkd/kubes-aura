@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Button, Card, Field, inputClass } from "@/components/ui";
-import { canStart, confirmationsNeeded, requestOf, stepSummary, stepsOf, type UpdateForm } from "./logic";
+import { canStart, confirmationsNeeded, invalidatesPlan, requestOf, stepSummary, stepsOf, type UpdateForm } from "./logic";
 import { usePlanUpdate, useRolloutMutations } from "./hooks";
 
 const blank = (cluster: string): UpdateForm => ({
-  cluster, scope: "security", targetK3s: "", allowLowQuorum: false, autoRollbackFailing: false, api: false, netboot: {}, migrations: {}, noRollback: {},
+  cluster, scope: "security", targetK3s: "", allowLowQuorum: false, autoRollbackFailing: false, autoReboot: true, allowMinorK3s: false, api: false, netboot: {}, migrations: {}, noRollback: {},
 });
 
 function Check({ checked, onChange, children }: { checked: boolean; onChange: (v: boolean) => void; children: React.ReactNode }) {
@@ -21,17 +21,23 @@ export function PlanCard({ clusters, canChange }: { clusters: string[]; canChang
   const [form, setForm] = useState<UpdateForm>(() => blank(clusters[0] ?? ""));
   const plan = usePlanUpdate();
   const { start } = useRolloutMutations();
-  const set = (patch: Partial<UpdateForm>) => setForm((f) => ({ ...f, ...patch }));
+  // The plan on screen was made from these choices. Changing any of them makes it out of date, so it goes.
+  const set = (patch: Partial<UpdateForm>) => {
+    if (invalidatesPlan(patch)) { plan.reset(); start.reset(); }
+    setForm((f) => ({ ...f, ...patch }));
+  };
   const view = plan.data;
   const need = view ? confirmationsNeeded(view, form.scope) : null;
   const blocked = view ? canStart(view, form) : null;
-  const warnings = [...(view?.warnings ?? []), ...(view?.plan.warnings ?? [])];
+  const factOf = new Map((view?.facts ?? []).map((f) => [f.name, f]));
+  const warnings = [...new Set([...(view?.warnings ?? []), ...(view?.plan.warnings ?? [])])];
 
   return (
     <Card title="Plan an update">
       <p className="max-w-2xl text-sm text-slate-400">
-        One planned rollout, node by node. Each node's old package versions are saved first, so every step can be undone. The first thing it
-        does is read every node, so what you see is what the nodes say now. Nothing changes until you press Start.
+        One planned rollout, node by node. Each node's old package versions are saved first, so a step can be rolled back wherever the
+        packages allow it; the plan marks every step that cannot. The first thing it does is read every node, so what you see is what the
+        nodes say now. Nothing changes until you press Start.
       </p>
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <Field label="Cluster">
@@ -50,6 +56,8 @@ export function PlanCard({ clusters, canChange }: { clusters: string[]; canChang
         </Field>
         <div className="space-y-2 self-end">
           <Check checked={form.autoRollbackFailing} onChange={(v) => set({ autoRollbackFailing: v })}>Roll a node back by itself if it does not come back healthy</Check>
+          <Check checked={form.autoReboot} onChange={(v) => set({ autoReboot: v })}>Restart a node when its updates need it (it is drained first, and checked before the next one)</Check>
+          <Check checked={form.allowMinorK3s} onChange={(v) => set({ allowMinorK3s: v })}>Allow a K3s minor-version upgrade (Kubernetes cannot go back a minor version; the app cannot undo it yet)</Check>
           <Check checked={form.allowLowQuorum} onChange={(v) => set({ allowLowQuorum: v })}>Allow a cluster with fewer than three servers (it may lose its API while a server updates)</Check>
         </div>
       </div>
@@ -70,7 +78,13 @@ export function PlanCard({ clusters, canChange }: { clusters: string[]; canChang
               <li key={s.node} className="flex flex-wrap gap-x-3 rounded-lg bg-slate-800/40 px-3 py-2">
                 <span className="text-slate-500">{i + 1}.</span>
                 <span className="font-medium text-slate-100">{s.node}</span>
-                <span className="text-slate-300">{stepSummary(s)}</span>
+                <span className="text-slate-300">{stepSummary(s, factOf.get(s.node))}</span>
+                {s.package_names && s.package_names.length > 0 && (
+                  <details className="w-full text-xs text-slate-400">
+                    <summary className="cursor-pointer select-none text-slate-500">Show the {s.package_names.length} package{s.package_names.length === 1 ? "" : "s"}</summary>
+                    <p className="mt-1 break-words font-mono">{s.package_names.join(", ")}</p>
+                  </details>
+                )}
                 {s.no_rollback && s.no_rollback.length > 0 && <span className="w-full text-xs text-amber-300">Cannot be undone: {s.no_rollback.join("; ")}</span>}
               </li>
             ))}

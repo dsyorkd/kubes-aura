@@ -47,6 +47,8 @@ export interface UpdateRequest {
   scope: "security" | "all";
   target_k3s?: string;
   allow_low_quorum?: boolean;
+  allow_minor_k3s?: boolean;
+  auto_reboot?: boolean;
   confirmed_api_host?: boolean;
   confirmed_netboot?: Record<string, boolean>;
   confirmed_migrations?: Record<string, boolean>;

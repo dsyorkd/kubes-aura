@@ -52,12 +52,28 @@ export function pickRollout(list: Rollout[] | undefined | null): Rollout | undef
   return list.find(isActive) ?? list[0];
 }
 
+/**
+ * Every rollout the page must show: the current one, and any other that still holds a node (changed, not rolled back, not
+ * let go). The controller keeps such a node locked until a person rolls it back or lets it go, so it must stay reachable.
+ */
+export function rolloutsToShow(list: Rollout[] | undefined | null): Rollout[] {
+  const current = pickRollout(list);
+  if (!current || !list) return [];
+  const holds = (r: Rollout) => (r.nodes ?? []).some((n) => canRollback(n) || canRelease(n, r.status));
+  return list.filter((r) => r.id === current.id || (r.status !== "ready" && holds(r)));
+}
+
 export const stepsOf = (v: UpdatePlanView): UpdateStep[] => (v.plan.batches ?? []).flatMap((b) => b.steps ?? []);
 
 /** What a step does, in a short phrase. */
-export function stepSummary(s: UpdateStep): string {
+export function stepSummary(s: UpdateStep, f?: Pick<UpdateFacts, "security_updates" | "other_updates" | "unknown_updates">): string {
   const parts: string[] = [];
-  if (s.packages) parts.push(s.package_names && s.package_names.length > 0 ? `upgrade ${s.package_names.length} security package${s.package_names.length === 1 ? "" : "s"}` : "upgrade packages");
+  if (s.packages) {
+    const n = s.package_names?.length ?? 0;
+    const all = f ? f.security_updates + f.other_updates + f.unknown_updates : 0;
+    if (n > 0) parts.push(`upgrade ${n} security package${n === 1 ? "" : "s"}`);
+    else parts.push(all > 0 ? `upgrade all ${all} waiting package${all === 1 ? "" : "s"}` : "upgrade packages");
+  }
   if (s.k3s) parts.push("upgrade K3s");
   if (s.reboot) parts.push("restart");
   return parts.join(", ") || "nothing";
@@ -87,9 +103,15 @@ export function confirmationsNeeded(v: UpdatePlanView, scope: "security" | "all"
 }
 
 /** Asks in the plan that nothing on this page answers: the plan cannot start until they are gone. */
-export function unansweredAsks(v: UpdatePlanView): string[] {
+export function unansweredAsks(v: UpdatePlanView, autoReboot = false): string[] {
   const out: string[] = [];
-  for (const s of stepsOf(v)) for (const a of s.needs_ask ?? []) if (!a.includes("serves the UI") && !a.includes("migrate data")) out.push(`${s.node}: ${a}`);
+  for (const s of stepsOf(v)) {
+    for (const a of s.needs_ask ?? []) {
+      if (a.includes("serves the UI") || a.includes("migrate data")) continue; // each has its own box
+      if (a === "reboot" && autoReboot) continue; // the restart box is ticked; the controller plans again on Start
+      out.push(`${s.node}: ${a === "reboot" ? "restarts it, and restarts are not allowed yet (tick the restart box and show the plan again)" : a}`);
+    }
+  }
   return out;
 }
 
@@ -99,6 +121,8 @@ export interface UpdateForm {
   targetK3s: string;
   allowLowQuorum: boolean;
   autoRollbackFailing: boolean;
+  autoReboot: boolean;
+  allowMinorK3s: boolean;
   api: boolean;
   netboot: Record<string, boolean>;
   migrations: Record<string, boolean>;
@@ -117,6 +141,8 @@ export function requestOf(f: UpdateForm): UpdateRequest {
     scope: f.scope,
     target_k3s: f.targetK3s.trim() || undefined,
     allow_low_quorum: f.allowLowQuorum || undefined,
+    allow_minor_k3s: f.allowMinorK3s || undefined,
+    auto_reboot: f.autoReboot || undefined,
     auto_rollback_failing: f.autoRollbackFailing || undefined,
     confirmed_api_host: f.api || undefined,
     confirmed_netboot: onlyTrue(f.netboot),
@@ -130,7 +156,7 @@ export function canStart(v: UpdatePlanView, f: UpdateForm): string | null {
   if (stepsOf(v).length === 0) return "Nothing to update right now.";
   const c = confirmationsNeeded(v, f.scope);
   if (c.api && !f.api) return "Confirm the node that serves this page first.";
-  const asks = unansweredAsks(v);
+  const asks = unansweredAsks(v, f.autoReboot);
   if (asks.length > 0) return "The plan still asks: " + asks.join("; ");
   const nb = c.netboot.find((n) => !f.netboot[n]);
   if (nb) return `Confirm ${nb} first: it boots from the network and may not come back without someone at the machine.`;
@@ -138,3 +164,7 @@ export function canStart(v: UpdatePlanView, f: UpdateForm): string | null {
   if (mig) return `Confirm the data-migrating packages on ${mig.node} first.`;
   return null;
 }
+
+/** The choices a plan is made from. Changing any of them makes the plan on screen out of date. */
+export const PLANNED_FIELDS: (keyof UpdateForm)[] = ["cluster", "scope", "targetK3s", "allowLowQuorum", "allowMinorK3s", "autoReboot"];
+export const invalidatesPlan = (patch: Partial<UpdateForm>) => PLANNED_FIELDS.some((k) => k in patch);

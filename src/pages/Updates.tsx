@@ -3,7 +3,7 @@ import { useClusters } from "@/api/hooks";
 import { ErrorState, Loading } from "@/components/ui";
 import { PlanCard } from "@/updates/PlanCard";
 import { RolloutCard } from "@/updates/RolloutCard";
-import { isActive, pickRollout } from "@/updates/logic";
+import { isActive, pickRollout, rolloutsToShow } from "@/updates/logic";
 import { useRollouts } from "@/updates/hooks";
 
 /**
@@ -28,7 +28,7 @@ export default function Updates() {
           restarted if needed and checked before the next one starts. If something looks wrong, it stops and waits for you.
         </p>
       </div>
-      {current && <RolloutCard r={current} canChange={canChange} />}
+      {rolloutsToShow(rollouts.data).map((r) => <RolloutCard key={r.id} r={r} canChange={canChange} />)}
       {(!current || !isActive(current)) && (names.length > 0
         ? <PlanCard key={names.join(",")} clusters={names} canChange={canChange} />
         : <p className="text-sm text-slate-400">Create a cluster first; updates are planned per cluster.</p>)}
