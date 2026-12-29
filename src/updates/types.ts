@@ -72,6 +72,33 @@ export interface NodeProgress {
   restore?: { ref?: string; k3s_ref?: string; k3s_version?: string } | null;
 }
 
+/** The saved progress of putting a whole cluster back after a K3s update (the controller's `minor_back`). */
+export interface ClusterRollbackState {
+  phase: "running" | "failed" | "done" | "cancelled";
+  restore: string;
+  snapshot_unix: number;
+  done?: string[];
+  err?: string;
+  moved?: boolean;
+  servers?: string[];
+  workers?: string[];
+}
+
+/** What a person is shown, and must confirm, before a whole cluster is put back. */
+export interface ClusterRollbackPlan {
+  cluster: string;
+  restore: string;
+  snapshot_unix: number;
+  snapshot_time: string;
+  age_seconds: number;
+  type_to_confirm: string;
+  version: string;
+  servers: string[];
+  workers: string[] | null;
+  resuming?: boolean;
+  warnings: string[];
+}
+
 export interface Rollout {
   id: string;
   status: RolloutStatus;
@@ -80,4 +107,5 @@ export interface Rollout {
   cursor: number;
   message?: string;
   settings?: { scope?: string; target_k3s?: string };
+  minor_back?: ClusterRollbackState | null;
 }
