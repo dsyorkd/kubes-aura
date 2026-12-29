@@ -55,6 +55,14 @@ describe("Updates", () => {
     expect(out).toContain("Plan an update");
   });
 
+  it("lets a finished update's changed node still be rolled back or kept", () => {
+    const out = html([{ id: "ro-1", status: "done", cluster: "home", cursor: 1, nodes: [{ step, phase: 8, changed: true }] }]);
+    expect(out).toContain("Finished");
+    expect(out).toContain("Roll back");
+    expect(out).toContain("Keep as it is");
+    expect(out).toContain("until the node is updated again");
+  });
+
   it("is read only for an operator", () => {
     role = "operator";
     const out = html([{ id: "ro-1", status: "paused", cluster: "home", cursor: 0, nodes: [{ step, phase: 4, changed: true }] }]);

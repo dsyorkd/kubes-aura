@@ -69,6 +69,9 @@ export function RolloutCard({ r, canChange }: { r: Rollout; canChange: boolean }
           );
         })}
       </ul>
+      {r.status === "done" && nodes.some((n) => canRollback(n, r.status)) && (
+        <p className="mt-2 text-xs text-slate-500">The restore points of the updated nodes are kept until the node is updated again or you choose Keep as it is.</p>
+      )}
       {canChange && rolloutActions(r.status).length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">
           {rolloutActions(r.status).map((a) => (
