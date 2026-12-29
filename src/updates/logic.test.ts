@@ -61,6 +61,16 @@ describe("what can be done", () => {
     expect(invalidatesPlan({ api: true })).toBe(false);
     expect(invalidatesPlan({ netboot: { a: true } })).toBe(false);
   });
+  it("always says whether restarts are allowed, because the controller reads a missing value as yes", () => {
+    const base = { cluster: "home", scope: "security" as const, targetK3s: "", allowLowQuorum: false, autoRollbackFailing: false, autoReboot: false, allowMinorK3s: false, api: false, netboot: {}, migrations: {}, noRollback: {} };
+    const off = requestOf(base);
+    expect(off.auto_reboot).toBe(false);
+    expect(JSON.parse(JSON.stringify(off))).toHaveProperty("auto_reboot", false);
+    expect(requestOf({ ...base, autoReboot: true }).auto_reboot).toBe(true);
+    // every other option is false when left out, so leaving it out says the same as no
+    const json = JSON.parse(JSON.stringify(off));
+    for (const k of ["allow_low_quorum", "allow_minor_k3s", "auto_rollback_failing", "confirmed_api_host"]) expect(json[k] ?? false).toBe(false);
+  });
   it("counts the waiting packages when the plan has no names", () => {
     expect(stepSummary(step("a"), { security_updates: 2, other_updates: 5, unknown_updates: 1 })).toBe("upgrade all 8 waiting packages");
   });

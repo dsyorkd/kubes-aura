@@ -142,7 +142,7 @@ export function requestOf(f: UpdateForm): UpdateRequest {
     target_k3s: f.targetK3s.trim() || undefined,
     allow_low_quorum: f.allowLowQuorum || undefined,
     allow_minor_k3s: f.allowMinorK3s || undefined,
-    auto_reboot: f.autoReboot || undefined,
+    auto_reboot: f.autoReboot, // always sent: the controller treats a missing value as on
     auto_rollback_failing: f.autoRollbackFailing || undefined,
     confirmed_api_host: f.api || undefined,
     confirmed_netboot: onlyTrue(f.netboot),
