@@ -95,6 +95,8 @@ function VersionList({ nodeId }: { nodeId: number }) {
             <span className="font-mono text-slate-100">{p.name}</span>
             <span className="ml-2 text-slate-400">{p.installed_version}{p.candidate_version ? ` → ${p.candidate_version}` : ""}</span>
             <span className={canGoBack(p) ? "ml-2 text-xs text-emerald-300" : "ml-2 text-xs text-rose-300"}>{oldSourceText(p.old_source)}</span>
+            {p.security === "security" && <span className="ml-2 text-xs text-rose-300">security update</span>}
+            {p.security === "unknown" && <span className="ml-2 text-xs text-amber-300">cannot tell if it is a security update</span>}
             <Notes p={p} />
             {p.protected_reason && <span className="ml-2 text-xs text-slate-500">kept as it is: {p.protected_reason}</span>}
           </li>

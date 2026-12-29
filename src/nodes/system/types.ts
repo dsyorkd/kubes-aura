@@ -12,7 +12,11 @@ export interface MountEntry {
 export interface ServiceEntry {
   name: string; description?: string; load_state?: string; active_state?: string; sub_state?: string; enabled_state?: string;
 }
-export interface PackageUpdate { name: string; current_version?: string; new_version?: string }
+/** What kind of update it is. "unknown" means the node cannot say; it is never shown as an ordinary update. */
+export type UpdateKind = "security" | "other" | "unknown" | (string & {});
+export interface PackageUpdate { name: string; current_version?: string; new_version?: string; security?: UpdateKind }
+/** Whether the node has to restart for what was installed to take effect. "no" is only reported when the node can tell. */
+export interface RestartInfo { state: "yes" | "no" | "unknown" | (string & {}); reasons?: string[]; unknown_reason?: string }
 export interface WatchdogInfo {
   present?: boolean; identity?: string; timeout_seconds?: number; min_seconds?: number; max_seconds?: number;
   active?: boolean; nowayout?: boolean; ours?: boolean; set_seconds?: number; other_files?: string[]; can_change?: boolean;
@@ -22,6 +26,6 @@ export interface SystemInventory {
   time?: { timezone?: string; ntp_enabled?: boolean; synchronized?: boolean; service?: string; servers?: string[] };
   dns?: { servers?: string[]; search?: string[]; resolver?: string };
   block_devices?: BlockDevice[]; mounts?: MountEntry[]; services?: ServiceEntry[]; updates?: PackageUpdate[];
-  netboot?: boolean; netboot_reason?: string; warnings?: string[]; watchdog?: WatchdogInfo;
+  netboot?: boolean; netboot_reason?: string; warnings?: string[]; watchdog?: WatchdogInfo; restart?: RestartInfo;
 }
 export interface NodeSystemResponse { node_id: number; collected_at: string; inventory: SystemInventory }

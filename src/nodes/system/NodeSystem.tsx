@@ -30,7 +30,7 @@ import { ModulesCard } from "./Modules";
 import { ProcessesCard } from "./Processes";
 import { SensorsCard } from "./Sensors";
 import { Fail2banControls } from "./Fail2ban";
-import type { BlockDevice, ServiceEntry, SystemInventory } from "./types";
+import type { BlockDevice, PackageUpdate, RestartInfo, ServiceEntry, SystemInventory } from "./types";
 
 const SECTIONS = ["Storage", "Services", "Updates", "Time and DNS", "Names", "Memory", "Language", "Firewall", "SSH", "Security", "Access control", "Sensors", "Users", "Kernel", "Modules", "Devices", "Processes", "Certificates", "Boot", "Firmware", "Jobs", "Logs", "Files", "Power"] as const;
 type Section = (typeof SECTIONS)[number];
@@ -487,18 +487,55 @@ export function Services({ inv, onLogs, onAction, busy }: {
   );
 }
 
+/** How many waiting updates are of each kind. An update the node cannot classify is counted as unknown, never as ordinary. */
+export function updateCounts(ups: PackageUpdate[]): { security: number; other: number; unknown: number } {
+  const c = { security: 0, other: 0, unknown: 0 };
+  for (const u of ups) {
+    if (u.security === "security") c.security++;
+    else if (u.security === "other") c.other++;
+    else c.unknown++;
+  }
+  return c;
+}
+
+/** The one line about the kinds of update waiting. */
+export function updateCountsText(ups: PackageUpdate[]): string {
+  if (ups.length === 0) return "";
+  const c = updateCounts(ups);
+  const parts = [`${c.security} security`, `${c.other} other`];
+  if (c.unknown > 0) parts.push(`${c.unknown} the node cannot tell`);
+  return parts.join(", ");
+}
+
+const kindText = (k?: string) => (k === "security" ? "security" : k === "other" ? "other" : "cannot tell");
+
+/** What the page says about a restart: needed, not needed, or not known (and why). */
+export function restartText(r?: RestartInfo): { tone: "warn" | "ok" | "muted"; text: string } {
+  if (!r) return { tone: "muted", text: "This node's agent does not say whether a restart is needed." };
+  if (r.state === "yes") return { tone: "warn", text: `This node needs a restart${r.reasons?.length ? `: ${r.reasons.join(", ")}` : ""}.` };
+  if (r.state === "no") return { tone: "ok", text: "This node does not need a restart." };
+  return { tone: "muted", text: `Whether this node needs a restart cannot be told${r.unknown_reason ? `: ${r.unknown_reason}` : ""}.` };
+}
+
 export function Updates({ inv }: { inv: SystemInventory }) {
   const ups = inv.updates ?? [];
   if (!inv.package_manager) return <Card title="Updates"><Empty>No supported package manager was found on this node.</Empty></Card>;
+  const restart = restartText(inv.restart);
+  const tone = restart.tone === "warn" ? "text-amber-300" : restart.tone === "ok" ? "text-emerald-300" : "text-slate-400";
   return (
     <Card title={`Updates available (${ups.length})`}>
       <p className="mb-3 text-xs text-slate-400">From {inv.package_manager}&apos;s own package lists, which may be out of date. Installing and upgrading come in a later step.</p>
+      <p className={`mb-3 text-sm ${tone}`}>{restart.text}</p>
       {ups.length === 0 ? <Empty>Everything the package lists know about is up to date.</Empty> : (
-        <DataTable rows={ups} rowKey={(u) => u.name} columns={[
-          { header: "Package", cell: (u) => <span className="font-mono">{u.name}</span> },
-          { header: "Installed", cell: (u) => u.current_version || "–" },
-          { header: "Available", cell: (u) => u.new_version || "–" },
-        ]} />
+        <>
+          <p className="mb-2 text-sm text-slate-300">{updateCountsText(ups)}</p>
+          <DataTable rows={ups} rowKey={(u) => u.name} columns={[
+            { header: "Package", cell: (u) => <span className="font-mono">{u.name}</span> },
+            { header: "Installed", cell: (u) => u.current_version || "–" },
+            { header: "Available", cell: (u) => u.new_version || "–" },
+            { header: "Kind", cell: (u) => <span className={u.security === "security" ? "text-rose-300" : u.security === "other" ? "text-slate-300" : "text-amber-300"}>{kindText(u.security)}</span> },
+          ]} />
+        </>
       )}
     </Card>
   );
