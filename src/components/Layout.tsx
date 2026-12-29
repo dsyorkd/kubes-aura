@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { live, startLiveUpdates } from "@/api/live";
-import { Cpu, LayoutDashboard, Eye, LogOut, Network, Rocket, ShieldCheck, Waypoints } from "lucide-react";
+import { Cpu, LayoutDashboard, Eye, LogOut, Network, RefreshCw, Rocket, ShieldCheck, Waypoints } from "lucide-react";
 import { Suspense } from "react";
 import { NavLink, Outlet, Navigate, useLocation } from "react-router-dom";
 import clsx from "clsx";
@@ -19,6 +19,7 @@ const NAV: NavItem[] = [
   { to: "/clusters", label: "Clusters", icon: Network },
   { to: "/network", label: "Network", icon: Waypoints },
   { to: "/observe", label: "Observe", icon: Eye },
+  { to: "/updates", label: "Updates", icon: RefreshCw, adminOnly: true },
   // Admins only, and not in the phone's tab bar, which is full; a phone opens /trust instead.
   { to: "/certificates", label: "Certificates", icon: ShieldCheck, adminOnly: true, desktopOnly: true },
 ];
@@ -92,10 +93,10 @@ export default function Layout() {
         </div>
       </aside>
       <main className="min-w-0 flex-1 p-4 pb-24 md:p-8 md:pb-8"><ErrorBoundary resetKey={loc.pathname}><Suspense fallback={<Loading />}><Outlet /></Suspense></ErrorBoundary></main>
-      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 flex border-t border-slate-700/60 bg-slate-950/90 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 flex overflow-x-auto border-t border-slate-700/60 bg-slate-950/90 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
         {navFor(user.role, false).map(({ to, label, icon: Icon, end }) => (
           <NavLink key={to} to={to} end={end}
-            className={({ isActive }) => clsx("flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px]",
+            className={({ isActive }) => clsx("flex min-h-14 min-w-[4.5rem] flex-1 shrink-0 flex-col items-center justify-center gap-0.5 text-[11px]",
               isActive ? "font-medium text-cyan-300" : "text-slate-500")}>
             <Icon size={20} />{label}
           </NavLink>

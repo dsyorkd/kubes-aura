@@ -1,0 +1,128 @@
+import { describe, expect, it } from "vitest";
+import { canRelease, canRollback, canStart, confirmationsNeeded, invalidatesPlan, nodeLine, pickRollout, requestOf, rolloutsToShow, rolloutActions, stepSummary, unansweredAsks } from "./logic";
+import type { NodeProgress, Rollout, UpdateFacts, UpdatePlanView, UpdateStep } from "./types";
+
+const step = (node: string, extra: Partial<UpdateStep> = {}): UpdateStep => ({
+  node, packages: true, k3s: false, reboot: false, skip_kernel: false, irreversible: false, no_restore_point: false, needs_ask: null, no_rollback: null, reason: "", ...extra,
+});
+const ns = (node: string, extra: Partial<NodeProgress> = {}): NodeProgress => ({ step: step(node), phase: 0, ...extra });
+const rollout = (extra: Partial<Rollout> = {}): Rollout => ({ id: "ro-1", status: "running", cluster: "home", nodes: [], cursor: 0, ...extra });
+const view = (steps: UpdateStep[], facts: Partial<UpdateFacts>[] = [], refusals: { node: string; reason: string }[] = []): UpdatePlanView => ({
+  cluster: "home", facts: facts as UpdateFacts[], plan: { batches: [{ cluster: "home", steps }], refusals, warnings: null }, warnings: null,
+});
+
+describe("node lines", () => {
+  it("says where each node is", () => {
+    const r = rollout({ cursor: 1 });
+    expect(nodeLine(ns("a", { phase: 11 }), 0, r).label).toBe("Done");
+    expect(nodeLine(ns("b", { phase: 4, in_flight: "packages" }), 1, r).label).toBe("Updating: packages");
+    expect(nodeLine(ns("c"), 2, r).label).toBe("Waiting");
+    expect(nodeLine(ns("b", { err: "etcd down" }), 1, rollout({ status: "paused", cursor: 1 }))).toEqual({ label: "Stopped: etcd down", tone: "red" });
+    expect(nodeLine(ns("b"), 1, rollout({ status: "paused", cursor: 1 })).label).toBe("Next, after you resume");
+    expect(nodeLine(ns("a", { rolled_back: true }), 0, r).label).toBe("Rolled back");
+    expect(nodeLine(ns("a", { skipped: true }), 0, r).label).toBe("Skipped");
+    expect(nodeLine(ns("a", { released: true }), 0, r).label).toBe("Let go (not rolled back)");
+    expect(nodeLine(ns("a", { rollback_active: true }), 0, r).label).toBe("Rolling back");
+  });
+});
+
+describe("what can be done", () => {
+  it("offers pause only while running and resume, skip and stop while paused", () => {
+    expect(rolloutActions("running")).toEqual(["pause", "abort"]);
+    expect(rolloutActions("paused")).toEqual(["resume", "skip", "abort"]);
+    expect(rolloutActions("done")).toEqual([]);
+    expect(rolloutActions("aborted")).toEqual([]);
+  });
+  it("offers a rollback for a changed node and releasing only after the update ended", () => {
+    expect(canRollback(ns("a"))).toBe(false);
+    expect(canRollback(ns("a", { changed: true }))).toBe(true);
+    expect(canRollback(ns("a", { changed: true, rolled_back: true }))).toBe(false);
+    expect(canRelease(ns("a", { changed: true }), "paused")).toBe(false);
+    expect(canRelease(ns("a", { changed: true }), "aborted")).toBe(true);
+    expect(canRelease(ns("a", { changed: true, released: true }), "done")).toBe(false);
+  });
+  it("keeps an older update on screen while it still holds a changed node", () => {
+    const held = rollout({ id: "held", status: "aborted", nodes: [ns("a", { changed: true })] });
+    const clean = rollout({ id: "clean", status: "done", nodes: [ns("b", { changed: true, released: true })] });
+    const live = rollout({ id: "live", status: "running" });
+    expect(rolloutsToShow([live, clean, held]).map((r) => r.id)).toEqual(["live", "held"]);
+    expect(rolloutsToShow([clean]).map((r) => r.id)).toEqual(["clean"]);
+    expect(rolloutsToShow([])).toEqual([]);
+  });
+  it("sends the restart and K3s minor choices, and treats the restart ask as answered when allowed", () => {
+    const form = { cluster: "home", scope: "all" as const, targetK3s: "", allowLowQuorum: false, autoRollbackFailing: false, autoReboot: true, allowMinorK3s: true, api: false, netboot: {}, migrations: {}, noRollback: {} };
+    expect(requestOf(form)).toMatchObject({ auto_reboot: true, allow_minor_k3s: true });
+    const v = { cluster: "home", facts: [], warnings: null, plan: { refusals: null, warnings: null, batches: [{ cluster: "home", steps: [step("a", { needs_ask: ["reboot"] })] }] } };
+    expect(unansweredAsks(v, false)[0]).toContain("restarts are not allowed yet");
+    expect(unansweredAsks(v, true)).toEqual([]);
+  });
+  it("drops the plan on screen when a choice it was made from changes", () => {
+    for (const k of ["cluster", "scope", "targetK3s", "allowLowQuorum", "allowMinorK3s", "autoReboot"]) expect(invalidatesPlan({ [k]: 1 })).toBe(true);
+    expect(invalidatesPlan({ api: true })).toBe(false);
+    expect(invalidatesPlan({ netboot: { a: true } })).toBe(false);
+  });
+  it("always says whether restarts are allowed, because the controller reads a missing value as yes", () => {
+    const base = { cluster: "home", scope: "security" as const, targetK3s: "", allowLowQuorum: false, autoRollbackFailing: false, autoReboot: false, allowMinorK3s: false, api: false, netboot: {}, migrations: {}, noRollback: {} };
+    const off = requestOf(base);
+    expect(off.auto_reboot).toBe(false);
+    expect(JSON.parse(JSON.stringify(off))).toHaveProperty("auto_reboot", false);
+    expect(requestOf({ ...base, autoReboot: true }).auto_reboot).toBe(true);
+    // every other option is false when left out, so leaving it out says the same as no
+    const json = JSON.parse(JSON.stringify(off));
+    for (const k of ["allow_low_quorum", "allow_minor_k3s", "auto_rollback_failing", "confirmed_api_host"]) expect(json[k] ?? false).toBe(false);
+  });
+  it("counts the waiting packages when the plan has no names", () => {
+    expect(stepSummary(step("a"), { security_updates: 2, other_updates: 5, unknown_updates: 1 })).toBe("upgrade all 8 waiting packages");
+  });
+  it("shows the running update, else the newest", () => {
+    const old = rollout({ id: "old", status: "done" });
+    const live = rollout({ id: "live", status: "paused" });
+    expect(pickRollout([old, live])?.id).toBe("live");
+    expect(pickRollout([old])?.id).toBe("old");
+    expect(pickRollout(null)).toBeUndefined();
+  });
+});
+
+describe("plans", () => {
+  it("summarises a step, naming how many security packages it takes", () => {
+    expect(stepSummary(step("a", { reboot: true }))).toBe("upgrade packages, restart");
+    expect(stepSummary(step("a", { package_names: ["openssl", "libc6"], k3s: true }))).toBe("upgrade 2 security packages, upgrade K3s");
+    expect(stepSummary(step("a", { package_names: ["openssl"] }))).toBe("upgrade 1 security package");
+  });
+
+  it("asks for the confirmations the plan and the nodes call for", () => {
+    const v = view(
+      [step("api", { needs_ask: ["this node serves the UI and API; it goes last and the UI disconnects"] }), step("pi-01"), step("db")],
+      [
+        { name: "api" }, { name: "pi-01", netboot: true },
+        { name: "db", data_migrating: ["postgresql-16"], security_data_migrating: [] },
+      ],
+      [{ node: "old", reason: "cannot save a restore point (old versions or disk space); confirm to proceed with no rollback" }],
+    );
+    const c = confirmationsNeeded(v, "security");
+    expect(c.api).toBe(true);
+    expect(c.netboot).toEqual(["pi-01"]);
+    expect(c.migrations).toEqual([]); // not a security update, so not part of this scope
+    expect(c.noRollback).toEqual(["old"]);
+    expect(confirmationsNeeded(v, "all").migrations).toEqual([{ node: "db", packages: ["postgresql-16"] }]);
+  });
+
+  it("does not start until what was asked is answered", () => {
+    const form = { cluster: "home", scope: "all" as const, targetK3s: "", allowLowQuorum: false, autoRollbackFailing: false, autoReboot: false, allowMinorK3s: false, api: false, netboot: {}, migrations: {}, noRollback: {} };
+    const v = view([step("pi-01"), step("db")], [{ name: "pi-01", netboot: true }, { name: "db", data_migrating: ["postgresql-16"] }]);
+    expect(canStart(v, form)).toMatch(/pi-01 first/);
+    expect(canStart(v, { ...form, netboot: { "pi-01": true } })).toMatch(/data-migrating packages on db/);
+    expect(canStart(v, { ...form, netboot: { "pi-01": true }, migrations: { db: true } })).toBeNull();
+    expect(canStart(view([]), form)).toMatch(/Nothing to update/);
+    expect(unansweredAsks(view([step("a", { needs_ask: ["reboot"] })]))).toEqual(["a: restarts it, and restarts are not allowed yet (tick the restart box and show the plan again)"]);
+    expect(canStart(view([step("a", { needs_ask: ["reboot"] })]), form)).toMatch(/still asks/);
+  });
+
+  it("sends only the choices that were made, and always the restart choice", () => {
+    const form = { cluster: "home", scope: "security" as const, targetK3s: " v1.34.13+k3s1 ", allowLowQuorum: false, autoRollbackFailing: true, autoReboot: false, allowMinorK3s: false, api: false, netboot: { a: true, b: false }, migrations: {}, noRollback: {} };
+    expect(requestOf(form)).toEqual({
+      cluster: "home", scope: "security", target_k3s: "v1.34.13+k3s1", allow_low_quorum: undefined, auto_rollback_failing: true,
+      confirmed_api_host: undefined, auto_reboot: false, confirmed_netboot: { a: true }, confirmed_migrations: undefined, accept_no_rollback: undefined,
+    });
+  });
+});

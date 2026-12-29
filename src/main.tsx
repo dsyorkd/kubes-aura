@@ -16,6 +16,7 @@ import NewNode from "@/pages/NewNode";
 import AddNode from "@/pages/AddNode";
 import FleetDns from "@/pages/FleetDns";
 import Certificates from "@/pages/Certificates";
+import Updates from "@/pages/Updates";
 import "./index.css";
 
 // The big areas load when they are opened, so the first page is small.
@@ -62,6 +63,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="projects/:id" element={<ProjectPage />} />
               <Route path="setup" element={<Navigate to="/projects/kubernetes" replace />} />
               <Route path="nodes" element={<Nodes />} />
+              <Route path="updates" element={<RequireRole min="operator"><Updates /></RequireRole>} />
               <Route path="certificates" element={<RequireRole min="admin"><Certificates /></RequireRole>} />
               <Route path="discovery" element={<RequireRole min="admin"><FleetDns /></RequireRole>} />
               <Route path="nodes/add" element={<RequireRole min="admin"><AddNode /></RequireRole>} />

@@ -14,6 +14,11 @@ describe("navFor", () => {
     expect(labels("operator", true)).not.toContain("Certificates");
   });
 
+  it("puts Updates in the phone bar for admins too, so the page can be reached there", () => {
+    expect(labels("admin", false)).toContain("Updates");
+    expect(labels("viewer", false)).not.toContain("Updates");
+  });
+
   it("keeps the six main places for everyone", () => {
     expect(labels("viewer", false)).toEqual(["Dashboard", "Projects", "Nodes", "Clusters", "Network", "Observe"]);
   });
