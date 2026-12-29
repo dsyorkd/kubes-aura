@@ -282,6 +282,8 @@ export interface PackageVersion {
   /** Where the installed version could be had again: saved (a copy is kept), cache, repo or none. */
   old_source: "saved" | "cache" | "repo" | "none" | (string & {});
   kernel_or_firmware?: boolean; migrates_data?: boolean; protected_reason?: string;
+  /** security, other or unknown: what kind of update is waiting. */
+  security?: string;
 }
 export interface PackageVersions {
   package_manager: string; restore_supported?: boolean; unsupported_reason?: string; packages: PackageVersion[]; truncated?: boolean;

@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/client";
 import type { FirewallFamily } from "@/api/hooks";
-import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, SSHView, SecurityView, AutoUpdatesControl, autoUpdatesRequest, updateScopeText, SSHControls, SSHKeys, addKeyRequest, removeKeyRequest, keyTextProblem, CloseOldSSHPort, closeOldPortRequest, sshRequest, sshLoginHow, firewallRequest, firewallScope, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, PlanError, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates, PowerPlanView, PowerProgress, powerReady, powerRequest, powerInputFor, FormatPlanView, FormatCard, formatReady, formatRequest, formatInputFor, formattableDisks, diskLine  } from "./NodeSystem";
+import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, SSHView, SecurityView, AutoUpdatesControl, autoUpdatesRequest, updateScopeText, SSHControls, SSHKeys, addKeyRequest, removeKeyRequest, keyTextProblem, CloseOldSSHPort, closeOldPortRequest, sshRequest, sshLoginHow, firewallRequest, firewallScope, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, PlanError, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates, updateCounts, updateCountsText, restartText, PowerPlanView, PowerProgress, powerReady, powerRequest, powerInputFor, FormatPlanView, FormatCard, formatReady, formatRequest, formatInputFor, formattableDisks, diskLine  } from "./NodeSystem";
 import type { SystemInventory } from "./types";
 
 const text = (el: React.ReactElement) => renderToString(el).split("<!-- -->").join("");
@@ -700,5 +700,31 @@ describe("Format a disk", () => {
     expect(t).toContain("none reported");
     expect(t).toContain("no serial number");
     expect(text(<QueryClientProvider client={new QueryClient()}><FormatCard nodeId={1} inv={{ block_devices: [] } as SystemInventory} /></QueryClientProvider>)).toContain("No whole disks found");
+  });
+});
+
+describe("kinds of update and the restart notice", () => {
+  const ups = [
+    { name: "openssl", security: "security" }, { name: "vim", security: "other" }, { name: "docker-ce", security: "unknown" }, { name: "old" },
+  ];
+  it("counts an update the node cannot classify as unknown, never as ordinary", () => {
+    expect(updateCounts(ups)).toEqual({ security: 1, other: 1, unknown: 2 });
+    expect(updateCountsText(ups)).toBe("1 security, 1 other, 2 the node cannot tell");
+    expect(updateCountsText([{ name: "a", security: "other" }])).toBe("0 security, 1 other");
+    expect(updateCountsText([])).toBe("");
+  });
+  it("says whether a restart is needed, not needed or unknown, and why", () => {
+    expect(restartText({ state: "yes", reasons: ["kernel", "glibc"] })).toEqual({ tone: "warn", text: "This node needs a restart: kernel, glibc." });
+    expect(restartText({ state: "no" })).toEqual({ tone: "ok", text: "This node does not need a restart." });
+    expect(restartText({ state: "unknown", unknown_reason: "update-notifier-common is not installed" }).text).toContain("cannot be told: update-notifier-common is not installed");
+    expect(restartText({ state: "unknown" }).text).toBe("Whether this node needs a restart cannot be told.");
+    expect(restartText(undefined).tone).toBe("muted");
+  });
+  it("shows each update's kind and the restart line in the Updates card", () => {
+    const html = text(<Updates inv={{ package_manager: "apt", updates: ups, restart: { state: "yes", reasons: ["libc6"] } }} />);
+    expect(html).toContain("This node needs a restart: libc6.");
+    expect(html).toContain("1 security, 1 other, 2 the node cannot tell");
+    expect(html).toContain("cannot tell");
+    expect(html).toContain(">security<");
   });
 });
