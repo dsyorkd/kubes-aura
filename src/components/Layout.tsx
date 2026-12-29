@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { live, startLiveUpdates } from "@/api/live";
-import { Cpu, LayoutDashboard, Eye, LogOut, Network, Rocket, ShieldCheck, Waypoints } from "lucide-react";
+import { Cpu, LayoutDashboard, Eye, LogOut, Network, RefreshCw, Rocket, ShieldCheck, Waypoints } from "lucide-react";
 import { Suspense } from "react";
 import { NavLink, Outlet, Navigate, useLocation } from "react-router-dom";
 import clsx from "clsx";
@@ -19,6 +19,7 @@ const NAV: NavItem[] = [
   { to: "/clusters", label: "Clusters", icon: Network },
   { to: "/network", label: "Network", icon: Waypoints },
   { to: "/observe", label: "Observe", icon: Eye },
+  { to: "/updates", label: "Updates", icon: RefreshCw, adminOnly: true, desktopOnly: true },
   // Admins only, and not in the phone's tab bar, which is full; a phone opens /trust instead.
   { to: "/certificates", label: "Certificates", icon: ShieldCheck, adminOnly: true, desktopOnly: true },
 ];
