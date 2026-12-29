@@ -40,7 +40,7 @@ describe("package restore points", () => {
   it("lists a restore point with its checkboxes only for what can be put back", () => {
     const h = html(point);
     expect(h).toContain("rp-1767000000-12");
-    expect(h).toContain("held by a rollout");
+    expect(h).toContain(">held<");
     expect(h).toContain("Put curl back");
     expect(h).toContain("Put libfoo1 back");
     expect(h).not.toContain("Put oldthing back");
