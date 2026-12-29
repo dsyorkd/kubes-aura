@@ -16,6 +16,7 @@ import { WatchdogCard } from "./Watchdog";
 import { AccountsCard } from "./Accounts";
 import { JobsCard } from "./Jobs";
 import { LogsCard } from "./Logs";
+import { FilesCard } from "./Files";
 import { SwapCard } from "./Swap";
 import { HostsCard } from "./Hosts";
 import { LocaleCard } from "./Locale";
@@ -30,7 +31,7 @@ import { SensorsCard } from "./Sensors";
 import { Fail2banControls } from "./Fail2ban";
 import type { BlockDevice, ServiceEntry, SystemInventory } from "./types";
 
-const SECTIONS = ["Storage", "Services", "Updates", "Time and DNS", "Names", "Memory", "Language", "Firewall", "SSH", "Security", "Access control", "Sensors", "Users", "Kernel", "Modules", "Devices", "Processes", "Certificates", "Boot", "Firmware", "Jobs", "Logs", "Power"] as const;
+const SECTIONS = ["Storage", "Services", "Updates", "Time and DNS", "Names", "Memory", "Language", "Firewall", "SSH", "Security", "Access control", "Sensors", "Users", "Kernel", "Modules", "Devices", "Processes", "Certificates", "Boot", "Firmware", "Jobs", "Logs", "Files", "Power"] as const;
 type Section = (typeof SECTIONS)[number];
 
 /** The node's operating system, read live from its agent. Read only for now. */
@@ -66,7 +67,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
         )}
       </Card>
       <nav className="flex gap-1 border-b border-slate-700/60" aria-label="System sections">
-        {SECTIONS.filter((s) => (s !== "Names" && s !== "Memory" && s !== "Language" && s !== "Firewall" && s !== "SSH" && s !== "Security" && s !== "Access control" && s !== "Users" && s !== "Sensors" && s !== "Kernel" && s !== "Modules" && s !== "Devices" && s !== "Processes" && s !== "Certificates" && s !== "Boot" && s !== "Firmware" && s !== "Jobs" && s !== "Logs" && s !== "Power") || (s === "Sensors" ? can("operator") : can("admin"))).map((s) => (
+        {SECTIONS.filter((s) => (s !== "Names" && s !== "Memory" && s !== "Language" && s !== "Firewall" && s !== "SSH" && s !== "Security" && s !== "Access control" && s !== "Users" && s !== "Sensors" && s !== "Kernel" && s !== "Modules" && s !== "Devices" && s !== "Processes" && s !== "Certificates" && s !== "Boot" && s !== "Firmware" && s !== "Jobs" && s !== "Logs" && s !== "Files" && s !== "Power") || (s === "Sensors" ? can("operator") : can("admin"))).map((s) => (
           <button key={s} type="button" onClick={() => setSection(s)} aria-current={s === section}
             className={clsx("px-3 py-2 text-sm", s === section ? "border-b-2 border-indigo-400 text-slate-100" : "text-slate-400 hover:text-slate-200")}>
             {s}{s === "Updates" && (inv.updates?.length ?? 0) > 0 ? ` (${inv.updates!.length})` : ""}
@@ -94,6 +95,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
       {section === "Firmware" && can("admin") && <FirmwareCard nodeId={nodeId} />}
       {section === "Jobs" && can("admin") && <JobsCard nodeId={nodeId} />}
       {section === "Logs" && can("admin") && <LogsCard nodeId={nodeId} />}
+      {section === "Files" && can("admin") && <FilesCard nodeId={nodeId} />}
       {section === "Power" && can("admin") && <><PowerCard nodeId={nodeId} /><WatchdogCard nodeId={nodeId} info={inv.watchdog} netboot={inv.netboot} /></>}
       {section === "Time and DNS" && <><TimeAndDns inv={inv} />{can("admin") && <SystemChanges nodeId={nodeId} inv={inv} />}{can("admin") && <RoutesCard nodeId={nodeId} />}{can("admin") && <WifiCard nodeId={nodeId} />}</>}
     </div>
