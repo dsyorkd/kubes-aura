@@ -17,6 +17,11 @@ export type UpdateKind = "security" | "other" | "unknown" | (string & {});
 export interface PackageUpdate { name: string; current_version?: string; new_version?: string; security?: UpdateKind }
 /** Whether the node has to restart for what was installed to take effect. "no" is only reported when the node can tell. */
 export interface RestartInfo { state: "yes" | "no" | "unknown" | (string & {}); reasons?: string[]; unknown_reason?: string }
+/** Whether the node has another way to start if its normal boot fails. "yes" is only reported when another bootable disk or card was seen. */
+export interface BootFallbackInfo {
+  state: "yes" | "no" | "unknown" | (string & {}); reason?: string; platform?: string; boot_order?: string;
+  order?: string[]; started_from?: string; fallbacks?: string[];
+}
 export interface WatchdogInfo {
   present?: boolean; identity?: string; timeout_seconds?: number; min_seconds?: number; max_seconds?: number;
   active?: boolean; nowayout?: boolean; ours?: boolean; set_seconds?: number; other_files?: string[]; can_change?: boolean;
@@ -26,6 +31,6 @@ export interface SystemInventory {
   time?: { timezone?: string; ntp_enabled?: boolean; synchronized?: boolean; service?: string; servers?: string[] };
   dns?: { servers?: string[]; search?: string[]; resolver?: string };
   block_devices?: BlockDevice[]; mounts?: MountEntry[]; services?: ServiceEntry[]; updates?: PackageUpdate[];
-  netboot?: boolean; netboot_reason?: string; warnings?: string[]; watchdog?: WatchdogInfo; restart?: RestartInfo;
+  netboot?: boolean; netboot_reason?: string; warnings?: string[]; watchdog?: WatchdogInfo; restart?: RestartInfo; boot_fallback?: BootFallbackInfo;
 }
 export interface NodeSystemResponse { node_id: number; collected_at: string; inventory: SystemInventory }

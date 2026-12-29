@@ -30,7 +30,7 @@ import { ModulesCard } from "./Modules";
 import { ProcessesCard } from "./Processes";
 import { SensorsCard } from "./Sensors";
 import { Fail2banControls } from "./Fail2ban";
-import type { BlockDevice, PackageUpdate, RestartInfo, ServiceEntry, SystemInventory } from "./types";
+import type { BlockDevice, BootFallbackInfo, PackageUpdate, RestartInfo, ServiceEntry, SystemInventory } from "./types";
 
 const SECTIONS = ["Storage", "Services", "Updates", "Time and DNS", "Names", "Memory", "Language", "Firewall", "SSH", "Security", "Access control", "Sensors", "Users", "Kernel", "Modules", "Devices", "Processes", "Certificates", "Boot", "Firmware", "Jobs", "Logs", "Files", "Power"] as const;
 type Section = (typeof SECTIONS)[number];
@@ -97,7 +97,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
       {section === "Jobs" && can("admin") && <JobsCard nodeId={nodeId} />}
       {section === "Logs" && can("admin") && <LogsCard nodeId={nodeId} />}
       {section === "Files" && can("admin") && <FilesCard nodeId={nodeId} />}
-      {section === "Power" && can("admin") && <><PowerCard nodeId={nodeId} /><WatchdogCard nodeId={nodeId} info={inv.watchdog} netboot={inv.netboot} /></>}
+      {section === "Power" && can("admin") && <><PowerCard nodeId={nodeId} fallback={inv.boot_fallback} /><WatchdogCard nodeId={nodeId} info={inv.watchdog} netboot={inv.netboot} /></>}
       {section === "Time and DNS" && <><TimeAndDns inv={inv} />{can("admin") && <SystemChanges nodeId={nodeId} inv={inv} />}{can("admin") && <RoutesCard nodeId={nodeId} />}{can("admin") && <WifiCard nodeId={nodeId} />}</>}
     </div>
   );
@@ -1401,16 +1401,28 @@ export function PowerPlanView({ plan, busy, onApply }: { plan: PowerPlan; busy?:
   );
 }
 
+/** What the page says about another way to start, shown before a restart: the node may not come back on its own if "no" or not known. */
+export function bootFallbackText(b?: BootFallbackInfo): { tone: "warn" | "ok" | "muted"; text: string } {
+  const why = b?.reason ? ` (${b.reason})` : "";
+  if (!b) return { tone: "muted", text: "This node's agent does not say whether it has another way to start, so it may not come back on its own if the normal start fails." };
+  if (b.state === "yes") return { tone: "ok", text: `This node has another way to start if the normal start fails${b.fallbacks?.length ? `: ${b.fallbacks.join(", ")}` : ""}${why}.` };
+  if (b.state === "no") return { tone: "warn", text: `This node has no other way to start. If the normal start fails it will not come back on its own${why}.` };
+  return { tone: "muted", text: `Whether this node has another way to start cannot be told${why}. Treat it as unable to come back on its own if the normal start fails.` };
+}
+
 /** Reboot or shut down the node. Each is reviewed first, with what the node runs; the page then follows the node until it is back or off. */
-export function PowerCard({ nodeId }: { nodeId: number }) {
+export function PowerCard({ nodeId, fallback }: { nodeId: number; fallback?: BootFallbackInfo }) {
   const plan = usePlanPower(nodeId);
   const apply = useApplyPower(nodeId);
   const state = usePowerState(nodeId);
   const [action, setAction] = useState<"reboot" | "shutdown" | null>(null);
   const ask = (a: "reboot" | "shutdown") => { setAction(a); apply.reset(); plan.mutate(a); };
+  const start = bootFallbackText(fallback);
+  const startTone = start.tone === "warn" ? "text-amber-300" : start.tone === "ok" ? "text-emerald-300" : "text-slate-400";
   return (
     <Card title="Power">
       <p className="text-sm text-slate-300">Restart the node or switch it off. The page shows what the node is running first. A shutdown can leave a node that nobody can start remotely.</p>
+      <p aria-label="Another way to start" className={`mt-2 text-sm ${startTone}`}>{start.text}</p>
       <div className="mt-3 flex gap-2">
         <Button disabled={plan.isPending || apply.isPending} onClick={() => ask("reboot")}>Reboot…</Button>
         <Button disabled={plan.isPending || apply.isPending} onClick={() => ask("shutdown")}>Shut down…</Button>

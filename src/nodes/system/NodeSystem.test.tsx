@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/client";
 import type { FirewallFamily } from "@/api/hooks";
-import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, SSHView, SecurityView, AutoUpdatesControl, autoUpdatesRequest, updateScopeText, SSHControls, SSHKeys, addKeyRequest, removeKeyRequest, keyTextProblem, CloseOldSSHPort, closeOldPortRequest, sshRequest, sshLoginHow, firewallRequest, firewallScope, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, PlanError, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates, updateCounts, updateCountsText, restartText, PowerPlanView, PowerProgress, powerReady, powerRequest, powerInputFor, FormatPlanView, FormatCard, formatReady, formatRequest, formatInputFor, formattableDisks, diskLine  } from "./NodeSystem";
+import { FirewallView, SharedDiskNotice, mountableDevices, mountRequest, unmountable, MountControls, FirewallControls, SSHView, SecurityView, AutoUpdatesControl, autoUpdatesRequest, updateScopeText, SSHControls, SSHKeys, addKeyRequest, removeKeyRequest, keyTextProblem, CloseOldSSHPort, closeOldPortRequest, sshRequest, sshLoginHow, firewallRequest, firewallScope, changeRequest, StuckChange, DiskHealthView, AgentTooOld, ChangeOutcome, PlanError, ChangePlan, JobStatus, PackageActions, PackagePlan, isAgentTooOld, Services, Storage, TimeAndDns, Updates, updateCounts, updateCountsText, restartText, bootFallbackText, PowerCard, PowerPlanView, PowerProgress, powerReady, powerRequest, powerInputFor, FormatPlanView, FormatCard, formatReady, formatRequest, formatInputFor, formattableDisks, diskLine  } from "./NodeSystem";
 import type { SystemInventory } from "./types";
 
 const text = (el: React.ReactElement) => renderToString(el).split("<!-- -->").join("");
@@ -726,5 +726,27 @@ describe("kinds of update and the restart notice", () => {
     expect(html).toContain("1 security, 1 other, 2 the node cannot tell");
     expect(html).toContain("cannot tell");
     expect(html).toContain(">security<");
+  });
+});
+
+describe("another way to start, shown at the power buttons", () => {
+  it("is warning amber for no and muted, never green, for unknown or a missing answer", () => {
+    expect(bootFallbackText({ state: "no", reason: "the boot order is sd and no other disk was found" })).toEqual({
+      tone: "warn", text: "This node has no other way to start. If the normal start fails it will not come back on its own (the boot order is sd and no other disk was found)." });
+    expect(bootFallbackText({ state: "unknown", reason: "vcgencmd is not installed" }).tone).toBe("muted");
+    expect(bootFallbackText({ state: "unknown" }).text).toContain("Treat it as unable to come back");
+    expect(bootFallbackText(undefined).tone).toBe("muted");
+    expect(bootFallbackText({ state: "something new" }).tone).toBe("muted");
+  });
+  it("is green only for yes, and names the disks", () => {
+    const y = bootFallbackText({ state: "yes", fallbacks: ["usb sda"], reason: "the boot order also tries usb sda" });
+    expect(y.tone).toBe("ok");
+    expect(y.text).toContain("usb sda");
+  });
+  it("sits in the Power card above the Reboot button", () => {
+    const html = text(<QueryClientProvider client={new QueryClient()}><PowerCard nodeId={1} fallback={{ state: "no", reason: "nothing else" }} /></QueryClientProvider>);
+    expect(html).toContain("no other way to start");
+    expect(html.indexOf("no other way to start")).toBeLessThan(html.indexOf("Reboot"));
+    expect(html).toContain("text-amber-300");
   });
 });
