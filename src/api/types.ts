@@ -113,6 +113,8 @@ export interface SystemMetrics {
 export interface ApiErrorBody {
   /** A machine-readable reason some conflicts carry, e.g. "existing_data". */
   code?: string;
+  /** Set when the request is held until the person confirms it (send it again with ?confirm=true). */
+  needs_confirm?: boolean;
   error?: string;
   message?: string;
 }

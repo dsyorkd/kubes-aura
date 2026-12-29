@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { RestorePoint } from "@/api/hooks";
-import { RestorePointView, canGoBack, careNotes, chosenNames, oldSourceText, restorable } from "./PackageRestore";
+import { RestorePointView, canGoBack, careNotes, chosenNames, heldByText, oldSourceText, restorable } from "./PackageRestore";
 
 const point: RestorePoint = {
   ref: "rp-1767000000-12", package_manager: "apt", supported: true, bytes: 2048, created_at: "2026-12-29T01:00:00Z", pinned: true,
@@ -60,5 +60,17 @@ describe("package restore points", () => {
     const h = html({ ...point, entries: [{ name: "x", old_version: "1", saved: false, not_saved_reason: "<img src=x onerror=alert(1)>" }] });
     expect(h).not.toContain("<img");
     expect(h).toContain("&lt;img");
+  });
+  it("says who holds a restore point and offers to let go of it or delete it", () => {
+    expect(heldByText("rollout:12")).toBe("held by rollout 12");
+    expect(heldByText("someone else")).toBe("held by someone else");
+    expect(heldByText(undefined)).toBe("held");
+    const held = html({ ...point, pinned_by: "rollout:12" });
+    expect(held).toContain("held by rollout 12");
+    expect(held).toContain("Let go of it");
+    expect(held).toContain("Delete this restore point");
+    const free = html({ ...point, pinned: false, pinned_by: undefined });
+    expect(free).not.toContain("Let go of it");
+    expect(free).toContain("Delete this restore point");
   });
 });

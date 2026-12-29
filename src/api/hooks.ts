@@ -303,6 +303,8 @@ export interface RestorePoint {
   ref: string; package_manager: string; supported?: boolean; unsupported_reason?: string; entries: RestoreEntry[]; bytes?: number; created_at?: string;
   /** Held by a rollout: it is not deleted when newer ones are saved. */
   pinned?: boolean;
+  /** Who holds it, such as "rollout:12". */
+  pinned_by?: string;
 }
 export interface RestoreSave { state: "running" | "succeeded" | "failed" | (string & {}); error?: string; started_at: string; finished_at?: string; point?: RestorePoint }
 export interface RestorePoints { package_manager: string; supported?: boolean; unsupported_reason?: string; points: RestorePoint[]; save?: RestoreSave }
@@ -322,6 +324,20 @@ export function useSaveRestorePoint(nodeId: number) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (packages?: string[]) => api.post<{ state: string }>(`/nodes/${nodeId}/system/packages/restore-points`, packages ? { packages } : {}),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["nodes", nodeId, "system", "restore-points"] }),
+  });
+}
+
+/** Lets a held restore point be pruned again, or removes it. A held one that may still be needed answers 409 with `needsConfirm`;
+ *  send it again with `confirm: true` once the person agrees. */
+export function useChangeRestorePoint(nodeId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (req: { ref: string; action: "unpin" | "delete"; confirm?: boolean }) => {
+      const q = req.confirm ? "?confirm=true" : "";
+      const base = `/nodes/${nodeId}/system/packages/restore-points/${encodeURIComponent(req.ref)}`;
+      return req.action === "unpin" ? api.post<unknown>(`${base}/unpin${q}`) : api.del<unknown>(`${base}${q}`);
+    },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["nodes", nodeId, "system", "restore-points"] }),
   });
 }

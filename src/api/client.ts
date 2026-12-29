@@ -9,7 +9,7 @@ const LEGACY_REFRESH_KEY = "kubes-aura.refresh";
 const SIGNED_IN_KEY = "pi-controller.signed-in";
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string, public code?: string) {
+  constructor(public status: number, message: string, public code?: string, public needsConfirm?: boolean) {
     super(message);
     this.name = "ApiError";
   }
@@ -57,7 +57,7 @@ export const session = {
 async function fail(res: Response): Promise<never> {
   let body: ApiErrorBody = {};
   try { body = await res.json(); } catch { /* non-JSON error body */ }
-  throw new ApiError(res.status, body.message ?? body.error ?? res.statusText, body.code);
+  throw new ApiError(res.status, body.message ?? body.error ?? res.statusText, body.code, body.needs_confirm || undefined);
 }
 
 async function parse<T>(res: Response): Promise<T> {

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  usePackageJob, usePackageVersions, usePreviewRestore, useRestorePoints, useSaveRestorePoint, useStartRestore,
+  usePackageJob, usePackageVersions, useChangeRestorePoint, usePreviewRestore, useRestorePoints, useSaveRestorePoint, useStartRestore,
   type PackagePreview, type PackageVersion, type RestoreEntry, type RestorePoint,
 } from "@/api/hooks";
+import { ApiError } from "@/api/client";
 import { Button, Card, CodeBlock, Empty, ErrorState, Loading, StatusBadge, fmtBytes, fmtTime } from "@/components/ui";
 import { JobStatus, isAgentTooOld } from "./NodeSystem";
 
@@ -34,6 +35,43 @@ export function careNotes(p: { kernel_or_firmware?: boolean; migrates_data?: boo
   if (p.kernel_or_firmware) notes.push("a kernel or firmware package: it changes how the node starts");
   if (p.migrates_data) notes.push("it changes its stored data when it upgrades, and going back does not undo that");
   return notes;
+}
+
+/** Who holds a restore point, in words: "rollout:12" is rollout 12. */
+export function heldByText(by?: string): string {
+  if (!by) return "held";
+  const m = /^rollout:(.+)$/.exec(by);
+  return m ? `held by rollout ${m[1]}` : `held by ${by}`;
+}
+
+/** Letting go of a held restore point, or removing one. A rollout that may still need it asks the person first, on the page. */
+function ChangePanel({ nodeId, point }: { nodeId: number; point: RestorePoint }) {
+  const change = useChangeRestorePoint(nodeId);
+  const [asking, setAsking] = useState<"unpin" | "delete" | null>(null);
+  const err = change.error;
+  const needsConfirm = err instanceof ApiError && err.needsConfirm;
+  const run = (action: "unpin" | "delete", confirm = false) => {
+    setAsking(action);
+    change.mutate({ ref: point.ref, action, confirm }, { onSuccess: () => setAsking(null) });
+  };
+  return (
+    <div className="mt-2 space-y-2">
+      <div className="flex flex-wrap gap-2">
+        {point.pinned && <Button variant="outline" disabled={change.isPending} onClick={() => run("unpin")}>Let go of it</Button>}
+        <Button variant="outline" disabled={change.isPending} onClick={() => run("delete")}>Delete this restore point</Button>
+      </div>
+      {needsConfirm && asking && (
+        <div className="space-y-2 rounded-lg bg-amber-950/30 p-3 text-sm text-amber-200 ring-1 ring-inset ring-amber-700/50">
+          <p>{err.message}</p>
+          <div className="flex gap-2">
+            <Button disabled={change.isPending} onClick={() => run(asking, true)}>{asking === "delete" ? "Delete it anyway" : "Let go of it anyway"}</Button>
+            <Button variant="outline" onClick={() => { setAsking(null); change.reset(); }}>Cancel</Button>
+          </div>
+        </div>
+      )}
+      {err && !needsConfirm && <ErrorState error={err} />}
+    </div>
+  );
 }
 
 function Notes({ p }: { p: { kernel_or_firmware?: boolean; migrates_data?: boolean } }) {
@@ -76,7 +114,7 @@ function SavePanel({ nodeId, supported }: { nodeId: number; supported: boolean }
     <div className="space-y-2">
       <p className="text-sm text-slate-400">
         Save a restore point before upgrading: it records the versions installed now and keeps a copy of each old package where it can,
-        so the packages can be put back. The node keeps the newest two (plus any a rollout is holding). Saving can take a few minutes.
+        so the packages can be put back. The node keeps the newest two (plus any a rollout is holding, which count towards the size limit). Saving can take a few minutes.
       </p>
       <div className="flex flex-wrap items-center gap-3">
         <Button disabled={!supported || running} onClick={() => save.mutate(undefined)}>{running ? "Saving…" : "Save a restore point"}</Button>
@@ -113,7 +151,7 @@ export function RestorePointView({ nodeId, point }: { nodeId: number; point: Res
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="font-mono text-slate-100">{point.ref}</span>
         <span className="text-slate-400">{fmtTime(point.created_at)}{point.bytes ? ` · ${fmtBytes(point.bytes)} kept` : ""} · {point.entries.length} package{point.entries.length === 1 ? "" : "s"}</span>
-        {point.pinned && <StatusBadge status="provisioning" label="held by a rollout" />}
+        {point.pinned && <StatusBadge status="provisioning" label={heldByText(point.pinned_by)} />}
       </div>
       <ul className="mt-2 space-y-1 text-sm">
         {point.entries.map((e) => (
@@ -137,6 +175,7 @@ export function RestorePointView({ nodeId, point }: { nodeId: number; point: Res
           <Button variant="outline" disabled={running || names.length === 0} onClick={review}>Review going back</Button>
         </div>
       )}
+      <ChangePanel nodeId={nodeId} point={point} />
       {preview.error && <ErrorState error={preview.error} />}
       {start.error && <ErrorState error={start.error} />}
       {plan && (
