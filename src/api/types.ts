@@ -301,7 +301,20 @@ export interface NetworkMap { nodes: NetNode[]; segments: NetSegment[]; devices:
   /** The virtual layer. Older controllers don't send these. */
   overlays?: NetOverlay[];
   clusters?: NetCluster[];
+  /** Machines that run virtual machines and containers, from the Proxmox integration. Older controllers don't send these. */
+  hypervisors?: NetHypervisor[];
+  proxmox?: { connected: boolean; error?: string; partial?: boolean };
 }
+export interface NetHostBridge { name: string; type: string; cidr?: string; gateway?: string; ports: string[]; vlan_aware?: boolean; vlan_id?: number; segment?: string }
+export interface NetGuestNIC { name: string; model?: string; mac?: string; bridge?: string; vlan?: number; ip?: string; segment?: string }
+export interface NetGuest {
+  vmid: number; name: string; kind: "vm" | "ct"; status: string; template?: boolean; cpus?: number; memory_bytes?: number;
+  node_id?: number; match?: "mac" | "ip" | "name"; nics_known: boolean; nics: NetGuestNIC[];
+}
+export interface NetHypervisor { id: string; kind: "proxmox"; name: string; status: string; ip?: string; node_id?: number; bridges: NetHostBridge[]; guests: NetGuest[] }
+export interface ProxmoxStatus { url: string; token_id: string; has_secret: boolean; configured: boolean; pinned: boolean; fingerprint?: string; warning?: string }
+export interface ProxmoxCert { fingerprint: string; subject: string; issuer: string; not_after: string; self_signed: boolean; trusted: boolean }
+export interface ProxmoxTest { ok: boolean; hosts: number; summary: string; partial?: boolean; message?: string }
 export interface NetOverlay { id: string; kind: "vxlan" | "ipip" | "wireguard" | "vpn"; label: string; members: { node_id: number; interface: string; address?: string }[] }
 export interface NetClusterNode { node_id?: number; name: string; role?: string; pod_cidrs: string[]; ready: boolean; pods?: number }
 export interface NetPolicy { namespace: string; name: string; all_pods: boolean; ingress: boolean; egress: boolean; deny_all: boolean }
