@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { api } from "./client";
 import { live, pollInterval, watchNetwork } from "./live";
 import type { NodeSystemResponse } from "@/nodes/system/types";
-import type { AppStatus, CIRunnerStatus, Cluster, ClusterNetwork, FleetMetrics, GPIODevice, JoinRequest, MetricSources, NetworkMap, PiNode, PlannedNode, SystemMetrics } from "./types";
+import type { AppStatus, CIRunnerStatus, Cluster, ClusterNetwork, FleetMetrics, GPIODevice, NodeHistory, JoinRequest, MetricSources, NetworkMap, PiNode, PlannedNode, SystemMetrics } from "./types";
 
 /** Route params can be NaN/0; don't fire requests for those. */
 export const valid = (id: number) => Number.isInteger(id) && id > 0;
@@ -713,6 +713,16 @@ export const useFleetMetrics = (seconds: number, enabled: boolean) =>
     queryFn: () => api.get<FleetMetrics>(`/observe/metrics?seconds=${seconds}`),
     enabled,
     refetchInterval: 5000,
+    retry: 1,
+  });
+
+/** The controller's own history for one node. Operators only; refreshes each minute, the spacing of samples. */
+export const useNodeHistory = (nodeId: number, seconds: number, enabled = true) =>
+  useQuery({
+    queryKey: ["nodes", nodeId, "history", seconds],
+    queryFn: () => api.get<NodeHistory>(`/nodes/${nodeId}/metrics/history?seconds=${seconds}`),
+    enabled: enabled && valid(nodeId),
+    refetchInterval: 60_000,
     retry: 1,
   });
 

@@ -262,6 +262,14 @@ export interface HostMetrics {
   net_out?: MetricSeries;
   error?: string;
 }
+/** The controller's own in-memory history of one node (GET /nodes/{id}/metrics/history). Lost when the controller restarts. */
+export interface NodeHistory {
+  /** When the controller began collecting; nothing older exists. */
+  since: string;
+  interval_seconds: number;
+  /** cpu, memory, disk (percent), temp (°C), load1, net_in and net_out (bytes per second). A series with no data is absent. */
+  series: Partial<Record<"cpu" | "memory" | "disk" | "temp" | "load1" | "net_in" | "net_out", MetricPoint[]>>;
+}
 export interface FleetMetrics { source: string; range_seconds: number; hosts: HostMetrics[]; }
 export interface MetricSources { netdata_url: string; }
 
