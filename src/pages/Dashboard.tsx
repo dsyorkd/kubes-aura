@@ -1,12 +1,14 @@
 import { Link } from "react-router-dom";
+import type { PiNode } from "@/api/types";
 import { useAuth } from "@/auth/AuthContext";
 import { useClusters, useMetrics, useNodes } from "@/api/hooks";
 import { TerminalHero } from "@/components/TerminalHero";
 import { Sparkline } from "@/components/Sparkline";
 import { ago, useFleetHistory } from "@/observability/history";
 import { TOOLS, loadSaved } from "@/observability/integrations";
-import { Card, ErrorState, LinkButton, Loading, NodeStatusBadge, Stat, fmtBytes } from "@/components/ui";
-import { justStarting, needsAttention } from "@/lib/fleetState";
+import { Card, ErrorState, LinkButton, Loading, NodeStatusBadge, fmtBytes } from "@/components/ui";
+import { justStarting, needsAttention, statusCounts } from "@/lib/fleetState";
+import { Donut, Gauge, StatCard, percentOf } from "@/components/display";
 
 
 export default function Dashboard() {
@@ -21,7 +23,8 @@ export default function Dashboard() {
 
   const list = nodes.data?.nodes ?? [];
   const ready = list.filter((n) => n.status === "ready").length;
-  const attention = needsAttention(list);
+  const attention = needsAttention(list).filter((n) => n.status !== "provisioning"); // starting nodes are not faults
+  const counts = statusCounts(list);
   const uptime = metrics.data ? `${Math.floor(metrics.data.uptime_seconds / 3600)}h` : "–";
 
   if (list.length === 0 && (clusters.data?.clusters ?? []).length === 0) {
@@ -61,15 +64,15 @@ export default function Dashboard() {
         </Card>
       )}
       <TerminalHero nodes={list} clusters={clusters.data?.total ?? 0} />
-      <Card>
-        <dl className="grid grid-cols-2 gap-6 md:grid-cols-4">
-          <Stat label="Nodes" value={nodes.data?.total ?? 0} />
-          <Stat label="Ready" value={`${ready}/${list.length}`} />
-          <Stat label="Clusters" value={clusters.data?.total ?? 0} />
-          <Stat label="Controller uptime" value={uptime} />
-        </dl>
-      </Card>
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+        <StatCard label="Nodes" value={nodes.data?.total ?? 0} />
+        <StatCard label="Ready" value={`${ready}/${list.length}`} tone={counts.attention > 0 ? "warn" : "ok"}
+          hint={counts.attention > 0 ? `${counts.attention} need a look` : counts.starting > 0 ? `${counts.starting} starting` : "all healthy"} />
+        <StatCard label="Clusters" value={clusters.data?.total ?? 0} />
+        <StatCard label="Controller uptime" value={uptime} />
+      </div>
       <Card title="Fleet health" action={<Link className="text-xs hover:underline dark:text-indigo-400" to="/observe">Observe more</Link>}>
+        <FleetDonut nodes={list} />
         <div className="dark:text-indigo-400"><Sparkline values={history.map((h) => h.ready)} label="Ready nodes since you opened this page" /></div>
         <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {list.map((n) => (
@@ -99,7 +102,10 @@ export default function Dashboard() {
         <Card title="Controller">
           {metrics.data ? (
             <dl className="grid grid-cols-2 gap-4 text-sm">
-              <div><dt className="text-slate-500">Memory in use</dt><dd>{fmtBytes(metrics.data.memory_alloc)}</dd></div>
+              <div className="col-span-2 flex items-center gap-4">
+                <Gauge label="Memory in use" tone="info" value={percentOf(metrics.data.memory_alloc, metrics.data.memory_sys)} text={fmtBytes(metrics.data.memory_alloc)} />
+                <span className="text-xs text-slate-500">of {fmtBytes(metrics.data.memory_sys)} the controller has taken from the system</span>
+              </div>
               <div><dt className="text-slate-500">Goroutines</dt><dd>{metrics.data.goroutines_count}</dd></div>
             </dl>
           ) : <p className="text-sm text-slate-500">Metrics unavailable.</p>}
@@ -128,5 +134,20 @@ function ConnectedTools() {
         </div>
       )}
     </Card>
+  );
+}
+
+/** Nodes by state as a ring, so a glance shows how many are working, starting or need a look. */
+function FleetDonut({ nodes }: { nodes: PiNode[] }) {
+  const c = statusCounts(nodes);
+  return (
+    <div className="mb-4">
+      <Donut label="Nodes by state" centre={`${c.ready}/${nodes.length}`} slices={[
+        { label: "ready", value: c.ready, tone: "ok" },
+        { label: "starting", value: c.starting, tone: "info" },
+        { label: "available", value: c.available, tone: "muted" },
+        { label: "need a look", value: c.attention, tone: "bad" },
+      ]} />
+    </div>
   );
 }

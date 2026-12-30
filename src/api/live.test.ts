@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 class FakeSocket {
   static last: FakeSocket;
   sent: string[] = [];
+  readyState = 1;
   onopen: (() => void) | null = null;
   onmessage: ((e: { data: string }) => void) | null = null;
   onclose: (() => void) | null = null;
@@ -86,5 +87,48 @@ describe("live updates", () => {
 
     stop();
     expect(live.connected).toBe(false);
+  });
+
+  it("asks for network events only while a Network page is open, and again after a reconnect", async () => {
+    const { session } = await import("./client");
+    const { startLiveUpdates, watchNetwork, keysForTopic } = await import("./live");
+    session.set({ access_token: "tok", refresh_token: "r", token_type: "Bearer", expires_in: 900,
+      user: { id: 1, username: "a", role: "admin", disabled: false } });
+    expect(keysForTopic("network")).toEqual([["network", "map"]]);
+
+    const stop = startLiveUpdates(new QueryClient());
+    await vi.waitFor(() => expect(FakeSocket.last).toBeDefined());
+    const ws = FakeSocket.last;
+    ws.onopen?.();
+    expect(JSON.parse(ws.sent[0]).payload.topics).toEqual(["nodes", "clusters", "gpio"]); // other pages cost nothing
+
+    const leave = watchNetwork();
+    const second = watchNetwork(); // two components, one subscription
+    expect(ws.sent.map((m) => JSON.parse(m)).filter((m) => m.payload.topics[0] === "network")).toHaveLength(1);
+    expect(JSON.parse(ws.sent[1])).toMatchObject({ type: "subscribe", payload: { topics: ["network"] } });
+    leave();
+    leave(); // leaving twice must not unsubscribe the other watcher
+    expect(ws.sent).toHaveLength(2);
+    second();
+    expect(JSON.parse(ws.sent[2])).toMatchObject({ type: "unsubscribe", payload: { topics: ["network"] } });
+
+    const third = watchNetwork();
+    ws.onclose?.(); // connection lost while the page is open
+    third();
+    stop();
+  });
+
+  it("subscribes to network from the start when the page was already open", async () => {
+    const { session } = await import("./client");
+    const { startLiveUpdates, watchNetwork } = await import("./live");
+    session.set({ access_token: "tok", refresh_token: "r", token_type: "Bearer", expires_in: 900,
+      user: { id: 1, username: "a", role: "admin", disabled: false } });
+    const leave = watchNetwork();
+    const stop = startLiveUpdates(new QueryClient());
+    await vi.waitFor(() => expect(FakeSocket.last).toBeDefined());
+    FakeSocket.last.onopen?.();
+    expect(JSON.parse(FakeSocket.last.sent[0]).payload.topics).toEqual(["nodes", "clusters", "gpio", "network"]);
+    leave();
+    stop();
   });
 });

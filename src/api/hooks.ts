@@ -1,6 +1,7 @@
+import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api } from "./client";
-import { pollInterval } from "./live";
+import { live, pollInterval, watchNetwork } from "./live";
 import type { NodeSystemResponse } from "@/nodes/system/types";
 import type { AppStatus, CIRunnerStatus, Cluster, ClusterNetwork, FleetMetrics, GPIODevice, JoinRequest, MetricSources, NetworkMap, PiNode, PlannedNode, SystemMetrics } from "./types";
 
@@ -716,8 +717,11 @@ export const useFleetMetrics = (seconds: number, enabled: boolean) =>
   });
 
 /** Discovered network: subnets/VLANs, inferred routers and which nodes sit where. */
-export const useNetworkMap = () =>
-  useQuery({ queryKey: ["network", "map"], queryFn: () => api.get<NetworkMap>("/network/map"), refetchInterval: 30000 });
+export const useNetworkMap = () => {
+  // While the socket delivers network.changed, polling is only a safety net.
+  useEffect(() => watchNetwork(), []);
+  return useQuery({ queryKey: ["network", "map"], queryFn: () => api.get<NetworkMap>("/network/map"), refetchInterval: () => (live.connected ? 120_000 : 30_000) });
+};
 
 export interface PowerPlan { action: "reboot" | "shutdown"; hostname: string; refused?: string; warnings: string[]; comes_back: "yes" | "no" | "unknown"; comes_back_detail: string; needs_hostname: boolean; trial?: boolean; digest: string }
 export interface PowerRequest { action: "reboot" | "shutdown"; confirm_hostname?: string; acknowledge?: boolean; plan_digest?: string; trial?: boolean }

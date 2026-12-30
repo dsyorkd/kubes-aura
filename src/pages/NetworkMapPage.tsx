@@ -3,10 +3,11 @@ import { useMemo, useRef, useState, type DragEvent, type PointerEvent } from "re
 import { Pencil, Trash2 } from "lucide-react";
 import { useNetworkMap } from "@/api/hooks";
 import type { NetObject } from "@/api/types";
+import { clusterLines, layoutVirtual, overlayColour, overlayLines, virtualMembership } from "@/network/virtual";
 import { useAuth } from "@/auth/AuthContext";
 import { Button, Card, ErrorState, Loading } from "@/components/ui";
 import { layoutNetwork } from "@/network/layout";
-import { DevicePanel, deviceTitle, NodePanel, primaryAddress, SegmentPanel, segmentLabel } from "@/network/panels";
+import { ClusterPanel, DevicePanel, deviceTitle, NodePanel, NodeVirtual, OverlayPanel, primaryAddress, SegmentPanel, segmentLabel } from "@/network/panels";
 import { fetchNetObjects, useNetObjectMutations, useNetObjects } from "@/network/hooks";
 import { keyPick } from "@/network/keyPick";
 import { moveFailureMessage, sendInOrder } from "@/network/moves";
@@ -15,7 +16,7 @@ import { hitGroup, isGroup, KINDS, proposedCount, summary, type ToolItem } from 
 import Toolbox, { DRAG_TYPE } from "@/network/Toolbox";
 import UnifiCard from "@/network/UnifiCard";
 
-type Selection = { type: "node"; id: number } | { type: "segment"; id: string } | { type: "device"; id: string } | { type: "object"; id: number } | null;
+type Selection = { type: "cluster"; id: number } | { type: "overlay"; id: string } | { type: "node"; id: number } | { type: "segment"; id: string } | { type: "device"; id: string } | { type: "object"; id: number } | null;
 type Drag = { id: number; mode: "move" | "resize"; sx: number; sy: number; dx: number; dy: number };
 type Pending = ModalTarget & { x: number; y: number };
 
@@ -31,18 +32,23 @@ export default function NetworkMapPage() {
   const [sel, setSel] = useState<Selection>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
+  const [layers, setLayers] = useState({ clusters: true, overlays: true });
   const svgRef = useRef<SVGSVGElement>(null);
   // Pointer capture sends the click that ends a drag to the svg; it must not clear the selection.
   const swallowClick = useRef(false);
   const layout = useMemo(() => (data ? layoutNetwork(data) : null), [data]);
+  const virt = useMemo(() => (data && layout ? layoutVirtual(data, layout.height + 28, layout.width) : null), [data, layout]);
 
   if (isLoading) return <Loading />;
   if (error) return <ErrorState error={error} />;
-  if (!data || !layout) return null;
+  if (!data || !layout || !virt) return null;
 
   const editing = edit && canEdit;
   const proposed = proposedCount(objects);
-  const bottom = Math.max(layout.height, ...objects.map((o) => o.y + o.h)) + (editing ? 260 : 24);
+  const bands = layers.clusters ? virt.clusters : [];
+  const contentBottom = bands.length ? virt.height : layout.height;
+  const overlays = data.overlays ?? [];
+  const bottom = Math.max(contentBottom, ...objects.map((o) => o.y + o.h)) + (editing ? 260 : 24);
 
   // Where an object is drawn, including the part of a drag still in flight.
   const place = (o: NetObject) => {
@@ -60,7 +66,7 @@ export default function NetworkMapPage() {
   function startAdd(item: ToolItem, at?: { x: number; y: number }) {
     const k = KINDS[item.kind];
     const x = at?.x ?? 40 + (objects.length % 3) * 320;
-    const y = at?.y ?? layout!.height + 30 + Math.floor(objects.length / 3) * 170;
+    const y = at?.y ?? contentBottom + 30 + Math.floor(objects.length / 3) * 170;
     const parent = hitGroup(objects, x, y);
     setPending({ item, parentId: parent?.id, x: k.group ? x : x - k.w / 2, y: k.group ? y : y - k.h / 2 });
   }
@@ -139,6 +145,11 @@ export default function NetworkMapPage() {
   const node = sel?.type === "node" ? data.nodes.find((n) => n.id === sel.id) : undefined;
   const segment = sel?.type === "segment" ? data.segments.find((s) => s.id === sel.id) : undefined;
   const device = sel?.type === "device" ? data.devices.find((d) => d.id === sel.id) : undefined;
+  const cluster = sel?.type === "cluster" ? (data.clusters ?? []).find((c) => c.id === sel.id) : undefined;
+  const overlay = sel?.type === "overlay" ? overlays.find((o) => o.id === sel.id) : undefined;
+  const nodeName = (id: number) => data.nodes.find((n) => n.id === id)?.name ?? `node ${id}`;
+  const clusterNodeIds = new Set(cluster ? cluster.nodes.flatMap((n) => (n.node_id !== undefined ? [n.node_id] : [])) : []);
+  const overlayNodeIds = new Set(overlay ? overlay.members.map((m) => m.node_id) : []);
   const object = sel?.type === "object" ? objects.find((o) => o.id === sel.id) : undefined;
   const groups = objects.filter((o) => isGroup(o.kind));
   const chips = objects.filter((o) => !isGroup(o.kind));
@@ -158,6 +169,26 @@ export default function NetworkMapPage() {
           {canEdit && <Button variant={editing ? "default" : "outline"} onClick={() => setEdit(!edit)}>{editing ? "Done editing" : "Edit"}</Button>}
         </div>
       </div>
+      {((data.clusters ?? []).length > 0 || overlays.length > 0) && (
+        <div className="flex flex-wrap items-center gap-2 text-sm" aria-label="Layers">
+          <span className="text-slate-400">Layers</span>
+          <span className="rounded-full bg-slate-800 px-3 py-1 text-slate-300">Physical</span>
+          {(data.clusters ?? []).length > 0 && (
+            <button type="button" aria-pressed={layers.clusters} onClick={() => setLayers({ ...layers, clusters: !layers.clusters })}
+              className={`rounded-full px-3 py-1 ring-1 ring-inset ${layers.clusters ? "bg-teal-400/10 text-teal-200 ring-teal-400/40" : "text-slate-500 ring-slate-700"}`}>Clusters</button>
+          )}
+          {overlays.length > 0 && (
+            <button type="button" aria-pressed={layers.overlays} onClick={() => setLayers({ ...layers, overlays: !layers.overlays })}
+              className={`rounded-full px-3 py-1 ring-1 ring-inset ${layers.overlays ? "bg-fuchsia-400/10 text-fuchsia-200 ring-fuchsia-400/40" : "text-slate-500 ring-slate-700"}`}>Tunnels</button>
+          )}
+          {layers.overlays && overlays.map((o) => (
+            <button key={o.id} type="button" onClick={() => setSel({ type: "overlay", id: o.id })}
+              className="flex items-center gap-1.5 rounded-full px-3 py-1 text-slate-200 ring-1 ring-inset ring-slate-700 hover:bg-slate-800">
+              <span className="h-2.5 w-2.5 rounded-full" style={{ background: overlayColour(o, overlays) }} />{o.label} <span className="text-slate-500">{o.members.length}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <div className={editing ? "grid gap-4 lg:grid-cols-[210px_1fr_290px]" : "grid gap-4 lg:grid-cols-[1fr_300px]"}>
         {editing && <Card title="Toolbox" className="max-h-[80vh] overflow-y-auto"><Toolbox onPick={(i) => startAdd(i)} /></Card>}
         <Card className="overflow-x-auto">
@@ -176,6 +207,29 @@ export default function NetworkMapPage() {
                   </g>
                 );
               })}
+              {bands.map((band) => {
+                const picked = sel?.type === "cluster" && sel.id === band.cluster.id;
+                return (
+                  <g key={band.cluster.id} onClick={(e) => { e.stopPropagation(); setSel({ type: "cluster", id: band.cluster.id }); }} className="cursor-pointer">
+                    <rect x={band.box.x} y={band.box.y} width={band.box.w} height={band.box.h} rx={12} fill="#2dd4bf" fillOpacity={picked ? 0.12 : 0.05} stroke="#2dd4bf" strokeOpacity={0.55} />
+                    <text x={band.box.x + 14} y={band.box.y + 22} fill="#5eead4" fontSize={12}>⎈ {band.title}{band.cluster.error ? " · can't read it" : ""}</text>
+                    <text x={band.box.x + band.box.w - 14} y={band.box.y + 22} textAnchor="end" fill="#8089b0" fontSize={11}>{[band.cluster.pod_cidr && `pods ${band.cluster.pod_cidr}`, band.cluster.service_cidr && `services ${band.cluster.service_cidr}`].filter(Boolean).join(" · ")}</text>
+                    {band.chips.map((c) => (
+                      <g key={c.key}>
+                        <rect x={c.box.x} y={c.box.y} width={c.box.w} height={c.box.h} rx={8} fill="#0f1226" stroke={c.kind === "node" ? "#2dd4bf" : c.kind === "ingress" ? "#e879f9" : "#38bdf8"} strokeOpacity={0.6} opacity={c.kind === "node" && c.ready === false ? 0.6 : 1} />
+                        <text x={c.box.x + 10} y={c.box.y + 18} fill="#e4e8fb" fontSize={12}>{c.label}</text>
+                        <text x={c.box.x + 10} y={c.box.y + 34} fill="#8089b0" fontSize={10}>{c.sub}</text>
+                      </g>
+                    ))}
+                  </g>
+                );
+              })}
+              {cluster && bands.filter((b) => b.cluster.id === cluster.id).flatMap((b) => clusterLines(b, layout.nodes)).map((l) => (
+                <line key={l.key} x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} stroke="#2dd4bf" strokeWidth={1.5} strokeDasharray="4 4" />
+              ))}
+              {layers.overlays && overlay && overlayLines(overlay, layout.nodes).map((l) => (
+                <line key={l.key} x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} stroke={overlayColour(overlay, overlays)} strokeWidth={2} strokeDasharray="6 4" />
+              ))}
               {groups.map((o0) => {
                 const o = place(o0);
                 const k = KINDS[o.kind];
@@ -217,9 +271,12 @@ export default function NetworkMapPage() {
               {data.nodes.map((n) => {
                 const b = layout.nodes[n.id];
                 const picked = sel?.type === "node" && sel.id === n.id;
+                const ringed = clusterNodeIds.has(n.id) || overlayNodeIds.has(n.id);
+                const dots = layers.overlays ? overlays.filter((o) => o.members.some((m) => m.node_id === n.id)) : [];
                 return (
                   <g key={n.id} onClick={(e) => { e.stopPropagation(); setSel({ type: "node", id: n.id }); }} {...keyPick(() => setSel({ type: "node", id: n.id }), n.name)} className="cursor-pointer" opacity={n.reachable ? 1 : 0.55}>
-                    <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={10} fill="#0f1226" stroke={picked ? "#22d3ee" : "#2a3050"} strokeWidth={picked ? 2 : 1} />
+                    <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={10} fill="#0f1226" stroke={picked ? "#22d3ee" : ringed ? "#2dd4bf" : "#2a3050"} strokeWidth={picked || ringed ? 2 : 1} />
+                    {dots.map((o, i) => <circle key={o.id} cx={b.x + b.w - 12 - i * 12} cy={b.y + b.h - 12} r={4.5} fill={overlayColour(o, overlays)}><title>{o.label}</title></circle>)}
                     <circle cx={b.x + 14} cy={b.y + 18} r={4} fill={n.reachable ? "#34d399" : "#64748b"} />
                     <text x={b.x + 26} y={b.y + 22} fill="#e4e8fb" fontSize={13}>{n.name}</text>
                     <text x={b.x + 14} y={b.y + 42} fill="#8089b0" fontSize={11}>{n.reachable ? primaryAddress(n) : "agent not answering"}</text>
@@ -244,8 +301,8 @@ export default function NetworkMapPage() {
             </svg>
           </div>
         </Card>
-        <Card title={node ? node.name : segment ? segmentLabel(segment) : device ? deviceTitle(device) : object ? object.name : "Details"}>
-          {node ? <NodePanel node={node} /> : segment ? <SegmentPanel seg={segment} count={data.links.filter((l) => l.to === segment.id && l.from.startsWith("node:")).length} /> : device ? <DevicePanel device={device} /> : object ? (
+        <Card title={cluster ? cluster.name : overlay ? overlay.label : node ? node.name : segment ? segmentLabel(segment) : device ? deviceTitle(device) : object ? object.name : "Details"}>
+          {cluster ? <ClusterPanel cluster={cluster} /> : overlay ? <OverlayPanel overlay={overlay} nodeName={nodeName} /> : node ? <><NodePanel node={node} /><div className="mt-3"><NodeVirtual {...virtualMembership(data, node.id)} /></div></> : segment ? <SegmentPanel seg={segment} count={data.links.filter((l) => l.to === segment.id && l.from.startsWith("node:")).length} /> : device ? <DevicePanel device={device} /> : object ? (
             <ObjectPanel o={object} canEdit={editing}
               onEdit={() => setPending({ item: { kind: object.kind, label: KINDS[object.kind].label, type: String(object.config.type ?? object.config.app ?? "") }, existing: object, x: object.x, y: object.y })}
               onDelete={() => { m.remove.mutate(object.id); setSel(null); }} />
