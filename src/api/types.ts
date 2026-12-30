@@ -303,12 +303,13 @@ export interface NetworkMap { nodes: NetNode[]; segments: NetSegment[]; devices:
   clusters?: NetCluster[];
 }
 export interface NetOverlay { id: string; kind: "vxlan" | "ipip" | "wireguard" | "vpn"; label: string; members: { node_id: number; interface: string; address?: string }[] }
-export interface NetClusterNode { node_id?: number; name: string; role?: string; pod_cidrs: string[]; ready: boolean }
+export interface NetClusterNode { node_id?: number; name: string; role?: string; pod_cidrs: string[]; ready: boolean; pods?: number }
+export interface NetPolicy { namespace: string; name: string; all_pods: boolean; ingress: boolean; egress: boolean; deny_all: boolean }
 export interface NetExposedService { name: string; namespace: string; type: string; cluster_ip: string; external_ips: string[]; ports: string[] }
 export interface NetIngress { name: string; namespace: string; class?: string; hosts: string[]; addresses: string[]; services: string[] }
 export interface NetCluster {
   id: number; name: string; status: string; cni: string; flannel_backend?: string; pod_cidr?: string; service_cidr?: string;
-  reachable: boolean; error?: string; nodes: NetClusterNode[]; exposed: NetExposedService[]; service_count: number; ingresses: NetIngress[]; policy_count: number;
+  reachable: boolean; error?: string; nodes: NetClusterNode[]; exposed: NetExposedService[]; service_count: number; ingresses: NetIngress[]; policy_count: number; policies?: NetPolicy[]; denies_by_default?: string[];
 }
 export interface UnifiStatus { url: string; has_key: boolean; insecure_tls: boolean; configured: boolean; allow_changes: boolean; pinned?: boolean; fingerprint?: string; warning?: string }
 export interface UnifiTest { ok: boolean; site: string; devices: number; networks: number }
@@ -361,3 +362,9 @@ export interface CertRequest {
   decided_at?: string;
   decided_by?: string;
 }
+
+/** A kind of object a cluster serves (what kubectl calls a resource). */
+export interface KubeResourceRef { group: string; version: string; resource: string }
+export interface KubeResourceType extends KubeResourceRef { kind: string; namespaced: boolean; verbs: string[] }
+export interface KubeObject { name: string; namespace?: string; labels?: Record<string, string>; created_at: string }
+export interface KubeEvent { type: string; reason: string; message: string; object: string; count: number; last_seen: string; namespace: string }

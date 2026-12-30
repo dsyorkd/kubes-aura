@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { NetCluster, NetOverlay, NetworkMap } from "@/api/types";
-import { clusterLines, clusterTitle, layoutVirtual, overlayLines, virtualMembership } from "./virtual";
+import type { NetNode } from "@/api/types";
+import { clusterLines, clusterTitle, hostNetworks, layoutVirtual, overlayLines, virtualMembership } from "./virtual";
 
 const cluster = (over: Partial<NetCluster> = {}): NetCluster => ({
   id: 1, name: "lab", status: "active", cni: "flannel", flannel_backend: "vxlan", pod_cidr: "10.42.0.0/16", service_cidr: "10.43.0.0/16",
@@ -62,5 +63,22 @@ describe("lines and membership", () => {
     expect(virtualMembership(m, 4).overlays).toHaveLength(1);
     expect(virtualMembership(m, 5)).toEqual({ clusters: [], overlays: [] });
     expect(virtualMembership(map(), 4)).toEqual({ clusters: [], overlays: [] });
+  });
+});
+
+describe("hostNetworks", () => {
+  const ifc = (name: string, addr: string[] | null, up = true) => ({ name, mac: "", mtu: 1500, up, addresses: addr as string[], kind: "bridge" });
+  const node = (interfaces: NetNode["interfaces"]): NetNode => ({ id: 1, name: "k3s-01", ip_address: "192.168.4.171", status: "ready", reachable: true, interfaces });
+  it("names Docker, libvirt and LXD bridges and ignores pod networks and idle bridges", () => {
+    const got = hostNetworks(node([
+      ifc("docker0", ["172.17.0.1/16"]), ifc("br-1a2b3c4d5e6f", ["172.18.0.1/16"]), ifc("virbr0", ["192.168.122.1/24"]), ifc("lxdbr0", ["10.10.10.1/24"]),
+      ifc("cni0", ["10.42.0.1/24"]), ifc("flannel.1", ["10.42.0.0/32"]), ifc("br0", ["192.168.4.9/24"]),
+      ifc("docker1", ["172.19.0.1/16"], false), ifc("virbr1", null), ifc("virbr2", ["169.254.1.1/16"]),
+    ]));
+    expect(got.map((h) => h.name)).toEqual(["docker0", "br-1a2b3c4d5e6f", "virbr0", "lxdbr0"]);
+    expect(got[2]).toEqual({ name: "virbr0", label: "libvirt virtual machines", cidr: "192.168.122.1/24" });
+  });
+  it("copes with a node that reported no interfaces", () => {
+    expect(hostNetworks(node(undefined as unknown as NetNode["interfaces"]))).toEqual([]);
   });
 });

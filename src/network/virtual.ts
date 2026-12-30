@@ -1,4 +1,4 @@
-import type { NetCluster, NetOverlay, NetworkMap } from "@/api/types";
+import type { NetCluster, NetNode, NetOverlay, NetworkMap } from "@/api/types";
 import type { Box, Line } from "./layout";
 
 const PAD = 16;
@@ -39,7 +39,7 @@ export function layoutVirtual(map: NetworkMap, top: number, width: number): Virt
     c.nodes.forEach((n, i) => {
       chips.push({
         key: `n:${c.id}:${n.name}`, kind: "node", label: clip(n.name, 18), nodeId: n.node_id, ready: n.ready,
-        sub: n.pod_cidrs[0] ?? (c.reachable ? "no pod range" : "not reporting"),
+        sub: [n.pod_cidrs[0] ?? (c.reachable ? "no pod range" : "not reporting"), n.pods !== undefined && c.reachable ? `${n.pods} pod${n.pods === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · "),
         box: { x: PAD * 2 + (i % cols) * (NODE_W + GAP), y: y + HEADER + Math.floor(i / cols) * (CHIP_H + GAP), w: NODE_W, h: CHIP_H },
       });
     });
@@ -101,4 +101,28 @@ export function virtualMembership(map: NetworkMap, nodeId: number) {
     clusters: (map.clusters ?? []).filter((c) => c.nodes.some((n) => n.node_id === nodeId)),
     overlays: (map.overlays ?? []).filter((o) => o.members.some((m) => m.node_id === nodeId)),
   };
+}
+
+export interface HostNetwork { name: string; label: string; cidr: string }
+
+const HOST_RULES: [RegExp, string][] = [
+  [/^docker0$|^br-[0-9a-f]{6,}$/, "Docker containers"],
+  [/^virbr/, "libvirt virtual machines"],
+  [/^lxdbr|^lxcbr/, "LXD containers"],
+  [/^podman/, "Podman containers"],
+];
+
+/**
+ * Networks a node hosts for its own containers and virtual machines: Docker, libvirt, LXD and Podman
+ * bridges that have an address. Pod networks belong to the cluster layer, so CNI devices are left out.
+ * Read from the interfaces the node already reports; nothing extra is collected.
+ */
+export function hostNetworks(node: NetNode): HostNetwork[] {
+  const out: HostNetwork[] = [];
+  for (const i of node.interfaces ?? []) {
+    const rule = HOST_RULES.find(([re]) => re.test(i.name));
+    const cidr = (i.addresses ?? []).find((a) => a.includes(".") && !a.startsWith("169.254."));
+    if (rule && i.up && cidr) out.push({ name: i.name, label: rule[1], cidr });
+  }
+  return out;
 }
