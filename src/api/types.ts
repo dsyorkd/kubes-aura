@@ -42,6 +42,10 @@ export interface PiNode {
   os_version: string;
   kernel_version: string;
   last_seen: string;
+  /** What the controller found when it last probed this node's agent: healthy, upgrading, unreachable or rejected. */
+  agent_state?: string;
+  /** When the controller last got an answer from the agent. */
+  agent_seen_at?: string;
   /** Set when this node's stored agent token could not be read (damaged row or wrong key). */
   secret_unreadable?: boolean;
   created_at: string;
