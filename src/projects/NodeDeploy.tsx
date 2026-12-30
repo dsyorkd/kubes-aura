@@ -42,7 +42,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
   const deploy = useDeployApp();
   const remove = useRemoveApp();
   const [, redraw] = useState(0);
-  const [form, setForm] = useState({ database: "app", user: "app", webPort: "8082", lbPort: "8085", exporterPort: "19100", promPort: "9090", grafanaPort: "3000", reach: "auto" as "auto" | "all" });
+  const [form, setForm] = useState({ database: "app", user: "app", webPort: "8082", lbPort: "8085", exporterPort: "19100", promPort: "9090", grafanaPort: "3000", reach: "auto" as "auto" | "all", memoryLimit: "" });
   const [confirming, setConfirming] = useState(false);
   const [failures, setFailures] = useState<string[]>([]); // every deploy or removal that failed, not just the last
   const addProblem = (m: string) => setFailures((l) => (l.includes(m) ? l : [...l, m]));
@@ -190,6 +190,9 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
         </div>
           </>
         )}
+        <Field label="Memory limit for each app (optional)" hint="Leave empty and each node caps its apps at a share of its own memory. Type 512m or 2g to choose, or none for no limit. Apps that are already running are not changed.">
+          <input className={inputClass} value={form.memoryLimit} placeholder="automatic" onChange={(e) => set({ memoryLimit: e.target.value })} />
+        </Field>
         {monitoring && (
           <Field label="Nodes to watch" hint="Each ticked node gets a node exporter. Untick any you don't want touched.">
             <div className="flex flex-wrap gap-3">

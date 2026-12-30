@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AppStatus, PiNode } from "@/api/types";
 import { PROJECTS, layoutComponents } from "./catalog";
-import { buildProblems, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, removalOrder, settingsFor, siteUrl, webOnlySettings, withoutBindAddress, withoutSetupSettings, type BuildSettings, type NodePart, type PartApp, type Phases } from "./nodeBuild";
+import { buildProblems, memoryLimitProblem, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, removalOrder, settingsFor, siteUrl, webOnlySettings, withoutBindAddress, withoutSetupSettings, type BuildSettings, type NodePart, type PartApp, type Phases } from "./nodeBuild";
 import { planOnNodes } from "./placement";
 
 const GB = 1024 ** 3;
@@ -49,6 +49,21 @@ describe("nextStep", () => {
   it("is done when everything runs, and stops at a failure", () => {
     expect(nextStep(four, ph(Object.fromEntries(four.map((p) => [p.key, "running"])))).kind).toBe("done");
     expect(nextStep(four, ph({ "mariadb-1": "failed" }))).toMatchObject({ kind: "failed", part: { key: "mariadb-1" } });
+  });
+});
+
+describe("memory limit", () => {
+  const db = () => four.find((p) => p.app === "mariadb")!;
+  it("is only sent when the person typed one", () => {
+    expect(settingsFor(db(), four, s)).not.toHaveProperty("memory_limit");
+    expect(settingsFor(db(), four, { ...s, memoryLimit: " 512m " })).toMatchObject({ memory_limit: "512m" });
+    expect(settingsFor(db(), four, { ...s, memoryLimit: "none" })).toMatchObject({ memory_limit: "none" });
+  });
+  it("is checked the way the agent checks it", () => {
+    for (const ok of ["", "512m", "2g", "none"]) expect(memoryLimitProblem(ok)).toBeNull();
+    for (const bad of ["0m", "512", "2G", "1.5g", "-1m", "512 m", "12345678m"]) expect(memoryLimitProblem(bad)).not.toBeNull();
+    expect(buildProblems({ ...s, memoryLimit: "lots" })).toHaveLength(1);
+    expect(settingsFor(db(), four, { ...s, memoryLimit: "lots" })).not.toHaveProperty("memory_limit");
   });
 });
 
