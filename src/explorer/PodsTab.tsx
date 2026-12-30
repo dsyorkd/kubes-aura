@@ -2,10 +2,10 @@ import { useState } from "react";
 import { ScrollText, Trash2 } from "lucide-react";
 import type { KubePod } from "@/api/types";
 import { useAuth } from "@/auth/AuthContext";
-import { Button, Card, CodeBlock, Empty, ErrorState, fmtTime, inputClass, Loading, StatusBadge } from "@/components/ui";
+import { Button, Card, CodeBlock, Empty, ErrorState, fmtBytes, fmtTime, inputClass, Loading, StatusBadge } from "@/components/ui";
 import { DataGrid, StatCard } from "@/components/display";
 import PodDetail from "./PodDetail";
-import { useDeletePod, usePodLogs, usePods } from "./hooks";
+import { useDeletePod, usePodLogs, usePodUsage, usePods } from "./hooks";
 
 /** Pod status words kubectl uses, mapped to the badge colours. */
 export const podTone = (status: string) =>
@@ -18,6 +18,8 @@ export default function PodsTab({ clusterId, namespace }: { clusterId: number; n
   const del = useDeletePod(clusterId);
   const { can } = useAuth();
   const [selected, setSelected] = useState<KubePod | null>(null);
+  const usage = usePodUsage(clusterId, namespace);
+  const used = new Map((usage.data?.items ?? []).map((u) => [`${u.namespace}/${u.name}`, u]));
   const [detail, setDetail] = useState<KubePod | null>(null);
 
   if (pods.isLoading) return <Loading />;
@@ -52,6 +54,10 @@ export default function PodsTab({ clusterId, namespace }: { clusterId: number; n
             { header: "Ready", cell: (p) => p.ready },
             { header: "Restarts", sort: (p) => p.restarts, cell: (p) => p.restarts },
             { header: "Node", cell: (p) => p.node_name || "–" },
+            ...(usage.data?.available ? [
+              { header: "CPU", mono: true, sort: (p: KubePod) => used.get(`${p.namespace}/${p.name}`)?.cpu_millicores ?? -1, cell: (p: KubePod) => { const u = used.get(`${p.namespace}/${p.name}`); return u ? `${u.cpu_millicores}m` : "–"; } },
+              { header: "Memory", mono: true, sort: (p: KubePod) => used.get(`${p.namespace}/${p.name}`)?.memory_bytes ?? -1, cell: (p: KubePod) => { const u = used.get(`${p.namespace}/${p.name}`); return u ? fmtBytes(u.memory_bytes) : "–"; } },
+            ] : []),
             { header: "Age", sort: (p) => p.created_at, cell: (p) => <span className="text-slate-500">{fmtTime(p.created_at)}</span> },
             { header: "", action: true, cell: (p) => can("operator") && (
               <>

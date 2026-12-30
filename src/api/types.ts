@@ -401,3 +401,6 @@ export interface KubeWorkloadDescription extends KubeWorkload {
   strategy: string; updated: number; available: number; rollout: "complete" | "progressing" | "stalled";
   selector: string; conditions: KubeCondition[]; pods: KubePod[]; events: KubeEvent[];
 }
+
+export interface KubeUsage { name: string; namespace?: string; cpu_millicores: number; memory_bytes: number }
+export interface KubeUsageResult { available: boolean; items: KubeUsage[] }

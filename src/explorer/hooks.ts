@@ -3,7 +3,7 @@ import { api } from "@/api/client";
 import { valid } from "@/api/hooks";
 import type {
   AppliedObject, HelmInstall, HelmRelease, KubeEvent, KubeNamespace, KubeObject, KubePod, KubeResourceRef, KubePodDescription, KubeNodeDescription, KubeWorkloadDescription,
-  KubeResourceType, KubeService, KubeWorkload,
+  KubeResourceType, KubeService, KubeUsageResult, KubeWorkload,
 } from "@/api/types";
 
 const REFRESH = 10_000;
@@ -219,3 +219,20 @@ export const useWorkloadDescription = (id: number, kind: string, namespace: stri
 
 /** The cluster's own nodes (not Pi Controller's), for the Nodes tab. */
 export const useKubeNodes = (id: number) => useObjects(id, { group: "", version: "v1", resource: "nodes" }, "");
+
+// Usage is read from metrics-server, which refreshes about every 15 s; the page reads it as often as the other explorer data.
+export const useNodeUsage = (id: number) =>
+  useQuery({
+    queryKey: ["clusters", id, "k8s", "usage", "nodes"],
+    queryFn: () => api.get<{ data: KubeUsageResult }>(`${base(id)}/k8s/metrics/nodes`).then((r) => r.data),
+    enabled: valid(id),
+    refetchInterval: REFRESH,
+  });
+
+export const usePodUsage = (id: number, namespace: string) =>
+  useQuery({
+    queryKey: ["clusters", id, "k8s", "usage", "pods", namespace],
+    queryFn: () => api.get<{ data: KubeUsageResult }>(`${base(id)}/k8s/metrics/pods${qs(namespace)}`).then((r) => r.data),
+    enabled: valid(id),
+    refetchInterval: REFRESH,
+  });
