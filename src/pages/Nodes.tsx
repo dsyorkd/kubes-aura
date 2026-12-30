@@ -1,6 +1,6 @@
 import { useNodes } from "@/api/hooks";
 import { useAuth } from "@/auth/AuthContext";
-import NodeTable from "@/components/NodeTable";
+import NodeGrid from "@/components/NodeGrid";
 import PendingJoinRequests from "@/components/PendingJoinRequests";
 import { Card, LinkButton, ErrorState, Loading } from "@/components/ui";
 
@@ -19,7 +19,7 @@ export default function Nodes() {
         </div>
       </div>
       <PendingJoinRequests />
-      {isLoading ? <Loading /> : error ? <ErrorState error={error} /> : <Card><NodeTable nodes={data?.nodes ?? []} /></Card>}
+      {isLoading ? <Loading /> : error ? <ErrorState error={error} /> : <Card><NodeGrid nodes={data?.nodes ?? []} /></Card>}
     </div>
   );
 }

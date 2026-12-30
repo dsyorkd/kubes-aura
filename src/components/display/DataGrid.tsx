@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { DataTable, Empty, inputClass, type Column } from "../ui";
 
 export interface GridColumn<T> extends Column<T> {
@@ -51,11 +51,16 @@ export function DataGrid<T>({ columns, rows, rowKey, searchText, filters = [], p
   const [desc, setDesc] = useState(false);
   const [page, setPage] = useState(0);
 
-  const options = useMemo(() => filters.map((f) => [...new Set(rows.map(f.pick))].sort()), [filters, rows]);
+  // Callers pass new arrays and functions on every render, so read them through a ref and recompute only when the data
+  // or the person's choices change; otherwise the sort and filter would rerun on every poll.
+  const latest = useRef({ columns, searchText, filters });
+  latest.current = { columns, searchText, filters };
+  const options = useMemo(() => latest.current.filters.map((f) => [...new Set(rows.map(f.pick))].sort()), [rows]);
   const view = useMemo(() => {
-    const found = filterRows(rows, query, searchText, filters.map((f) => [f.pick, picked[f.label] ?? ""]));
-    return sortRows(found, sortable.find((c) => c.header === sortBy)?.sort, desc);
-  }, [rows, query, searchText, filters, picked, sortable, sortBy, desc]);
+    const { columns: cols, searchText: text, filters: fs } = latest.current;
+    const found = filterRows(rows, query, text, fs.map((f) => [f.pick, picked[f.label] ?? ""]));
+    return sortRows(found, cols.find((c) => c.sort && c.header === sortBy)?.sort, desc);
+  }, [rows, query, picked, sortBy, desc]);
   const shown = pageOf(view, page, pageSize);
   const showBar = !!searchText || filters.length > 0 || sortable.length > 0;
   const reset = <V,>(set: (v: V) => void) => (v: V) => { set(v); setPage(0); };
@@ -79,7 +84,7 @@ export function DataGrid<T>({ columns, rows, rowKey, searchText, filters = [], p
               <button type="button" aria-pressed={desc} aria-label="Reverse order" onClick={() => setDesc(!desc)} className="rounded-lg border border-slate-600 px-2 py-2 text-xs text-slate-300">{desc ? "Z–A" : "A–Z"}</button>
             </>
           )}
-          <span className="ml-auto text-xs text-slate-500">{view.length} of {rows.length}</span>
+          <span className="ml-auto text-xs text-slate-400">{view.length} of {rows.length}</span>
         </div>
       )}
       {view.length === 0 ? <Empty>{empty}</Empty> : <DataTable columns={columns} rows={shown.rows} rowKey={rowKey} />}
