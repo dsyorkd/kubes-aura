@@ -1,8 +1,8 @@
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import type { NetNode } from "@/api/types";
-import { DevicePanel, deviceTitle, NodePanel, primaryAddress, segmentLabel } from "./panels";
+import type { NetCluster, NetNode } from "@/api/types";
+import { ClusterPanel, DevicePanel, deviceTitle, NodePanel, NodeVirtual, OverlayPanel, primaryAddress, segmentLabel } from "./panels";
 
 // The controller sends `null` for a list that is empty in Go (an interface with
 // no address, a node with no DNS servers). Selecting such a node used to blank the page.
@@ -48,5 +48,30 @@ describe("UniFi details", () => {
   it("puts the UniFi network name in the segment label", () => {
     expect(segmentLabel({ id: "a", kind: "vlan", cidr: "10.0.20.0/24", vlan_id: 20, name: "IoT" })).toBe("IoT · VLAN 20 · 10.0.20.0/24");
     expect(segmentLabel({ id: "a", kind: "lan", cidr: "10.0.0.0/24" })).toBe("LAN · 10.0.0.0/24");
+  });
+});
+
+describe("virtual layer panels", () => {
+  const c: NetCluster = {
+    id: 3, name: "lab", status: "active", cni: "flannel", flannel_backend: "vxlan", pod_cidr: "10.42.0.0/16", service_cidr: "10.43.0.0/16", reachable: true,
+    nodes: [], exposed: [{ name: "web", namespace: "shop", type: "LoadBalancer", cluster_ip: "10.43.0.9", external_ips: ["192.168.4.200"], ports: ["80/TCP"] }],
+    service_count: 1, ingresses: [{ name: "shop", namespace: "shop", hosts: ["shop.lab"], addresses: [], services: ["web"] }], policy_count: 1,
+  };
+  it("shows a cluster's ranges, what it exposes and a lesson", () => {
+    const html = renderToString(<MemoryRouter><ClusterPanel cluster={c} /></MemoryRouter>);
+    for (const want of ["10.42.0.0/16", "10.43.0.0/16", "192.168.4.200", "shop.lab", "Policies", "Learn:"]) expect(html).toContain(want);
+  });
+  it("says when it could not read the cluster", () => {
+    const html = renderToString(<MemoryRouter><ClusterPanel cluster={{ ...c, reachable: false, error: "The cluster's Kubernetes API is unreachable" }} /></MemoryRouter>);
+    expect(html).toContain("unreachable");
+  });
+  it("lists an overlay's members by node name", () => {
+    const html = renderToString(<OverlayPanel overlay={{ id: "o", kind: "wireguard", label: "WireGuard wg0", members: [{ node_id: 5, interface: "wg0", address: "10.9.0.2/24" }] }} nodeName={(id) => `pi-0${id}`} />);
+    expect(html).toContain("pi-05");
+    expect(html).toContain("10.9.0.2/24");
+  });
+  it("renders nothing for a node in no cluster or tunnel", () => {
+    expect(renderToString(<NodeVirtual clusters={[]} overlays={[]} />)).toBe("");
+    expect(renderToString(<NodeVirtual clusters={[c]} overlays={[]} />)).toContain("lab");
   });
 });
