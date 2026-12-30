@@ -56,10 +56,20 @@ describe("virtual layer panels", () => {
     id: 3, name: "lab", status: "active", cni: "flannel", flannel_backend: "vxlan", pod_cidr: "10.42.0.0/16", service_cidr: "10.43.0.0/16", reachable: true,
     nodes: [], exposed: [{ name: "web", namespace: "shop", type: "LoadBalancer", cluster_ip: "10.43.0.9", external_ips: ["192.168.4.200"], ports: ["80/TCP"] }],
     service_count: 1, ingresses: [{ name: "shop", namespace: "shop", hosts: ["shop.lab"], addresses: [], services: ["web"] }], policy_count: 1,
+    policies: [{ namespace: "shop", name: "default-deny", all_pods: true, ingress: true, egress: false, deny_all: true }], denies_by_default: ["shop"],
   };
   it("shows a cluster's ranges, what it exposes and a lesson", () => {
     const html = renderToString(<MemoryRouter><ClusterPanel cluster={c} /></MemoryRouter>);
     for (const want of ["10.42.0.0/16", "10.43.0.0/16", "192.168.4.200", "shop.lab", "Policies", "Learn:"]) expect(html).toContain(want);
+  });
+  it("lists policies and says where traffic is denied by default", () => {
+    const html = renderToString(<MemoryRouter><ClusterPanel cluster={c} /></MemoryRouter>);
+    expect(html).toContain("Deny by default in shop");
+    expect(html).toContain("shop/default-deny");
+    expect(html).toContain("blocks all");
+  });
+  it("shows hosted container networks under a node", () => {
+    expect(renderToString(<NodeVirtual clusters={[]} overlays={[]} hosted={[{ name: "docker0", label: "Docker containers", cidr: "172.17.0.1/16" }]} />)).toContain("docker0");
   });
   it("says when it could not read the cluster", () => {
     const html = renderToString(<MemoryRouter><ClusterPanel cluster={{ ...c, reachable: false, error: "The cluster's Kubernetes API is unreachable" }} /></MemoryRouter>);
