@@ -3,7 +3,7 @@ import { useMemo, useRef, useState, type DragEvent, type PointerEvent } from "re
 import { Pencil, Trash2 } from "lucide-react";
 import { useNetworkMap } from "@/api/hooks";
 import type { NetObject } from "@/api/types";
-import { clusterLines, layoutVirtual, overlayColour, overlayLines, virtualMembership } from "@/network/virtual";
+import { clusterLines, hostNetworks, layoutVirtual, overlayColour, overlayLines, virtualMembership } from "@/network/virtual";
 import { useAuth } from "@/auth/AuthContext";
 import { Button, Card, ErrorState, Loading } from "@/components/ui";
 import { layoutNetwork } from "@/network/layout";
@@ -302,7 +302,7 @@ export default function NetworkMapPage() {
           </div>
         </Card>
         <Card title={cluster ? cluster.name : overlay ? overlay.label : node ? node.name : segment ? segmentLabel(segment) : device ? deviceTitle(device) : object ? object.name : "Details"}>
-          {cluster ? <ClusterPanel cluster={cluster} /> : overlay ? <OverlayPanel overlay={overlay} nodeName={nodeName} /> : node ? <><NodePanel node={node} /><div className="mt-3"><NodeVirtual {...virtualMembership(data, node.id)} /></div></> : segment ? <SegmentPanel seg={segment} count={data.links.filter((l) => l.to === segment.id && l.from.startsWith("node:")).length} /> : device ? <DevicePanel device={device} /> : object ? (
+          {cluster ? <ClusterPanel cluster={cluster} /> : overlay ? <OverlayPanel overlay={overlay} nodeName={nodeName} /> : node ? <><NodePanel node={node} /><div className="mt-3"><NodeVirtual {...virtualMembership(data, node.id)} hosted={hostNetworks(node)} /></div></> : segment ? <SegmentPanel seg={segment} count={data.links.filter((l) => l.to === segment.id && l.from.startsWith("node:")).length} /> : device ? <DevicePanel device={device} /> : object ? (
             <ObjectPanel o={object} canEdit={editing}
               onEdit={() => setPending({ item: { kind: object.kind, label: KINDS[object.kind].label, type: String(object.config.type ?? object.config.app ?? "") }, existing: object, x: object.x, y: object.y })}
               onDelete={() => { m.remove.mutate(object.id); setSel(null); }} />

@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import type { NetCluster, NetDevice, NetNode, NetOverlay, NetSegment } from "@/api/types";
 import { StatusBadge } from "@/components/ui";
 import { StatCard } from "@/components/display";
+import type { HostNetwork } from "./virtual";
 
 const LEARN: Record<string, string> = {
   lan: "A subnet is a group of addresses that can talk to each other directly. Nodes on the same subnet don't need a router between them.",
@@ -98,10 +99,21 @@ export function ClusterPanel({ cluster }: { cluster: NetCluster }) {
       {cluster.service_cidr && <p className="flex justify-between gap-3"><span className="text-slate-400">Service range</span><span className="font-mono text-xs text-slate-100">{cluster.service_cidr}</span></p>}
       <div className="grid grid-cols-2 gap-2">
         <StatCard label="Nodes" value={cluster.nodes.length} tone="info" />
+        {cluster.reachable && <StatCard label="Pods" value={cluster.nodes.reduce((n, x) => n + (x.pods ?? 0), 0)} tone="info" />}
         <StatCard label="Services" value={cluster.service_count} tone="info" />
         <StatCard label="Ingresses" value={cluster.ingresses.length} tone="info" />
         <StatCard label="Policies" value={cluster.policy_count} tone={cluster.policy_count ? "ok" : "muted"} hint={cluster.policy_count ? undefined : "open to all"} />
       </div>
+      {(cluster.policies ?? []).length > 0 && (
+        <div className="rounded-lg border border-slate-700/60 p-2 text-xs text-slate-300">
+          <div className="text-sm text-slate-100">Network policies</div>
+          {(cluster.denies_by_default ?? []).length > 0 && <div className="text-emerald-300">{`Deny by default in ${(cluster.denies_by_default ?? []).join(", ")}`}</div>}
+          {(cluster.policies ?? []).map((p) => (
+            <div key={`${p.namespace}/${p.name}`}>{`${p.namespace}/${p.name} · ${[p.ingress && "in", p.egress && "out"].filter(Boolean).join(" + ")} · ${p.deny_all ? "blocks all" : p.all_pods ? "all pods" : "some pods"}`}</div>
+          ))}
+          {cluster.policy_count > (cluster.policies ?? []).length && <div className="text-slate-500">and {cluster.policy_count - (cluster.policies ?? []).length} more</div>}
+        </div>
+      )}
       {cluster.exposed.map((x) => (
         <div key={`${x.namespace}/${x.name}`} className="rounded-lg border border-slate-700/60 p-2">
           <div className="text-slate-100">{x.namespace}/{x.name}</div>
@@ -120,12 +132,13 @@ export function ClusterPanel({ cluster }: { cluster: NetCluster }) {
 }
 
 /** Which clusters and tunnels a node takes part in, shown under its interfaces. */
-export function NodeVirtual({ clusters, overlays }: { clusters: NetCluster[]; overlays: NetOverlay[] }) {
-  if (!clusters.length && !overlays.length) return null;
+export function NodeVirtual({ clusters, overlays, hosted = [] }: { clusters: NetCluster[]; overlays: NetOverlay[]; hosted?: HostNetwork[] }) {
+  if (!clusters.length && !overlays.length && !hosted.length) return null;
   return (
     <div className="space-y-1 rounded-lg border border-slate-700/60 p-2 text-xs text-slate-300">
       {clusters.map((c) => <div key={c.id}>Cluster <b className="text-slate-100">{c.name}</b> · {c.cni}</div>)}
       {overlays.map((o) => <div key={o.id}>Tunnel <b className="text-slate-100">{o.label}</b></div>)}
+      {hosted.map((h) => <div key={h.name}>{h.label}: <b className="text-slate-100">{h.name}</b> <span className="font-mono">{h.cidr}</span></div>)}
     </div>
   );
 }
