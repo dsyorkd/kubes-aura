@@ -7,6 +7,7 @@ import type { HostMetrics, MetricSeries } from "@/api/types";
 import { useAuth } from "@/auth/AuthContext";
 import { AreaChart } from "@/components/AreaChart";
 import { Button, Card, ErrorState, Loading, inputClass } from "@/components/ui";
+import { RangePicker } from "@/components/display";
 import { cleanUrl, forget, loadSaved } from "./integrations";
 import { HISTORY_RANGES, asSeries, bytesToKbit, historyNote } from "./nodeHistory";
 import { RANGES, fleetAverage, fleetTotal, fmtPercent, fmtRate, loadTone } from "./metrics";
@@ -44,11 +45,7 @@ export default function LiveMetrics() {
     <Card
       title="Live metrics"
       action={
-        <div className="flex gap-1" role="group" aria-label="Time range">
-          {RANGES.map((r) => (
-            <Button key={r.seconds} variant={r.seconds === seconds ? "default" : "outline"} aria-pressed={r.seconds === seconds} onClick={() => setSeconds(r.seconds)}>{r.label}</Button>
-          ))}
-        </div>
+        <RangePicker value={seconds} options={RANGES} onChange={setSeconds} label="Time range" />
       }
     >
       {metrics.isLoading && <Loading />}
@@ -189,11 +186,7 @@ export function NodeMetrics({ nodeId, nodeName }: { nodeId: number; nodeName: st
     <Card
       title="Live metrics"
       action={url ? (
-        <div className="flex gap-1" role="group" aria-label="Time range">
-          {RANGES.map((r) => (
-            <Button key={r.seconds} variant={r.seconds === seconds ? "default" : "outline"} aria-pressed={r.seconds === seconds} onClick={() => setSeconds(r.seconds)}>{r.label}</Button>
-          ))}
-        </div>
+        <RangePicker value={seconds} options={RANGES} onChange={setSeconds} label="Time range" />
       ) : undefined}
     >
       {body}
@@ -215,11 +208,7 @@ function BuiltInHistory({ nodeId }: { nodeId: number }) {
     <div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-slate-400">{historyNote(q.data)}</p>
-        <div className="flex gap-1" role="group" aria-label="History range">
-          {HISTORY_RANGES.map((r) => (
-            <Button key={r.seconds} variant={r.seconds === seconds ? "default" : "outline"} aria-pressed={r.seconds === seconds} onClick={() => setSeconds(r.seconds)}>{r.label}</Button>
-          ))}
-        </div>
+        <RangePicker value={seconds} options={HISTORY_RANGES} onChange={setSeconds} label="History range" />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Gauge name="CPU" series={asSeries(s.cpu)} />

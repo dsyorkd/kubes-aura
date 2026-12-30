@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { api } from "./client";
 import { live, pollInterval, watchNetwork } from "./live";
 import type { NodeSystemResponse } from "@/nodes/system/types";
-import type { AppStatus, CIRunnerStatus, Cluster, ClusterNetwork, FleetMetrics, GPIODevice, NodeHistory, JoinRequest, MetricSources, NetworkMap, PiNode, PlannedNode, SystemMetrics } from "./types";
+import type { AppStatus, CIRunnerStatus, Cluster, ClusterNetwork, FleetMetrics, GPIODevice, NodeHistory, FleetUsage, JoinRequest, MetricSources, NetworkMap, PiNode, PlannedNode, SystemMetrics } from "./types";
 
 /** Route params can be NaN/0; don't fire requests for those. */
 export const valid = (id: number) => Number.isInteger(id) && id > 0;
@@ -724,6 +724,15 @@ export const useNodeHistory = (nodeId: number, seconds: number, enabled = true) 
     enabled: enabled && valid(nodeId),
     refetchInterval: 60_000,
     retry: 1,
+  });
+
+/** The controller's in-memory history of the fleet average (cpu, memory), for trend arrows. Refreshes each minute. */
+export const useFleetUsage = (seconds: number) =>
+  useQuery({
+    queryKey: ["metrics", "history", seconds],
+    queryFn: () => api.get<FleetUsage>(`/metrics/history?seconds=${seconds}`),
+    refetchInterval: 60_000,
+    retry: false,
   });
 
 /** Discovered network: subnets/VLANs, inferred routers and which nodes sit where. */
