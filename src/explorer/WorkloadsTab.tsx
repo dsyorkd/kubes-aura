@@ -1,3 +1,6 @@
+import { useState } from "react";
+import PodDetail from "./PodDetail";
+import WorkloadDetail from "./WorkloadDetail";
 import { DataGrid, ProgressBar } from "@/components/display";
 import { Card, Empty, ErrorState, Loading, StatusBadge } from "@/components/ui";
 import { useKubeServices, useWorkloads } from "./hooks";
@@ -5,14 +8,18 @@ import { useKubeServices, useWorkloads } from "./hooks";
 export default function WorkloadsTab({ clusterId, namespace }: { clusterId: number; namespace: string }) {
   const workloads = useWorkloads(clusterId, namespace);
   const services = useKubeServices(clusterId, namespace);
+  const [open, setOpen] = useState<{ kind: string; namespace: string; name: string } | null>(null);
+  const [pod, setPod] = useState<{ namespace: string; name: string } | null>(null);
 
   return (
     <div className="space-y-6">
+      {pod && <PodDetail key={`${pod.namespace}/${pod.name}`} clusterId={clusterId} namespace={pod.namespace} name={pod.name} onClose={() => setPod(null)} />}
+      {open && <WorkloadDetail key={`${open.kind}/${open.namespace}/${open.name}`} clusterId={clusterId} {...open} onClose={() => setOpen(null)} onPod={(ns, n) => setPod({ namespace: ns, name: n })} />}
       <Card title="Workloads">
         {workloads.isLoading ? <Loading /> : workloads.error ? <ErrorState error={workloads.error} /> : (workloads.data ?? []).length === 0 ? <Empty>Nothing deployed here yet.</Empty> : (
           <DataGrid rows={workloads.data ?? []} rowKey={(w) => `${w.kind}/${w.namespace}/${w.name}`}
             searchText={(w) => `${w.name} ${w.namespace} ${w.images.join(" ")}`} filters={[{ label: "Kind", pick: (w) => w.kind }]} columns={[
-            { header: "Name", mono: true, sort: (w) => w.name, cell: (w) => w.name },
+            { header: "Name", mono: true, sort: (w) => w.name, cell: (w) => <button className="text-left text-cyan-300 hover:underline" onClick={() => setOpen({ kind: w.kind, namespace: w.namespace, name: w.name })}>{w.name}</button> },
             { header: "Kind", cell: (w) => w.kind },
             { header: "Namespace", sort: (w) => w.namespace, cell: (w) => w.namespace },
             { header: "Ready", sort: (w) => w.ready - w.desired, cell: (w) => (

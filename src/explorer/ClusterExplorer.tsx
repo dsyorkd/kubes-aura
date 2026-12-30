@@ -11,9 +11,10 @@ import WorkloadsTab from "./WorkloadsTab";
 import DeployTab from "./DeployTab";
 import HelmTab from "./HelmTab";
 import ObjectsTab from "./ObjectsTab";
+import NodesTab from "./NodesTab";
 import EventsTab from "./EventsTab";
 
-type Tab = "pods" | "workloads" | "objects" | "events" | "deploy" | "helm";
+type Tab = "pods" | "workloads" | "nodes" | "objects" | "events" | "deploy" | "helm";
 
 /** Browse and deploy to one cluster: pods and logs, workloads and services, manifests and Helm charts. */
 export default function ClusterExplorer() {
@@ -34,6 +35,7 @@ export default function ClusterExplorer() {
   const tabs: { key: Tab; label: string; show: boolean }[] = [
     { key: "pods", label: "Pods", show: true },
     { key: "workloads", label: "Workloads & services", show: true },
+    { key: "nodes", label: "Nodes", show: true },
     { key: "objects", label: "All objects", show: true },
     { key: "events", label: "Events", show: true },
     { key: "deploy", label: "Deploy YAML", show: can("admin") },
@@ -95,6 +97,7 @@ export default function ClusterExplorer() {
 
       {tab === "pods" && <PodsTab clusterId={id} namespace={namespace} />}
       {tab === "workloads" && <WorkloadsTab clusterId={id} namespace={namespace} />}
+      {tab === "nodes" && <NodesTab clusterId={id} />}
       {tab === "objects" && <ObjectsTab clusterId={id} namespace={namespace} />}
       {tab === "events" && <EventsTab clusterId={id} namespace={namespace} />}
       {tab === "deploy" && <DeployTab clusterId={id} namespaces={(namespaces.data ?? []).map((n) => n.name)} />}

@@ -360,3 +360,23 @@ export interface KubeResourceRef { group: string; version: string; resource: str
 export interface KubeResourceType extends KubeResourceRef { kind: string; namespaced: boolean; verbs: string[] }
 export interface KubeObject { name: string; namespace?: string; labels?: Record<string, string>; created_at: string }
 export interface KubeEvent { type: string; reason: string; message: string; object: string; count: number; last_seen: string; namespace: string }
+
+export interface KubeCondition { type: string; status: string; reason?: string; message?: string }
+export interface KubeContainer {
+  name: string; image: string; ready: boolean; restarts: number; state: string; state_reason?: string; last_exit?: string;
+  cpu_request?: string; cpu_limit?: string; memory_request?: string; memory_limit?: string; ports: string[]; init?: boolean;
+}
+export interface KubePodDescription extends KubePod {
+  owner?: string; qos: string; labels?: Record<string, string>;
+  container_details: KubeContainer[]; conditions: KubeCondition[]; events: KubeEvent[];
+}
+export interface KubeNodeDescription {
+  name: string; ready: boolean; roles: string[]; schedulable: boolean; kubelet_version: string; os: string; arch: string;
+  kernel: string; container_runtime: string; addresses: string[]; taints: string[]; labels?: Record<string, string>;
+  cpu_capacity_millicores: number; cpu_requested_millicores: number; memory_capacity_bytes: number; memory_requested_bytes: number;
+  pod_capacity: number; pod_count: number; conditions: KubeCondition[]; pods: KubePod[];
+}
+export interface KubeWorkloadDescription extends KubeWorkload {
+  strategy: string; updated: number; available: number; rollout: "complete" | "progressing" | "stalled";
+  selector: string; conditions: KubeCondition[]; pods: KubePod[]; events: KubeEvent[];
+}
