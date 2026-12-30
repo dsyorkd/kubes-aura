@@ -1,7 +1,8 @@
 import { Link } from "react-router-dom";
-import type { NetCluster, NetDevice, NetNode, NetOverlay, NetSegment } from "@/api/types";
+import type { NetCluster, NetDevice, NetGuest, NetHypervisor, NetNode, NetOverlay, NetSegment } from "@/api/types";
 import { StatusBadge } from "@/components/ui";
 import { StatCard } from "@/components/display";
+import { formatMemory, MATCH_TEXT } from "./machines";
 import type { HostNetwork } from "./virtual";
 
 const LEARN: Record<string, string> = {
@@ -132,13 +133,69 @@ export function ClusterPanel({ cluster }: { cluster: NetCluster }) {
 }
 
 /** Which clusters and tunnels a node takes part in, shown under its interfaces. */
-export function NodeVirtual({ clusters, overlays, hosted = [] }: { clusters: NetCluster[]; overlays: NetOverlay[]; hosted?: HostNetwork[] }) {
-  if (!clusters.length && !overlays.length && !hosted.length) return null;
+export function NodeVirtual({ clusters, overlays, hosted = [], machine, runs }: { clusters: NetCluster[]; overlays: NetOverlay[]; hosted?: HostNetwork[]; machine?: { host: NetHypervisor; guest: NetGuest }; runs?: NetHypervisor }) {
+  if (!clusters.length && !overlays.length && !hosted.length && !machine && !runs) return null;
   return (
     <div className="space-y-1 rounded-lg border border-slate-700/60 p-2 text-xs text-slate-300">
+      {machine && <div>{`${machine.guest.kind === "ct" ? "Container" : "Virtual machine"} ${machine.guest.vmid} on Proxmox host `}<b className="text-slate-100">{machine.host.name}</b></div>}
+      {runs && <div>{`Proxmox host with ${runs.guests.filter((g) => !g.template).length} virtual machines and containers`}</div>}
       {clusters.map((c) => <div key={c.id}>Cluster <b className="text-slate-100">{c.name}</b> · {c.cni}</div>)}
       {overlays.map((o) => <div key={o.id}>Tunnel <b className="text-slate-100">{o.label}</b></div>)}
       {hosted.map((h) => <div key={h.name}>{h.label}: <b className="text-slate-100">{h.name}</b> <span className="font-mono">{h.cidr}</span></div>)}
+    </div>
+  );
+}
+
+const BRIDGE_LEARN = "A bridge is a virtual switch inside the Proxmox host. Each virtual machine's network card plugs into one, and the bridge's own port to the real network decides which LAN they are on. A VLAN tag on a card puts that machine on a VLAN without any extra cable.";
+
+export function HypervisorPanel({ host, segmentName }: { host: NetHypervisor; segmentName: (id: string) => string }) {
+  const guests = host.guests.filter((g) => !g.template);
+  const running = guests.filter((g) => g.status === "running").length;
+  return (
+    <div className="space-y-3 text-sm">
+      <div className="flex items-center justify-between">
+        <StatusBadge status={host.status} />
+        {host.node_id !== undefined && <Link className="text-cyan-300 hover:underline" to={`/nodes/${host.node_id}`}>This host is a node</Link>}
+      </div>
+      {host.ip && <p className="flex justify-between gap-3"><span className="text-slate-400">Address</span><span className="font-mono text-xs text-slate-100">{host.ip}</span></p>}
+      <div className="grid grid-cols-2 gap-2">
+        <StatCard label="Running" value={running} tone={running ? "ok" : "muted"} hint={`of ${guests.length}`} />
+        <StatCard label="Machines" value={guests.filter((g) => g.kind === "vm").length} tone="info" />
+        <StatCard label="Containers" value={guests.filter((g) => g.kind === "ct").length} tone="info" />
+        <StatCard label="Bridges" value={host.bridges.length} tone="info" />
+      </div>
+      {host.bridges.length === 0 && <p className="text-slate-400">The host's bridges haven't been read yet.</p>}
+      {host.bridges.map((b) => (
+        <div key={b.name} className="rounded-lg border border-slate-700/60 p-2">
+          <div className="flex items-center justify-between"><span className="font-mono text-slate-100">{b.name}</span><span className="text-xs text-slate-400">{b.type}{b.vlan_aware ? " · VLAN aware" : ""}{b.vlan_id ? ` · VLAN ${b.vlan_id}` : ""}</span></div>
+          {b.cidr && <div className="font-mono text-xs text-slate-300">{b.cidr}</div>}
+          <div className="text-xs text-slate-500">{[b.ports.length ? `ports ${b.ports.join(", ")}` : "no port: internal only", b.segment && segmentName(b.segment)].filter(Boolean).join(" · ")}</div>
+        </div>
+      ))}
+      <div className="rounded-lg border border-slate-700/60 bg-slate-950/60 p-3 text-slate-300"><b className="text-cyan-300">Learn: what is a bridge?</b><br />{BRIDGE_LEARN}</div>
+    </div>
+  );
+}
+
+export function GuestPanel({ host, guest, segmentName, nodeName }: { host: NetHypervisor; guest: NetGuest; segmentName: (id: string) => string; nodeName: (id: number) => string }) {
+  return (
+    <div className="space-y-3 text-sm">
+      <div className="flex items-center justify-between"><StatusBadge status={guest.status} /><span className="text-xs text-slate-400">{guest.kind === "ct" ? "Container" : "Virtual machine"} {guest.vmid} on {host.name}</span></div>
+      {(guest.cpus || guest.memory_bytes) && <p className="text-slate-400">{[guest.cpus ? `${guest.cpus} CPU${guest.cpus === 1 ? "" : "s"}` : "", formatMemory(guest.memory_bytes)].filter(Boolean).join(" · ")}</p>}
+      {guest.node_id !== undefined && (
+        <p className="text-slate-300">This is the node <Link className="text-cyan-300 hover:underline" to={`/nodes/${guest.node_id}`}>{nodeName(guest.node_id)}</Link>{guest.match ? `, matched by ${MATCH_TEXT[guest.match] ?? guest.match}` : ""}.</p>
+      )}
+      {!guest.nics_known && <p className="text-slate-400">Its network cards haven't been read yet.</p>}
+      {guest.nics_known && guest.nics.length === 0 && <p className="text-slate-400">No network card is configured.</p>}
+      {guest.nics.map((n) => (
+        <div key={n.name} className="rounded-lg border border-slate-700/60 p-2">
+          <div className="flex items-center justify-between"><span className="font-mono text-slate-100">{n.name}</span><span className="text-xs text-slate-400">{n.model ?? "card"}</span></div>
+          <div className="text-xs text-slate-300">{[n.bridge && `bridge ${n.bridge}`, n.vlan ? `VLAN ${n.vlan}` : "untagged", n.ip].filter(Boolean).join(" · ")}</div>
+          {n.mac && <div className="font-mono text-xs text-slate-500">{n.mac}</div>}
+          {n.segment && <div className="text-xs text-slate-500">on {segmentName(n.segment)}</div>}
+        </div>
+      ))}
+      <div className="rounded-lg border border-slate-700/60 bg-slate-950/60 p-3 text-slate-300"><b className="text-cyan-300">Learn: where does a virtual machine plug in?</b><br />Each card is plugged into a bridge on the host. Untagged traffic joins the bridge's own network; a VLAN tag sends it onto that VLAN. A machine's address is only known when it is a node of your fleet or a container with a fixed address.</div>
     </div>
   );
 }
