@@ -23,7 +23,8 @@ export default function Dashboard() {
 
   const list = nodes.data?.nodes ?? [];
   const ready = list.filter((n) => n.status === "ready").length;
-  const attention = needsAttention(list);
+  const attention = needsAttention(list).filter((n) => n.status !== "provisioning"); // starting nodes are not faults
+  const counts = statusCounts(list);
   const uptime = metrics.data ? `${Math.floor(metrics.data.uptime_seconds / 3600)}h` : "–";
 
   if (list.length === 0 && (clusters.data?.clusters ?? []).length === 0) {
@@ -65,8 +66,8 @@ export default function Dashboard() {
       <TerminalHero nodes={list} clusters={clusters.data?.total ?? 0} />
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <StatCard label="Nodes" value={nodes.data?.total ?? 0} />
-        <StatCard label="Ready" value={`${ready}/${list.length}`} tone={attention.length > 0 ? "warn" : "ok"}
-          hint={attention.length > 0 ? `${attention.length} need a look` : "all healthy"} />
+        <StatCard label="Ready" value={`${ready}/${list.length}`} tone={counts.attention > 0 ? "warn" : "ok"}
+          hint={counts.attention > 0 ? `${counts.attention} need a look` : counts.starting > 0 ? `${counts.starting} starting` : "all healthy"} />
         <StatCard label="Clusters" value={clusters.data?.total ?? 0} />
         <StatCard label="Controller uptime" value={uptime} />
       </div>
@@ -102,7 +103,7 @@ export default function Dashboard() {
           {metrics.data ? (
             <dl className="grid grid-cols-2 gap-4 text-sm">
               <div className="col-span-2 flex items-center gap-4">
-                <Gauge label="Memory in use" value={percentOf(metrics.data.memory_alloc, metrics.data.memory_sys)} text={fmtBytes(metrics.data.memory_alloc)} />
+                <Gauge label="Memory in use" tone="info" value={percentOf(metrics.data.memory_alloc, metrics.data.memory_sys)} text={fmtBytes(metrics.data.memory_alloc)} />
                 <span className="text-xs text-slate-500">of {fmtBytes(metrics.data.memory_sys)} the controller has taken from the system</span>
               </div>
               <div><dt className="text-slate-500">Goroutines</dt><dd>{metrics.data.goroutines_count}</dd></div>

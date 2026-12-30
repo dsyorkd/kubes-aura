@@ -16,6 +16,14 @@ describe("NodeGrid", () => {
   });
 });
 
+describe("NodeGrid status filter", () => {
+  it("calls a node that has only joined available, like the rest of the UI", () => {
+    const out = renderToString(<MemoryRouter><NodeGrid nodes={[mk(1, "discovered")]} /></MemoryRouter>);
+    expect(out).toContain('<option value="available">');
+    expect(out).not.toContain('<option value="discovered">');
+  });
+});
+
 describe("statusCounts", () => {
   it("groups statuses and counts every node once", () => {
     const c = statusCounts([mk(1, "ready"), mk(2, "discovered"), mk(3, "provisioning"), mk(4, "failed"), mk(5, "not_ready")]);
