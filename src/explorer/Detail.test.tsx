@@ -84,3 +84,30 @@ describe("NodesTab", () => {
     expect(out).toContain("arm64");
   });
 });
+
+describe("live use", () => {
+  const node: KubeNodeDescription = {
+    name: "n1", ready: true, roles: [], schedulable: true, kubelet_version: "v1", os: "Debian", arch: "arm64", kernel: "6", container_runtime: "c", addresses: [], taints: [],
+    cpu_capacity_millicores: 4000, cpu_requested_millicores: 1000, memory_capacity_bytes: 8 * 2 ** 30, memory_requested_bytes: 2 ** 30, pod_capacity: 110, pod_count: 1, conditions: [], pods: [],
+  };
+  const seed = (usage: unknown) => (qc: QueryClient) => {
+    qc.setQueryData(["clusters", 1, "k8s", "objects", { group: "", version: "v1", resource: "nodes" }, ""], [{ name: "n1", created_at: "2026-01-01T00:00:00Z" }]);
+    qc.setQueryData(["clusters", 1, "k8s", "describe", "node", "n1"], node);
+    qc.setQueryData(["clusters", 1, "k8s", "usage", "nodes"], usage);
+  };
+
+  it("shows what a node uses now next to what pods asked for", () => {
+    role = "admin";
+    const out = html(<NodesTab clusterId={1} />, seed({ available: true, items: [{ name: "n1", cpu_millicores: 500, memory_bytes: 2 ** 30 }] }));
+    expect(out).toContain("CPU in use now: 0.50 cores of 4 cores");
+    expect(out).toContain("Memory in use now");
+    expect(out).toContain("CPU requested: 1 cores of 4 cores");
+  });
+
+  it("says so when the cluster has no metrics-server", () => {
+    role = "admin";
+    const out = html(<NodesTab clusterId={1} />, seed({ available: false, items: [] }));
+    expect(out).toContain("no metrics-server");
+    expect(out).not.toContain("in use now");
+  });
+});
