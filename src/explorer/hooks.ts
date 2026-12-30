@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { valid } from "@/api/hooks";
 import type {
-  AppliedObject, HelmInstall, HelmRelease, KubeNamespace, KubePod, KubeService, KubeWorkload,
+  AppliedObject, HelmInstall, HelmRelease, KubeEvent, KubeNamespace, KubeObject, KubePod, KubeResourceRef,
+  KubeResourceType, KubeService, KubeWorkload,
 } from "@/api/types";
 
 const REFRESH = 10_000;
@@ -128,6 +129,65 @@ export function useRemoveProjectNamespace(id: number) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (namespace: string) => api.del(`${base(id)}/k8s/namespaces/${namespace}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["clusters", id, "k8s"] }),
+  });
+}
+
+const refQuery = (ref: KubeResourceRef) =>
+  `group=${encodeURIComponent(ref.group)}&version=${encodeURIComponent(ref.version)}&resource=${encodeURIComponent(ref.resource)}`;
+const objectQuery = (ref: KubeResourceRef, namespace: string, name: string) =>
+  `?${refQuery(ref)}&namespace=${encodeURIComponent(namespace)}&name=${encodeURIComponent(name)}`;
+
+export const useResourceTypes = (id: number) =>
+  useQuery({
+    queryKey: ["clusters", id, "k8s", "types"],
+    queryFn: () => api.get<{ data: KubeResourceType[] }>(`${base(id)}/k8s/types`).then((r) => r.data),
+    enabled: valid(id),
+    staleTime: 5 * 60_000,
+  });
+
+export const useObjects = (id: number, ref: KubeResourceRef, namespace: string) =>
+  useQuery({
+    queryKey: ["clusters", id, "k8s", "objects", ref, namespace],
+    queryFn: () => api.get<{ data: KubeObject[] }>(`${base(id)}/k8s/objects?${refQuery(ref)}${namespace ? `&namespace=${encodeURIComponent(namespace)}` : ""}`).then((r) => r.data),
+    enabled: valid(id),
+    refetchInterval: REFRESH,
+  });
+
+export const useObjectYAML = (id: number, ref: KubeResourceRef, namespace: string, name: string | null) =>
+  useQuery({
+    queryKey: ["clusters", id, "k8s", "object", ref, namespace, name],
+    queryFn: () => api.text(`${base(id)}/k8s/object${objectQuery(ref, namespace, name as string)}`),
+    enabled: valid(id) && name !== null,
+  });
+
+export const useEvents = (id: number, namespace: string) =>
+  useQuery({
+    queryKey: ["clusters", id, "k8s", "events", namespace],
+    queryFn: () => api.get<{ data: KubeEvent[] }>(`${base(id)}/k8s/events${qs(namespace)}`).then((r) => r.data),
+    enabled: valid(id),
+    refetchInterval: REFRESH,
+  });
+
+export type ObjectAction =
+  | { kind: "delete" }
+  | { kind: "restart" }
+  | { kind: "scale"; replicas: number }
+  | { kind: "cordon"; schedulable: boolean };
+
+/** Delete, scale, restart or cordon one object; every list refreshes afterwards. */
+export function useObjectAction(id: number, ref: KubeResourceRef) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ obj, action }: { obj: KubeObject; action: ObjectAction }) => {
+      const q = objectQuery(ref, obj.namespace ?? "", obj.name);
+      switch (action.kind) {
+        case "delete": return api.del<void>(`${base(id)}/k8s/object${q}`);
+        case "restart": return api.post<void>(`${base(id)}/k8s/object/restart${q}`, {});
+        case "scale": return api.post<void>(`${base(id)}/k8s/object/scale${q}`, { replicas: action.replicas });
+        case "cordon": return api.post<void>(`${base(id)}/k8s/nodes/${encodeURIComponent(obj.name)}/schedulable`, { schedulable: action.schedulable });
+      }
+    },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["clusters", id, "k8s"] }),
   });
 }
