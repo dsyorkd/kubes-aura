@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import type { PiNode } from "@/api/types";
 import { DataGrid } from "@/components/display";
+import { nodeStatusLabel } from "@/lib/fleetState";
 import { Empty, NodeStatusBadge, fmtBytes, fmtTime } from "./ui";
 
 /** The node list with search, filters by state and role, sorting and paging. */
@@ -10,7 +11,7 @@ export default function NodeGrid({ nodes }: { nodes: PiNode[] }) {
     <DataGrid
       rows={nodes} rowKey={(n) => String(n.id)} pageSize={20} empty="No nodes match."
       searchText={(n) => `${n.name} ${n.ip_address} ${n.model} ${n.role} ${n.mac_address}`}
-      filters={[{ label: "Status", pick: (n) => n.status.replace(/_/g, " ") }, { label: "Role", pick: (n) => n.role }]}
+      filters={[{ label: "Status", pick: (n) => nodeStatusLabel(n.status) }, { label: "Role", pick: (n) => n.role }]}
       columns={[
         { header: "Name", sort: (n) => n.name, cell: (n) => <Link className="font-medium hover:underline" to={`/nodes/${n.id}`}>{n.name}</Link> },
         { header: "Status", sort: (n) => n.status, cell: (n) => <NodeStatusBadge status={n.status} /> },
