@@ -1,4 +1,5 @@
 import type { ApiErrorBody, TokenPair, User } from "./types";
+import { takeEvents } from "./sse";
 
 const BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "/api/v1";
 const REFRESH_KEY = "pi-controller.refresh";
@@ -121,6 +122,36 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
 export async function requestText(path: string): Promise<string> {
   const res = await authed(path, {});
   return res.ok ? res.text() : fail(res);
+}
+
+/**
+ * Follows a server-sent-events endpoint with the session's token (the browser's EventSource cannot send one).
+ * Calls onData for each data event and resolves with why it ended: the server's own reason, or "dropped"
+ * when the connection closed without one. An abort resolves with "stopped".
+ */
+export async function streamEvents(path: string, onData: (data: string) => void, signal: AbortSignal): Promise<string> {
+  const res = await authed(path, { signal });
+  if (!res.ok || !res.body) return fail(res);
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let pending = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return "dropped";
+      const { events, rest } = takeEvents(pending + decoder.decode(value, { stream: true }));
+      pending = rest;
+      for (const e of events) {
+        if (e.event === "end") return e.data || "closed";
+        onData(e.data);
+      }
+    }
+  } catch (e) {
+    if (signal.aborted) return "stopped";
+    throw e;
+  } finally {
+    reader.cancel().catch(() => undefined);
+  }
 }
 
 export const api = {
