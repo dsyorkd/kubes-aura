@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
-import type { NetDevice, NetNode, NetSegment } from "@/api/types";
+import type { NetCluster, NetDevice, NetNode, NetOverlay, NetSegment } from "@/api/types";
 import { StatusBadge } from "@/components/ui";
+import { StatCard } from "@/components/display";
 
 const LEARN: Record<string, string> = {
   lan: "A subnet is a group of addresses that can talk to each other directly. Nodes on the same subnet don't need a router between them.",
@@ -61,6 +62,70 @@ export function DevicePanel({ device }: { device: NetDevice }) {
           ? "Read from your UniFi console. Pi Controller only reads it for now and changes nothing there."
           : "Found because your nodes use this address as their default gateway. We can see it but not configure it."}
       </p>
+    </div>
+  );
+}
+
+const OVERLAY_LEARN: Record<NetOverlay["kind"], string> = {
+  vxlan: "VXLAN wraps pod traffic in ordinary UDP packets so nodes on different subnets can carry one pod network. It is what Flannel and Calico use by default.",
+  ipip: "IP-in-IP wraps one IP packet inside another to carry pod traffic between nodes. It is lighter than VXLAN but needs the nodes to be allowed to send protocol 4.",
+  wireguard: "WireGuard is an encrypted tunnel between nodes. Every node holds the others' public keys, so only members can join.",
+  vpn: "A mesh VPN gives every member a private address that works from anywhere, through NATs and across sites.",
+};
+
+export function OverlayPanel({ overlay, nodeName }: { overlay: NetOverlay; nodeName: (id: number) => string }) {
+  return (
+    <div className="space-y-2 text-sm">
+      <p className="text-slate-400">{overlay.members.length} node{overlay.members.length === 1 ? "" : "s"} · {overlay.kind}</p>
+      {overlay.members.map((m) => (
+        <div key={`${m.node_id}:${m.interface}`} className="flex justify-between gap-3 rounded-lg border border-slate-700/60 p-2">
+          <span className="text-slate-100">{nodeName(m.node_id)}</span>
+          <span className="font-mono text-xs text-slate-400">{m.interface}{m.address ? ` · ${m.address}` : ""}</span>
+        </div>
+      ))}
+      <div className="rounded-lg border border-slate-700/60 bg-slate-950/60 p-3 text-slate-300"><b className="text-cyan-300">Learn: what is this tunnel?</b><br />{OVERLAY_LEARN[overlay.kind]}</div>
+    </div>
+  );
+}
+
+export function ClusterPanel({ cluster }: { cluster: NetCluster }) {
+  return (
+    <div className="space-y-3 text-sm">
+      <div className="flex items-center justify-between"><StatusBadge status={cluster.status} /><Link className="text-cyan-300 hover:underline" to={`/clusters/${cluster.id}`}>Open cluster</Link></div>
+      {cluster.error && <p role="alert" className="text-amber-300">{cluster.error}</p>}
+      <p className="flex justify-between gap-3"><span className="text-slate-400">Network plugin</span><span className="text-slate-100">{cluster.cni === "none" ? "your own" : cluster.cni}{cluster.flannel_backend ? ` (${cluster.flannel_backend})` : ""}</span></p>
+      {cluster.pod_cidr && <p className="flex justify-between gap-3"><span className="text-slate-400">Pod range</span><span className="font-mono text-xs text-slate-100">{cluster.pod_cidr}</span></p>}
+      {cluster.service_cidr && <p className="flex justify-between gap-3"><span className="text-slate-400">Service range</span><span className="font-mono text-xs text-slate-100">{cluster.service_cidr}</span></p>}
+      <div className="grid grid-cols-2 gap-2">
+        <StatCard label="Nodes" value={cluster.nodes.length} tone="info" />
+        <StatCard label="Services" value={cluster.service_count} tone="info" />
+        <StatCard label="Ingresses" value={cluster.ingresses.length} tone="info" />
+        <StatCard label="Policies" value={cluster.policy_count} tone={cluster.policy_count ? "ok" : "muted"} hint={cluster.policy_count ? undefined : "open to all"} />
+      </div>
+      {cluster.exposed.map((x) => (
+        <div key={`${x.namespace}/${x.name}`} className="rounded-lg border border-slate-700/60 p-2">
+          <div className="text-slate-100">{x.namespace}/{x.name}</div>
+          <div className="font-mono text-xs text-slate-400">{x.type} · {(x.external_ips[0] ?? x.cluster_ip)}{x.ports.length ? ` · ${x.ports.join(", ")}` : ""}</div>
+        </div>
+      ))}
+      {cluster.ingresses.map((g) => (
+        <div key={`${g.namespace}/${g.name}`} className="rounded-lg border border-slate-700/60 p-2">
+          <div className="text-slate-100">Ingress {g.namespace}/{g.name}</div>
+          <div className="text-xs text-slate-400">{g.hosts.join(", ") || "any host"}{g.services.length ? ` → ${g.services.join(", ")}` : ""}</div>
+        </div>
+      ))}
+      <div className="rounded-lg border border-slate-700/60 bg-slate-950/60 p-3 text-slate-300"><b className="text-cyan-300">Learn: pods, services and ingress</b><br />Pods get addresses from the pod range and only talk across nodes through the network plugin. A service is a stable address in front of pods. A load balancer or node port makes it reachable from your LAN, and an ingress routes web requests by host name.</div>
+    </div>
+  );
+}
+
+/** Which clusters and tunnels a node takes part in, shown under its interfaces. */
+export function NodeVirtual({ clusters, overlays }: { clusters: NetCluster[]; overlays: NetOverlay[] }) {
+  if (!clusters.length && !overlays.length) return null;
+  return (
+    <div className="space-y-1 rounded-lg border border-slate-700/60 p-2 text-xs text-slate-300">
+      {clusters.map((c) => <div key={c.id}>Cluster <b className="text-slate-100">{c.name}</b> · {c.cni}</div>)}
+      {overlays.map((o) => <div key={o.id}>Tunnel <b className="text-slate-100">{o.label}</b></div>)}
     </div>
   );
 }

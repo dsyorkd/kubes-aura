@@ -289,7 +289,19 @@ export interface NetNode {
 export interface NetSegment { id: string; kind: "lan" | "vlan"; cidr: string; vlan_id?: number; gateway?: string; name?: string }
 export interface NetDevice { id: string; kind: string; name: string; ip: string; mac?: string; model?: string; state?: string; source?: string }
 export interface NetLink { from: string; to: string; interface?: string; address?: string; speed_mbps?: number; tagged?: boolean }
-export interface NetworkMap { nodes: NetNode[]; segments: NetSegment[]; devices: NetDevice[]; links: NetLink[]; unifi?: { connected: boolean; site?: string; error?: string } }
+export interface NetworkMap { nodes: NetNode[]; segments: NetSegment[]; devices: NetDevice[]; links: NetLink[]; unifi?: { connected: boolean; site?: string; error?: string };
+  /** The virtual layer. Older controllers don't send these. */
+  overlays?: NetOverlay[];
+  clusters?: NetCluster[];
+}
+export interface NetOverlay { id: string; kind: "vxlan" | "ipip" | "wireguard" | "vpn"; label: string; members: { node_id: number; interface: string; address?: string }[] }
+export interface NetClusterNode { node_id?: number; name: string; role?: string; pod_cidrs: string[]; ready: boolean }
+export interface NetExposedService { name: string; namespace: string; type: string; cluster_ip: string; external_ips: string[]; ports: string[] }
+export interface NetIngress { name: string; namespace: string; class?: string; hosts: string[]; addresses: string[]; services: string[] }
+export interface NetCluster {
+  id: number; name: string; status: string; cni: string; flannel_backend?: string; pod_cidr?: string; service_cidr?: string;
+  reachable: boolean; error?: string; nodes: NetClusterNode[]; exposed: NetExposedService[]; service_count: number; ingresses: NetIngress[]; policy_count: number;
+}
 export interface UnifiStatus { url: string; has_key: boolean; insecure_tls: boolean; configured: boolean; allow_changes: boolean; pinned?: boolean; fingerprint?: string; warning?: string }
 export interface UnifiTest { ok: boolean; site: string; devices: number; networks: number }
 
