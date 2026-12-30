@@ -17,12 +17,17 @@ export default function Clusters() {
           {(data?.clusters.length ?? 0) === 0 ? <Empty>No clusters yet.</Empty> : (
             <ul className="divide-y dark:divide-slate-800">
               {data!.clusters.map((c) => (
-                <li key={c.id} className="flex items-center justify-between py-3 text-sm">
-                  <div>
-                    <Link className="font-medium hover:underline" to={`/clusters/${c.id}`}>{c.name}</Link>
-                    <div className="text-slate-500">{c.description || c.master_endpoint || "–"}</div>
-                  </div>
-                  <StatusBadge status={c.status} />
+                <li key={c.id}>
+                  <Link
+                    to={`/clusters/${c.id}`}
+                    className="flex items-center justify-between rounded px-2 py-3 text-sm hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 dark:hover:bg-slate-800/60"
+                  >
+                    <div>
+                      <div className="font-medium">{c.name}</div>
+                      <div className="text-slate-500">{c.description || c.master_endpoint || "–"}</div>
+                    </div>
+                    <StatusBadge status={c.status} />
+                  </Link>
                 </li>
               ))}
             </ul>
