@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Activity } from "lucide-react";
 import clsx from "clsx";
-import { useFleetMetrics, useMetricSources, useSetMetricSources } from "@/api/hooks";
+import { useFleetMetrics, useMetricSources, useNodeHistory, useSetMetricSources } from "@/api/hooks";
 import type { HostMetrics, MetricSeries } from "@/api/types";
 import { useAuth } from "@/auth/AuthContext";
 import { AreaChart } from "@/components/AreaChart";
 import { Button, Card, ErrorState, Loading, inputClass } from "@/components/ui";
 import { cleanUrl, forget, loadSaved } from "./integrations";
+import { HISTORY_RANGES, asSeries, bytesToKbit, historyNote } from "./nodeHistory";
 import { RANGES, fleetAverage, fleetTotal, fmtPercent, fmtRate, loadTone } from "./metrics";
 
 const TONES = { ok: "text-emerald-400", busy: "text-amber-300", hot: "text-rose-400" };
@@ -168,9 +169,9 @@ export function NodeMetrics({ nodeId, nodeName }: { nodeId: number; nodeName: st
   let body;
   if (sources.isLoading || (url && metrics.isLoading)) body = <Loading />;
   else if (sources.error) body = <ErrorState error={sources.error} />;
-  else if (!url) body = <p className="text-sm text-slate-400">No metrics source yet. <Link className="text-indigo-300 hover:underline" to="/observe">Connect Netdata on the Observe page</Link> and live charts for this node appear here.</p>;
+  else if (!url) body = <BuiltInHistory nodeId={nodeId} />;
   else if (metrics.error) body = <p role="alert" className="text-sm text-rose-300">Can't read metrics from {url}.</p>;
-  else if (!host) body = <p className="text-sm text-slate-400">{url} has no machine named <span className="font-mono">{nodeName}</span>. Netdata's host name has to match the node's name.</p>;
+  else if (!host) body = <><BuiltInHistory nodeId={nodeId} /><p className="mt-3 text-xs text-slate-500">{url} has no machine named <span className="font-mono">{nodeName}</span>, so these charts come from the controller. Netdata's host name has to match the node's name.</p></>;
   else body = (
     <>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -197,5 +198,44 @@ export function NodeMetrics({ nodeId, nodeName }: { nodeId: number; nodeName: st
     >
       {body}
     </Card>
+  );
+}
+
+/** The controller's own history for a node: CPU, memory, disk, temperature and network, with no extra software. */
+function BuiltInHistory({ nodeId }: { nodeId: number }) {
+  const { can } = useAuth();
+  const [seconds, setSeconds] = useState<number>(HISTORY_RANGES[1].seconds);
+  const q = useNodeHistory(nodeId, seconds, can("operator"));
+  if (!can("operator")) return <p className="text-sm text-slate-400">History for this node is shown to operators and admins.</p>;
+  if (q.isLoading) return <Loading />;
+  if (q.error || !q.data) return <p role="alert" className="text-sm text-rose-300">Can't read this node's history from the controller.</p>;
+  const s = q.data.series;
+  const temp = asSeries(s.temp);
+  return (
+    <div>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-slate-400">{historyNote(q.data)}</p>
+        <div className="flex gap-1" role="group" aria-label="History range">
+          {HISTORY_RANGES.map((r) => (
+            <Button key={r.seconds} variant={r.seconds === seconds ? "default" : "outline"} aria-pressed={r.seconds === seconds} onClick={() => setSeconds(r.seconds)}>{r.label}</Button>
+          ))}
+        </div>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Gauge name="CPU" series={asSeries(s.cpu)} />
+        <Gauge name="Memory" series={asSeries(s.memory)} />
+        <Gauge name="Disk" series={asSeries(s.disk)} />
+        {temp ? (
+          <div className="text-amber-300">
+            <div className="flex items-baseline justify-between text-xs text-slate-400"><span>Temperature</span><span className="text-sm font-semibold text-current">{temp.latest.toFixed(1)} °C</span></div>
+            <AreaChart points={temp.points} label="Temperature" max={100} unit=" °C" />
+          </div>
+        ) : <div className="text-xs text-slate-500">Temperature: no data</div>}
+      </div>
+      <div className="mt-3 grid gap-4 text-sm text-slate-400 sm:grid-cols-2">
+        <Rate name="Network in" series={asSeries(s.net_in, bytesToKbit)} />
+        <Rate name="Network out" series={asSeries(s.net_out, bytesToKbit)} />
+      </div>
+    </div>
   );
 }
