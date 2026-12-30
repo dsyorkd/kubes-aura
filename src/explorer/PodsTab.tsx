@@ -4,6 +4,7 @@ import type { KubePod } from "@/api/types";
 import { useAuth } from "@/auth/AuthContext";
 import { Button, Card, CodeBlock, Empty, ErrorState, fmtTime, inputClass, Loading, StatusBadge } from "@/components/ui";
 import { DataGrid, StatCard } from "@/components/display";
+import PodDetail from "./PodDetail";
 import { useDeletePod, usePodLogs, usePods } from "./hooks";
 
 /** Pod status words kubectl uses, mapped to the badge colours. */
@@ -17,6 +18,7 @@ export default function PodsTab({ clusterId, namespace }: { clusterId: number; n
   const del = useDeletePod(clusterId);
   const { can } = useAuth();
   const [selected, setSelected] = useState<KubePod | null>(null);
+  const [detail, setDetail] = useState<KubePod | null>(null);
 
   if (pods.isLoading) return <Loading />;
   if (pods.error) return <ErrorState error={pods.error} />;
@@ -36,13 +38,15 @@ export default function PodsTab({ clusterId, namespace }: { clusterId: number; n
           <StatCard label="Failing" value={tally.failed} tone={tally.failed ? "bad" : "muted"} />
         </div>
       )}
+      {detail && <PodDetail key={`${detail.namespace}/${detail.name}`} clusterId={clusterId} namespace={detail.namespace} name={detail.name}
+        onClose={() => setDetail(null)} onLogs={can("operator") ? () => setSelected(detail) : undefined} />}
       <Card>
         {rows.length === 0 ? <Empty>No pods here yet.</Empty> : (
           <DataGrid rows={rows} rowKey={(p) => `${p.namespace}/${p.name}`}
             searchText={(p) => `${p.name} ${p.namespace} ${p.node_name} ${p.status}`}
             filters={[{ label: "Status", pick: (p) => p.status }, { label: "Node", pick: (p) => p.node_name || "–" }]}
             columns={[
-            { header: "Name", mono: true, sort: (p) => p.name, cell: (p) => p.name },
+            { header: "Name", mono: true, sort: (p) => p.name, cell: (p) => <button className="text-left text-cyan-300 hover:underline" onClick={() => setDetail(p)}>{p.name}</button> },
             { header: "Namespace", sort: (p) => p.namespace, cell: (p) => p.namespace },
             { header: "Status", sort: (p) => p.status, cell: (p) => <StatusBadge status={podTone(p.status)} label={p.status} /> },
             { header: "Ready", cell: (p) => p.ready },

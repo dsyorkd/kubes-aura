@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { valid } from "@/api/hooks";
 import type {
-  AppliedObject, HelmInstall, HelmRelease, KubeEvent, KubeNamespace, KubeObject, KubePod, KubeResourceRef,
+  AppliedObject, HelmInstall, HelmRelease, KubeEvent, KubeNamespace, KubeObject, KubePod, KubeResourceRef, KubePodDescription, KubeNodeDescription, KubeWorkloadDescription,
   KubeResourceType, KubeService, KubeWorkload,
 } from "@/api/types";
 
@@ -191,3 +191,31 @@ export function useObjectAction(id: number, ref: KubeResourceRef) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["clusters", id, "k8s"] }),
   });
 }
+
+// Pods, nodes and events are not pushed over the live socket, so detail pages poll on their own short timer.
+export const usePodDescription = (id: number, namespace: string, name: string) =>
+  useQuery({
+    queryKey: ["clusters", id, "k8s", "describe", "pod", namespace, name],
+    queryFn: () => api.get<{ data: KubePodDescription }>(`${base(id)}/k8s/describe/pods/${namespace}/${name}`).then((r) => r.data),
+    enabled: valid(id),
+    refetchInterval: REFRESH,
+  });
+
+export const useNodeDescription = (id: number, name: string | null) =>
+  useQuery({
+    queryKey: ["clusters", id, "k8s", "describe", "node", name],
+    queryFn: () => api.get<{ data: KubeNodeDescription }>(`${base(id)}/k8s/describe/nodes/${name}`).then((r) => r.data),
+    enabled: valid(id) && name !== null,
+    refetchInterval: REFRESH,
+  });
+
+export const useWorkloadDescription = (id: number, kind: string, namespace: string, name: string) =>
+  useQuery({
+    queryKey: ["clusters", id, "k8s", "describe", "workload", kind, namespace, name],
+    queryFn: () => api.get<{ data: KubeWorkloadDescription }>(`${base(id)}/k8s/describe/workloads/${kind}/${namespace}/${name}`).then((r) => r.data),
+    enabled: valid(id),
+    refetchInterval: REFRESH,
+  });
+
+/** The cluster's own nodes (not Pi Controller's), for the Nodes tab. */
+export const useKubeNodes = (id: number) => useObjects(id, { group: "", version: "v1", resource: "nodes" }, "");
