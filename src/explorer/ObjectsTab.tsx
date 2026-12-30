@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import { Pencil, RefreshCw, Scaling, Trash2, Lock, Unlock } from "lucide-react";
 import type { KubeObject, KubeResourceRef } from "@/api/types";
 import { useAuth } from "@/auth/AuthContext";
-import { Button, Card, DataTable, Empty, ErrorState, fmtTime, inputClass, Loading } from "@/components/ui";
+import { DataGrid } from "@/components/display";
+import { Button, Card, Empty, ErrorState, fmtTime, inputClass, Loading } from "@/components/ui";
 import { useApplyManifest, useObjectAction, useObjects, useObjectYAML, useResourceTypes } from "./hooks";
 import { canRestart, canScale, DEFAULT_KIND, groupKinds, isNodes, kindKey, sameKind } from "./kinds";
 
@@ -10,7 +11,6 @@ import { canRestart, canScale, DEFAULT_KIND, groupKinds, isNodes, kindKey, sameK
 export default function ObjectsTab({ clusterId, namespace }: { clusterId: number; namespace: string }) {
   const types = useResourceTypes(clusterId);
   const [kind, setKind] = useState<KubeResourceRef>(DEFAULT_KIND);
-  const [filter, setFilter] = useState("");
   const [editing, setEditing] = useState<KubeObject | null>(null);
   const meta = (types.data ?? []).find((t) => sameKind(t, kind));
   const namespaced = meta?.namespaced ?? true;
@@ -20,7 +20,7 @@ export default function ObjectsTab({ clusterId, namespace }: { clusterId: number
   const { can } = useAuth();
   const groups = useMemo(() => groupKinds(types.data ?? []), [types.data]);
 
-  const rows = (objects.data ?? []).filter((o) => `${o.namespace ?? ""}/${o.name}`.toLowerCase().includes(filter.toLowerCase()));
+  const rows = objects.data ?? [];
   const pick = (key: string) => {
     const t = (types.data ?? []).find((x) => kindKey(x) === key);
     if (t) { setKind({ group: t.group, version: t.version, resource: t.resource }); setEditing(null); }
@@ -49,9 +49,6 @@ export default function ObjectsTab({ clusterId, namespace }: { clusterId: number
               {groups.other.length > 0 && <optgroup label="Everything else">{groups.other.map(option)}</optgroup>}
             </select>
           </label>
-          <label>Filter
-            <input className={inputClass} value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Search by name" />
-          </label>
           {!namespaced && <span className="pb-2 text-slate-500">Not namespaced: the namespace filter does not apply.</span>}
         </div>
       </Card>
@@ -60,10 +57,11 @@ export default function ObjectsTab({ clusterId, namespace }: { clusterId: number
       {editing && <Editor key={`${editing.namespace}/${editing.name}`} clusterId={clusterId} kind={kind} obj={editing} onClose={() => setEditing(null)} />}
       <Card>
         {objects.isLoading ? <Loading /> : objects.error ? <ErrorState error={objects.error} /> : rows.length === 0 ? <Empty>Nothing found.</Empty> : (
-          <DataTable rows={rows} rowKey={(o) => `${o.namespace ?? ""}/${o.name}`} columns={[
-            { header: "Name", mono: true, cell: (o) => o.name },
-            { header: "Namespace", cell: (o) => o.namespace || "–" },
-            { header: "Created", cell: (o) => <span className="text-slate-500">{fmtTime(o.created_at)}</span> },
+          <DataGrid rows={rows} rowKey={(o) => `${o.namespace ?? ""}/${o.name}`} pageSize={50}
+            searchText={(o) => `${o.namespace ?? ""} ${o.name}`} columns={[
+            { header: "Name", mono: true, sort: (o) => o.name, cell: (o) => o.name },
+            { header: "Namespace", sort: (o) => o.namespace ?? "", cell: (o) => o.namespace || "–" },
+            { header: "Created", sort: (o) => o.created_at, cell: (o) => <span className="text-slate-500">{fmtTime(o.created_at)}</span> },
             { header: "", action: true, cell: (o) => can("operator") && (
               <span className="inline-flex flex-wrap justify-end gap-1">
                 <Button variant="outline" aria-label={`YAML of ${o.name}`} onClick={() => setEditing(o)}><Pencil size={14} /> YAML</Button>
