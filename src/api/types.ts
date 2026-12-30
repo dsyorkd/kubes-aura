@@ -341,3 +341,9 @@ export interface CertRequest {
   decided_at?: string;
   decided_by?: string;
 }
+
+/** A kind of object a cluster serves (what kubectl calls a resource). */
+export interface KubeResourceRef { group: string; version: string; resource: string }
+export interface KubeResourceType extends KubeResourceRef { kind: string; namespaced: boolean; verbs: string[] }
+export interface KubeObject { name: string; namespace?: string; labels?: Record<string, string>; created_at: string }
+export interface KubeEvent { type: string; reason: string; message: string; object: string; count: number; last_seen: string; namespace: string }
