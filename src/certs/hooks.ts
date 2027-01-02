@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import type { CaInfo, CertRequest } from "@/api/types";
+import type { IssuedList } from "./ServiceCerts";
 
 export const useCa = () => useQuery({ queryKey: ["ca"], queryFn: () => api.get<CaInfo>("/ca") });
 
@@ -11,6 +12,9 @@ export const useCertRequests = (enabled: boolean) =>
     enabled,
     refetchInterval: 10_000,
   });
+
+/** Every certificate issued from here, with days left. One query key, shared by the summary, the list and Replace the authority. */
+export const useIssuedCerts = () => useQuery({ queryKey: ["ca", "issued"], queryFn: () => api.get<IssuedList>("/ca/issued") });
 
 export function useCaMutations() {
   const qc = useQueryClient();
