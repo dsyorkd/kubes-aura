@@ -31,5 +31,8 @@ The node page is split by task. Each tab has its own address, so a link or a rel
 - A tab with more than one section shows them as a second row of buttons. The section is in the address as `?s=Names`; the first section needs no query.
 - Every section of the old System view is in exactly one tab (`src/nodes/tabs.ts`, tested). Who may open a section is unchanged: operators see Storage, Services, Updates, Time and DNS and Sensors; admins see all; viewers see the Overview only.
 - An unknown tab, or one the signed-in role cannot open, goes to the Overview.
-- The Overview never reads the operating-system inventory. It is read when a system tab opens, and each section still loads only when it is selected.
+- The Operating system card (system, hostname, architecture, packages, when it was read, with Refresh) is on the Overview, for operators and admins, and is not repeated on the system tabs. A network-boot warning and what the read could not see stay at the top of the system tabs, since they matter when changing things. Each section still loads only when it is selected.
 - Leaving a section or tab with text typed and not saved asks first; see `docs/unsaved-changes.md`.
+
+## Readings that have stopped
+The history charts under Live metrics follow the same rule as the cards above them (#212). A series whose newest point is more than five minutes old, or any series while the node's agent is unreachable or rejected, is muted and says "No new readings. Last was 59%, 20 min ago". The chart of the past stays, since it is still worth seeing, but the number is never shown as current. Each series is judged on its own.
