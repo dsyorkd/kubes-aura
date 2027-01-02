@@ -1,18 +1,18 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Activity } from "lucide-react";
-import clsx from "clsx";
 import { useFleetMetrics, useMetricSources, useNodeHistory, useSetMetricSources } from "@/api/hooks";
 import type { HostMetrics, MetricSeries } from "@/api/types";
 import { useAuth } from "@/auth/AuthContext";
 import { AreaChart } from "@/components/AreaChart";
 import { Button, Card, ErrorState, Loading, inputClass } from "@/components/ui";
-import { RangePicker } from "@/components/display";
+import { RangePicker, StatCard, type Tone } from "@/components/display";
 import { cleanUrl, forget, loadSaved } from "./integrations";
 import { HISTORY_RANGES, agentProblem, asSeries, bytesToKbit, historyNote } from "./nodeHistory";
 import { RANGES, fleetAverage, fleetTotal, fmtPercent, fmtRate, loadTone } from "./metrics";
 
 const TONES = { ok: "text-emerald-400", busy: "text-amber-300", hot: "text-rose-400" };
+const STAT_TONE: Record<"ok" | "busy" | "hot", Tone> = { ok: "ok", busy: "warn", hot: "bad" };
 
 /** Live CPU, memory and network for every machine, drawn here from the controller's own metrics feed. */
 export default function LiveMetrics() {
@@ -57,12 +57,12 @@ export default function LiveMetrics() {
       {metrics.data && hosts.length === 0 && <p className="text-sm text-slate-400">{url} answered but reported no machines yet.</p>}
       {hosts.length > 0 && (
         <>
-          <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Total label="Average CPU" value={cpu === undefined ? "–" : fmtPercent(cpu)} tone={cpu === undefined ? undefined : TONES[loadTone(cpu)]} />
-            <Total label="Average memory" value={mem === undefined ? "–" : fmtPercent(mem)} tone={mem === undefined ? undefined : TONES[loadTone(mem)]} />
-            <Total label="Network in" value={fmtRate(down)} />
-            <Total label="Network out" value={fmtRate(up)} />
-          </dl>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <StatCard label="Average CPU" value={cpu === undefined ? "–" : fmtPercent(cpu)} tone={cpu === undefined ? "muted" : STAT_TONE[loadTone(cpu)]} hint={`across ${hosts.length} machine${hosts.length === 1 ? "" : "s"}`} />
+            <StatCard label="Average memory" value={mem === undefined ? "–" : fmtPercent(mem)} tone={mem === undefined ? "muted" : STAT_TONE[loadTone(mem)]} hint={`across ${hosts.length} machine${hosts.length === 1 ? "" : "s"}`} />
+            <StatCard compact label="Network in" value={fmtRate(down)} tone="info" hint="all machines together" />
+            <StatCard compact label="Network out" value={fmtRate(up)} tone="info" hint="all machines together" />
+          </div>
           <ul className="mt-4 grid gap-3 lg:grid-cols-2">
             {hosts.map((h) => <HostCard key={h.host} host={h} />)}
           </ul>
@@ -73,15 +73,6 @@ export default function LiveMetrics() {
         {can("admin") && <button className="underline hover:text-slate-300" onClick={() => save.mutate({ netdata_url: "" })}>Use a different source</button>}
       </p>
     </Card>
-  );
-}
-
-function Total({ label, value, tone }: { label: string; value: string; tone?: string }) {
-  return (
-    <div className="rounded-md border border-slate-700/60 px-3 py-2">
-      <dt className="text-xs text-slate-400">{label}</dt>
-      <dd className={clsx("text-xl font-semibold", tone)}>{value}</dd>
-    </div>
   );
 }
 

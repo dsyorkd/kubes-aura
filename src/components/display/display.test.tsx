@@ -71,3 +71,10 @@ describe("StatCard change unit", () => {
     expect(html).toContain("text-emerald-300"); // down is good for CPU
   });
 });
+
+describe("StatCard compact", () => {
+  it("uses a smaller number only when asked", () => {
+    expect(renderToString(<StatCard label="Network in" value="2.2 Mbit/s" compact />)).toContain("text-xl");
+    expect(renderToString(<StatCard label="Nodes" value="4" />)).toContain("text-3xl");
+  });
+});
