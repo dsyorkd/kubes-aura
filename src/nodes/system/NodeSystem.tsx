@@ -33,6 +33,7 @@ import { Fail2banControls } from "./Fail2ban";
 import type { Section } from "../tabs";
 import { UnsavedScope } from "@/guard/UnsavedChanges";
 import type { BlockDevice, BootFallbackInfo, PackageUpdate, RestartInfo, ServiceEntry, SystemInventory } from "./types";
+import { confirmDialog } from "@/components/dialogs";
 
 /** The node's operating system, read live from its agent. Read only for now. */
 export default function NodeSystem({ nodeId, sections, section, onSection }: { nodeId: number; sections: Section[]; section: Section; onSection: (s: Section) => void }) {
@@ -137,10 +138,15 @@ export function PackageActions({ nodeId, inv }: { nodeId: number; inv: SystemInv
     setPlan(null);
     preview.mutate({ action, packages }, { onSuccess: (p) => setPlan({ action, packages, preview: p }) });
   };
-  const go = (action: ChangeAction, packages?: string[]) => {
+  const go = async (action: ChangeAction, packages?: string[]) => {
     let allow = false;
     if (action === "upgrade_all" && inv.netboot) {
-      allow = confirm(`This node boots from the network (${inv.netboot_reason}). A kernel upgrade can leave it unable to boot. Upgrade anyway?`);
+      allow = await confirmDialog({
+        title: "Upgrade a network-booted node",
+        message: `This node boots from the network (${inv.netboot_reason}). A kernel upgrade can leave it unable to boot. Upgrade anyway?`,
+        confirmLabel: "Upgrade anyway",
+        danger: true,
+      });
       if (!allow) return;
     }
     setPlan(null);
@@ -454,8 +460,11 @@ function ServicesWithActions({ inv, nodeId }: { inv: SystemInventory; nodeId: nu
   const act = useServiceAction(nodeId);
   const [logUnit, setLogUnit] = useState<string | null>(null);
   const logs = useServiceLogs(nodeId, logUnit);
-  const run = (unit: string, action: ServiceActionName) => {
-    if ((action === "stop" || action === "disable") && !confirm(`${action === "stop" ? "Stop" : "Disable"} ${unit} on this node?`)) return;
+  const run = async (unit: string, action: ServiceActionName) => {
+    if (action === "stop" || action === "disable") {
+      const verb = action === "stop" ? "Stop" : "Disable";
+      if (!(await confirmDialog({ title: `${verb} service`, message: `${verb} ${unit} on this node?`, confirmLabel: verb, danger: true }))) return;
+    }
     act.mutate({ unit, action });
   };
   return (

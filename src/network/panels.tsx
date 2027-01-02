@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import type { NetCluster, NetDevice, NetGuest, NetHypervisor, NetNode, NetOverlay, NetSegment } from "@/api/types";
 import { StatusBadge } from "@/components/ui";
 import { StatCard } from "@/components/display";
+import ClusterChanges from "./ClusterChanges";
 import { formatMemory, MATCH_TEXT } from "./machines";
 import type { HostNetwork } from "./virtual";
 
@@ -90,7 +91,7 @@ export function OverlayPanel({ overlay, nodeName }: { overlay: NetOverlay; nodeN
   );
 }
 
-export function ClusterPanel({ cluster }: { cluster: NetCluster }) {
+export function ClusterPanel({ cluster, canChange = false }: { cluster: NetCluster; canChange?: boolean }) {
   return (
     <div className="space-y-3 text-sm">
       <div className="flex items-center justify-between"><StatusBadge status={cluster.status} /><Link className="text-cyan-300 hover:underline" to={`/clusters/${cluster.id}`}>Open cluster</Link></div>
@@ -127,6 +128,7 @@ export function ClusterPanel({ cluster }: { cluster: NetCluster }) {
           <div className="text-xs text-slate-400">{g.hosts.join(", ") || "any host"}{g.services.length ? ` → ${g.services.join(", ")}` : ""}</div>
         </div>
       ))}
+      {canChange && <ClusterChanges clusterId={cluster.id} reachable={cluster.reachable} />}
       <div className="rounded-lg border border-slate-700/60 bg-slate-950/60 p-3 text-slate-300"><b className="text-cyan-300">Learn: pods, services and ingress</b><br />Pods get addresses from the pod range and only talk across nodes through the network plugin. A service is a stable address in front of pods. A load balancer or node port makes it reachable from your LAN, and an ingress routes web requests by host name.</div>
     </div>
   );

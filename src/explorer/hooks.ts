@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { valid } from "@/api/hooks";
+import { withSystemConfirm } from "./systemConfirm";
 import type {
   AppliedObject, HelmInstall, HelmRelease, KubeEvent, KubeNamespace, KubeObject, KubePod, KubeResourceRef, KubePodDescription, KubeNodeDescription, KubeWorkloadDescription,
   KubeResourceType, KubeService, KubeUsageResult, KubeWorkload,
@@ -55,7 +56,7 @@ export const usePodLogs = (id: number, pod: KubePod | null, container: string, t
 export function useDeletePod(id: number) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (pod: KubePod) => api.del(`${base(id)}/k8s/pods/${pod.namespace}/${pod.name}`),
+    mutationFn: (pod: KubePod) => withSystemConfirm((h) => api.del(`${base(id)}/k8s/pods/${pod.namespace}/${pod.name}`, h)),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["clusters", id, "k8s"] }),
   });
 }
@@ -64,7 +65,7 @@ export function useApplyManifest(id: number) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: { manifest: string; namespace: string }) =>
-      api.post<{ applied: AppliedObject[] }>(`${base(id)}/k8s/apply`, body).then((r) => r.applied),
+      withSystemConfirm((h) => api.post<{ applied: AppliedObject[] }>(`${base(id)}/k8s/apply`, body, h)).then((r) => r.applied ?? []),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["clusters", id, "k8s"] }),
   });
 }
@@ -80,7 +81,7 @@ export const useHelmReleases = (id: number) =>
 export function useInstallChart(id: number) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: HelmInstall) => api.post(`${base(id)}/helm/releases`, body),
+    mutationFn: (body: HelmInstall) => withSystemConfirm((h) => api.post(`${base(id)}/helm/releases`, body, h)),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["clusters", id, "helm"] }),
   });
 }
@@ -88,7 +89,7 @@ export function useInstallChart(id: number) {
 export function useRemoveChart(id: number) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (name: string) => api.del(`${base(id)}/helm/releases/${name}`),
+    mutationFn: (name: string) => withSystemConfirm((h) => api.del(`${base(id)}/helm/releases/${name}`, h)),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["clusters", id, "helm"] }),
   });
 }
@@ -182,9 +183,9 @@ export function useObjectAction(id: number, ref: KubeResourceRef) {
     mutationFn: ({ obj, action }: { obj: KubeObject; action: ObjectAction }) => {
       const q = objectQuery(ref, obj.namespace ?? "", obj.name);
       switch (action.kind) {
-        case "delete": return api.del<void>(`${base(id)}/k8s/object${q}`);
-        case "restart": return api.post<void>(`${base(id)}/k8s/object/restart${q}`, {});
-        case "scale": return api.post<void>(`${base(id)}/k8s/object/scale${q}`, { replicas: action.replicas });
+        case "delete": return withSystemConfirm((h) => api.del<void>(`${base(id)}/k8s/object${q}`, h));
+        case "restart": return withSystemConfirm((h) => api.post<void>(`${base(id)}/k8s/object/restart${q}`, {}, h));
+        case "scale": return withSystemConfirm((h) => api.post<void>(`${base(id)}/k8s/object/scale${q}`, { replicas: action.replicas }, h));
         case "cordon": return api.post<void>(`${base(id)}/k8s/nodes/${encodeURIComponent(obj.name)}/schedulable`, { schedulable: action.schedulable });
       }
     },
