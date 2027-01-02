@@ -14,3 +14,21 @@ Below the cards are the details (address, model, memory, versions, last seen as 
 ## Quiet nodes
 
 A reading is shown as current only while the node's agent answers and the newest point is at most five minutes old. Otherwise the card is muted, has no arrow or colour band, and says "No new readings. Last was 40%, 12 min ago". The fleet cards on the dashboard follow the same five-minute rule.
+
+## Tabs
+
+The node page is split by task. Each tab has its own address, so a link or a reload opens the same view:
+
+| Tab | Address | Sections |
+| --- | --- | --- |
+| Overview | `/nodes/:id` | Usage cards, details, history, cluster, GPIO |
+| Software | `/nodes/:id/software` | Services, Updates, Processes, Jobs, Logs, Files, Modules, Kernel, Language |
+| Storage | `/nodes/:id/storage` | Storage, Memory |
+| Network | `/nodes/:id/network` | Time and DNS, Names, Firewall |
+| Security | `/nodes/:id/security` | SSH, Security, Access control, Users, Certificates |
+| Hardware | `/nodes/:id/hardware` | Sensors, Devices, Boot, Firmware, Power |
+
+- A tab with more than one section shows them as a second row of buttons. The section is in the address as `?s=Names`; the first section needs no query.
+- Every section of the old System view is in exactly one tab (`src/nodes/tabs.ts`, tested). Who may open a section is unchanged: operators see Storage, Services, Updates, Time and DNS and Sensors; admins see all; viewers see the Overview only.
+- An unknown tab, or one the signed-in role cannot open, goes to the Overview.
+- The Overview never reads the operating-system inventory. It is read when a system tab opens, and each section still loads only when it is selected.

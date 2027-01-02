@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useClusters, useDeleteNode, useDeprovisionNode, useProvisionNode, valid, useNode, useNodeGPIO, useWriteGPIO } from "@/api/hooks";
 import { useAuth } from "@/auth/AuthContext";
 import UnreadableTokenNotice from "@/nodes/UnreadableTokenNotice";
@@ -8,21 +8,29 @@ import NodeSystem from "@/nodes/system/NodeSystem";
 import { NodeMetrics } from "@/observability/LiveMetrics";
 import { Button, Card, Empty, ErrorState, Loading, NodeStatusBadge, StatusBadge, fmtBytes, fmtTime } from "@/components/ui";
 import { ago } from "@/observability/history";
+import { TAB_LABEL, isTab, pickSection, sectionsOf, tabPath, visibleTabs, type Role } from "@/nodes/tabs";
 
 export default function NodeDetail() {
   const id = Number(useParams().id);
   const nav = useNavigate();
   const { can } = useAuth();
+  const { tab: tabParam } = useParams();
+  const [query] = useSearchParams();
   const node = useNode(id);
   const gpio = useNodeGPIO(id);
   const write = useWriteGPIO(id);
   const del = useDeleteNode();
-  const [tab, setTab] = useState<"overview" | "system">("overview");
+  const role: Role = can("admin") ? "admin" : can("operator") ? "operator" : "viewer";
+  const tabs = visibleTabs(role);
+  const tab = isTab(tabParam) ? tabParam : "overview";
 
   if (!valid(id)) return <ErrorState error={new Error("Invalid node id")} />;
   if (node.isLoading) return <Loading />;
   if (node.error || !node.data) return <ErrorState error={node.error ?? new Error("Node not found")} />;
   const n = node.data;
+  // An address that names a tab this person cannot open, or one that does not exist, goes to the Overview.
+  if (tabParam && (!isTab(tabParam) || !tabs.includes(tabParam))) return <Navigate to={tabPath(id, "overview")} replace />;
+  const section = tab === "overview" ? undefined : pickSection(tab, query.get("s"), role);
 
   const rows: [string, string][] = [
     ["IP address", n.ip_address], ["MAC", n.mac_address || "–"], ["Role", n.role],
@@ -44,15 +52,15 @@ export default function NodeDetail() {
       </div>
       {del.error && <ErrorState error={del.error} />}
       <UnreadableTokenNotice node={n} />
-      {can("operator") && (
-        <nav className="flex gap-1 border-b border-slate-700/60" aria-label="Node sections">
-          {([["overview", "Overview"], ["system", "System"]] as const).map(([k, label]) => (
-            <button key={k} type="button" onClick={() => setTab(k)} aria-current={tab === k}
-              className={`px-3 py-2 text-sm ${tab === k ? "border-b-2 border-indigo-400 text-slate-100" : "text-slate-400 hover:text-slate-200"}`}>{label}</button>
+      {tabs.length > 1 && (
+        <nav className="flex flex-wrap gap-1 border-b border-slate-700/60" aria-label="Node sections">
+          {tabs.map((k) => (
+            <Link key={k} to={tabPath(id, k)} aria-current={tab === k ? "page" : undefined}
+              className={`px-3 py-2 text-sm ${tab === k ? "border-b-2 border-indigo-400 text-slate-100" : "text-slate-400 hover:text-slate-200"}`}>{TAB_LABEL[k]}</Link>
           ))}
         </nav>
       )}
-      {tab === "system" && can("operator") ? <NodeSystem nodeId={id} /> : <>
+      {tab !== "overview" && section ? <NodeSystem key={tab} nodeId={id} sections={sectionsOf(tab, role)} section={section} onSection={(x) => nav(tabPath(id, tab, x))} /> : <>
       <NodeKpis nodeId={id} canSeeAll={can("operator")} agentState={n.agent_state} agentSeenAt={n.agent_seen_at} />
       <Card title="Details">
         <dl className="grid grid-cols-2 gap-4 text-sm md:grid-cols-3">

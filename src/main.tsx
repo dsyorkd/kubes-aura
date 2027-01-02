@@ -69,6 +69,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="nodes/add" element={<RequireRole min="admin"><AddNode /></RequireRole>} />
               <Route path="nodes/new" element={<RequireRole min="operator"><NewNode /></RequireRole>} />
               <Route path="nodes/:id" element={<NodeDetail />} />
+              <Route path="nodes/:id/:tab" element={<NodeDetail />} />
               <Route path="clusters" element={<Clusters />} />
               <Route path="clusters/new" element={<RequireRole min="operator"><NewCluster /></RequireRole>} />
               <Route path="clusters/:id" element={<ClusterDetail />} />
