@@ -125,7 +125,15 @@ export interface Column<T> {
  * A table on wide screens and a stack of cards on a phone, so long names, addresses and
  * messages wrap instead of being cut off or scrolled sideways.
  */
-export function DataTable<T>({ columns, rows, rowKey }: { columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string }) {
+/** True when a click landed on something that does its own thing (a link, a button, a field), so the row must leave it alone. */
+export const onOwnControl = (target: Pick<Element, "closest"> | EventTarget | null) =>
+  typeof (target as Element | null)?.closest === "function" && (target as Element).closest("a,button,input,select,textarea,summary,label") !== null;
+
+/**
+ * Rows of a list as a table, or as cards on a phone. With `onRowClick`, a click anywhere on a table row opens it; the
+ * row's own link stays the way for a keyboard or a screen reader to get there, so the click is a convenience only.
+ */
+export function DataTable<T>({ columns, rows, rowKey, onRowClick }: { columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string; onRowClick?: (row: T) => void }) {
   const [title, ...rest] = columns.filter((c) => !c.action);
   const actions = columns.filter((c) => c.action);
   return (
@@ -153,7 +161,11 @@ export function DataTable<T>({ columns, rows, rowKey }: { columns: Column<T>[]; 
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={rowKey(r)} className="border-t border-slate-700/60 align-top">
+              <tr
+                key={rowKey(r)}
+                className={clsx("border-t border-slate-700/60 align-top", onRowClick && "cursor-pointer hover:bg-slate-800/60")}
+                onClick={onRowClick ? (e) => { if (!onOwnControl(e.target)) onRowClick(r); } : undefined}
+              >
                 {columns.map((c, i) => (
                   <td key={c.header || i} className={clsx("py-2 pr-4", c.mono && "break-words font-mono", c.action && "whitespace-nowrap text-right")}>{c.cell(r)}</td>
                 ))}
