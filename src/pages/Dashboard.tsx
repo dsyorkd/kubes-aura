@@ -114,7 +114,7 @@ export default function Dashboard() {
         <Card title="Controller">
           {metrics.data ? (
             <dl className="grid grid-cols-2 gap-4 text-sm">
-              <div className="col-span-2 flex items-center gap-4">
+              <div className="col-span-2 flex flex-wrap items-center gap-4">
                 <Gauge label="Memory in use" tone="info" value={percentOf(metrics.data.memory_alloc, metrics.data.memory_sys)} text={fmtBytes(metrics.data.memory_alloc)} />
                 <span className="text-xs text-slate-500">of {fmtBytes(metrics.data.memory_sys)} the controller has taken from the system</span>
               </div>
