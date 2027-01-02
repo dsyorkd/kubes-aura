@@ -80,4 +80,24 @@ describe("the update card with its progress bars", () => {
     expect(calls).toContain('/updates/rollouts/ro-1/rollback {"node":"a","confirm":false}');
     await done();
   });
+
+  it("shows skipped, rolled back and rolling back nodes apart, and a stopped or mixed update is amber, not green", async () => {
+    const mixed = rollout("done", [n("a", { phase: 11, changed: true }), n("b", { skipped: true }), n("c", { phase: 11, changed: true, rolled_back: true }), n("d", { phase: 11, changed: true, rollback_active: true })], 4);
+    const { host, done } = await mount(mixed);
+    expect(host.textContent).toContain("1 of 4 nodes finished");
+    expect(bar(host, "The whole update")!.getAttribute("aria-valuenow")).toBe("25");
+    expect(bar(host, "The whole update")!.firstElementChild!.className).toContain("bg-amber-400");
+    const counts = [...host.querySelectorAll('[aria-label="Nodes by state"] li')].map((l) => l.textContent);
+    expect(counts).toEqual(["1 done", "0 updating", "0 failed", "0 waiting", "1 rolling back", "1 rolled back", "1 skipped"]);
+    expect(bar(host, "b progress")!.getAttribute("aria-valuenow")).toBe("0");
+    expect(bar(host, "d progress")!.firstElementChild!.className).toContain("bg-amber-400");
+    await done();
+    const stopped = await mount(rollout("aborted", [n("a", { phase: 11, changed: true }), n("b", { phase: 4 }), n("c")], 1));
+    expect(bar(stopped.host, "The whole update")!.firstElementChild!.className).toContain("bg-amber-400");
+    expect(stopped.host.textContent).toContain("1 of 3 nodes finished, update stopped");
+    await stopped.done();
+    const ok = await mount(rollout("done", [n("a", { phase: 11, changed: true }), n("b", { phase: 11, changed: true, released: true })], 2));
+    expect(bar(ok.host, "The whole update")!.firstElementChild!.className).toContain("bg-emerald-400");
+    await ok.done();
+  });
 });

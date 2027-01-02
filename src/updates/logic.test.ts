@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { nodeFraction, nodeState, rolloutProgress, ageWords, canRelease, canRollBackCluster, focusConfirmation, clusterRollbackHolds, k3sMinor, rollbackConfirmed, canRollback, canStart, confirmationsNeeded, invalidatesPlan, nodeLine, pickRollout, requestOf, rolloutsToShow, rolloutActions, stepSummary, unansweredAsks } from "./logic";
+import { nodeFraction, nodeState, overallTone, rolloutProgress, ageWords, canRelease, canRollBackCluster, focusConfirmation, clusterRollbackHolds, k3sMinor, rollbackConfirmed, canRollback, canStart, confirmationsNeeded, invalidatesPlan, nodeLine, pickRollout, requestOf, rolloutsToShow, rolloutActions, stepSummary, unansweredAsks } from "./logic";
+import type { NodeState } from "./logic";
 import type { NodeProgress, Rollout, UpdateFacts, UpdatePlanView, UpdateStep } from "./types";
 
 const step = (node: string, extra: Partial<UpdateStep> = {}): UpdateStep => ({
@@ -194,17 +195,19 @@ describe("focusConfirmation", () => {
 
 describe("progress of an update", () => {
   const r = (extra: Partial<Rollout> = {}) => rollout({ cursor: 1, ...extra });
+  const counts = (o: Partial<Record<NodeState, number>>) => ({ done: 0, updating: 0, failed: 0, waiting: 0, skipped: 0, rolledBack: 0, rollingBack: 0, ...o });
 
-  it("counts a node's share of its eleven steps, and a skipped, rolled back or let-go node as complete", () => {
-    expect(nodeFraction(ns("a"))).toBe(0);
-    expect(nodeFraction(ns("a", { phase: 11 }))).toBe(1);
-    expect(nodeFraction(ns("a", { phase: 5 }))).toBeCloseTo(5 / 11);
-    expect(nodeFraction(ns("a", { phase: 3, skipped: true }))).toBe(1);
-    expect(nodeFraction(ns("a", { phase: 11, rolled_back: true }))).toBe(1);
-    expect(nodeFraction(ns("a", { phase: 99 }))).toBe(1);
+  it("gives a node its share of the eleven steps, and nothing when it was skipped or is not updated any more", () => {
+    expect(nodeFraction(ns("a"), "waiting")).toBe(0);
+    expect(nodeFraction(ns("a", { phase: 11 }), "done")).toBe(1);
+    expect(nodeFraction(ns("a", { phase: 5 }), "updating")).toBeCloseTo(5 / 11);
+    expect(nodeFraction(ns("a", { phase: 3 }), "skipped")).toBe(0);
+    expect(nodeFraction(ns("a", { phase: 11 }), "rolledBack")).toBe(0);
+    expect(nodeFraction(ns("a", { phase: 11 }), "rollingBack")).toBe(0);
+    expect(nodeFraction(ns("a", { phase: 99 }), "updating")).toBe(1);
   });
 
-  it("puts each node in one state: done, updating, failed, waiting or set aside", () => {
+  it("puts each node in the state its line says, in the same order as nodeLine", () => {
     const run = r();
     expect(nodeState(ns("a", { phase: 11 }), 0, run)).toBe("done");
     expect(nodeState(ns("b", { phase: 4 }), 1, run)).toBe("updating");
@@ -212,15 +215,84 @@ describe("progress of an update", () => {
     expect(nodeState(ns("b", { rollback_err: "no space" }), 1, run)).toBe("failed");
     expect(nodeState(ns("c"), 2, run)).toBe("waiting");
     expect(nodeState(ns("b", { phase: 4 }), 1, r({ status: "paused" }))).toBe("waiting"); // paused: nothing is being updated
-    expect(nodeState(ns("a", { skipped: true }), 0, run)).toBe("other");
-    expect(nodeState(ns("a", { phase: 11, rolled_back: true }), 0, run)).toBe("other");
+    expect(nodeState(ns("a", { skipped: true }), 0, run)).toBe("skipped");
+    expect(nodeState(ns("a", { phase: 11, rolled_back: true }), 0, run)).toBe("rolledBack");
+    expect(nodeState(ns("a", { phase: 11, changed: true, rollback_active: true }), 0, run)).toBe("rollingBack"); // being put back: not done
+    expect(nodeState(ns("a", { phase: 11, changed: true, released: true }), 0, run)).toBe("done"); // updated fine, its restore point let go
+    // Whatever nodeLine says about a node, the state agrees with it.
+    const says: [Partial<NodeProgress>, string, NodeState][] = [
+      [{ phase: 11, rollback_active: true }, "Rolling back", "rollingBack"], [{ phase: 11, rolled_back: true }, "Rolled back", "rolledBack"],
+      [{ skipped: true }, "Skipped", "skipped"], [{ phase: 11, released: true }, "Let go (not rolled back)", "done"], [{ phase: 11 }, "Done", "done"],
+    ];
+    for (const [extra, label, state] of says) {
+      expect(nodeLine(ns("a", extra), 0, run).label).toBe(label);
+      expect(nodeState(ns("a", extra), 0, run)).toBe(state);
+    }
   });
 
   it("adds the nodes up into one fraction and a count per state", () => {
     const p = rolloutProgress(r({ nodes: [ns("a", { phase: 11 }), ns("b", { phase: 5.5 }), ns("c"), ns("d")] }));
     expect(p.total).toBe(4);
-    expect(p.counts).toEqual({ done: 1, updating: 1, failed: 0, waiting: 2, other: 0 });
+    expect(p.counts).toEqual(counts({ done: 1, updating: 1, waiting: 2 }));
     expect(p.fraction).toBeCloseTo((1 + 0.5) / 4);
-    expect(rolloutProgress(r({ nodes: null }))).toEqual({ fraction: 0, counts: { done: 0, updating: 0, failed: 0, waiting: 0, other: 0 }, total: 0 });
+    expect(p.allDone).toBe(false);
+    expect(rolloutProgress(r({ nodes: null }))).toEqual({ fraction: 0, counts: counts({}), total: 0, allDone: false });
+  });
+
+  it("does not count a skipped node as finished: a finished update with one skipped is not 100% and not green", () => {
+    const run = r({ status: "done", cursor: 3, nodes: [ns("a", { phase: 11, changed: true }), ns("b", { phase: 11, changed: true }), ns("c", { skipped: true }), ns("d", { phase: 11, changed: true })] });
+    const p = rolloutProgress(run);
+    expect(p.counts).toEqual(counts({ done: 3, skipped: 1 }));
+    expect(p.fraction).toBe(0.75);
+    expect(p.allDone).toBe(false);
+    expect(overallTone(run, p)).toBe("warn");
+  });
+
+  it("does not count a rolled back node as finished", () => {
+    const run = r({ status: "done", cursor: 2, nodes: [ns("a", { phase: 11, changed: true }), ns("b", { phase: 11, changed: true, rolled_back: true })] });
+    const p = rolloutProgress(run);
+    expect(p.counts).toEqual(counts({ done: 1, rolledBack: 1 }));
+    expect(p.fraction).toBe(0.5);
+    expect(overallTone(run, p)).toBe("warn");
+  });
+
+  it("counts a node let go after a good update as done, so an update with only those is green", () => {
+    const run = r({ status: "done", cursor: 2, nodes: [ns("a", { phase: 11, changed: true, released: true }), ns("b", { phase: 11, changed: true })] });
+    const p = rolloutProgress(run);
+    expect(p.counts).toEqual(counts({ done: 2 }));
+    expect(p.fraction).toBe(1);
+    expect(overallTone(run, p)).toBe("ok");
+  });
+
+  it("does not count a node that is being rolled back as done", () => {
+    const run = r({ status: "done", cursor: 2, nodes: [ns("a", { phase: 11, changed: true }), ns("b", { phase: 11, changed: true, rollback_active: true })] });
+    const p = rolloutProgress(run);
+    expect(p.counts).toEqual(counts({ done: 1, rollingBack: 1 }));
+    expect(p.fraction).toBe(0.5);
+    expect(p.allDone).toBe(false);
+    expect(overallTone(run, p)).toBe("warn");
+  });
+
+  it("shows an update stopped by hand as stopped, not as in progress; red if a node failed", () => {
+    const stopped = r({ status: "aborted", nodes: [ns("a", { phase: 11, changed: true }), ns("b", { phase: 4 }), ns("c")] });
+    expect(overallTone(stopped, rolloutProgress(stopped))).toBe("warn");
+    const failed = r({ status: "aborted", nodes: [ns("a", { phase: 11 }), ns("b", { phase: 4, err: "etcd down" })] });
+    expect(overallTone(failed, rolloutProgress(failed))).toBe("bad");
+    const going = r({ status: "running", nodes: [ns("a", { phase: 11 }), ns("b", { phase: 4 })] });
+    expect(overallTone(going, rolloutProgress(going))).toBe("info");
+    const done = r({ status: "done", cursor: 2, nodes: [ns("a", { phase: 11 }), ns("b", { phase: 11 })] });
+    expect(overallTone(done, rolloutProgress(done))).toBe("ok");
+  });
+
+  it("an update that ends with a mix of states adds up to each state once", () => {
+    const run = r({ status: "done", cursor: 6, nodes: [
+      ns("a", { phase: 11, changed: true }), ns("b", { skipped: true }), ns("c", { phase: 11, changed: true, rolled_back: true }),
+      ns("d", { phase: 11, changed: true, released: true }), ns("e", { phase: 11, changed: true, rollback_active: true }), ns("f", { phase: 4, err: "etcd down" }),
+    ] });
+    const p = rolloutProgress(run);
+    expect(p.counts).toEqual(counts({ done: 2, skipped: 1, rolledBack: 1, rollingBack: 1, failed: 1 }));
+    expect(Object.values(p.counts).reduce((a, b) => a + b, 0)).toBe(p.total);
+    expect(p.fraction).toBeCloseTo((2 + 4 / 11) / 6);
+    expect(overallTone(run, p)).toBe("bad");
   });
 });
