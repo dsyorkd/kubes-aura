@@ -129,6 +129,9 @@ export interface BuildSettings {
   memoryLimit?: string;
 }
 
+/** Nodes whose agent predates memory limits, so the limit the person typed was left out of their deploy. */
+export const limitDropped = new Set<string>();
+
 /** What the agent accepts for memory_limit: a whole number of megabytes or gigabytes, or "none". */
 const MEMORY_LIMIT = /^([1-9][0-9]{0,6}[mg]|none)$/;
 

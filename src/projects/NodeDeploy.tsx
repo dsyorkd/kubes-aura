@@ -8,7 +8,7 @@ import { useAuth } from "@/auth/AuthContext";
 import { Button, Field, StatusBadge, inputClass } from "@/components/ui";
 import { makePassword } from "./k8sdeploy";
 import {
-  APPS_OF, buildProblems, isExistingData, kindOf, labelOfApp, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, removalOrder, settingsFor, siteUrl, withoutBindAddress, withoutMemoryLimit, withoutSetupSettings,
+  APPS_OF, buildProblems, isExistingData, kindOf, labelOfApp, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, removalOrder, limitDropped, settingsFor, siteUrl, withoutBindAddress, withoutMemoryLimit, withoutSetupSettings,
   withDataChoice, type BuildSettings, type NodePart, type PartApp, type Phases,
 } from "./nodeBuild";
 import { usableNodes } from "./catalog";
@@ -88,6 +88,8 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
         }
         const uncapped = withoutMemoryLimit(settings, error); // an agent from before memory limits: deploy without one
         if (uncapped) {
+          limitDropped.add(part.node.name);
+          redraw((n) => n + 1);
           return deploy.mutateAsync({ nodeId: part.node.id, app: part.app, settings: uncapped }).catch((again) => {
             const olderToo = withoutBindAddress(uncapped, again); // such an agent may also predate bind_address
             if (!olderToo) return named(again);
@@ -133,6 +135,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
     if (adminPassword) markSetupHanded(projectId); else clearSetupHanded(projectId);
     requested.current = new Set();
     olderAgents.clear();
+    limitDropped.clear();
     build.refused = new Set();
     build.dataChoice = null;
     setFailures([]);
@@ -253,6 +256,11 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
           onReuse={(password) => chooseData("reuse", password)}
           onFresh={() => chooseData("move_aside")}
         />
+      )}
+      {limitDropped.size > 0 && (
+        <p role="note" className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-sm dark:text-amber-300">
+          {[...limitDropped].join(", ")} {limitDropped.size === 1 ? "has" : "have"} an older agent, so the memory limit you typed was not applied there. The app was started without one until the agent is updated.
+        </p>
       )}
       {olderAgents.size > 0 && (
         <p role="note" className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-sm dark:text-amber-300">
