@@ -19,7 +19,7 @@ export default function CertKpis() {
         hint={loading ?? (waiting ? "requests to approve or deny" : "no requests waiting")} />}
       {!issued.error && <>
         <StatCard label="Certificates" value={c?.total ?? "–"} tone={c ? undefined : "muted"}
-          hint={loading ?? (c && c.nextDays !== undefined ? `next one expires in ${c.nextDays} days` : "issued from here")} />
+          hint={loading ?? (c && c.unknown > 0 ? `${c.unknown} with no readable expiry` : c && c.nextDays !== undefined ? (c.nextDays < 1 ? "next one expires within a day" : `next one expires in ${c.nextDays} days`) : "issued from here")} />
         <StatCard label="Expiring soon" value={c?.soon ?? "–"} tone={c ? (c.soon > 0 ? "warn" : "ok") : "muted"}
           hint={loading ?? `within ${issued.data?.warn_days ?? 30} days`} />
         <StatCard label="Expired" value={c?.expired ?? "–"} tone={c ? (c.expired > 0 ? "bad" : "ok") : "muted"}

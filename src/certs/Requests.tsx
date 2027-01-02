@@ -9,6 +9,8 @@ export function Requests() {
   const q = useCertRequests(true);
   const { approve, deny } = useCaMutations();
   const [state, setState] = useState<"" | RequestState>("");
+  // The request being confirmed is kept as the request itself, not as a row position, so a new request arriving cannot change what is approved.
+  const [confirming, setConfirming] = useState<CertRequest | null>(null);
   if (q.isLoading) return <Loading />;
   if (q.error || !q.data) return <ErrorState error={q.error} />;
   const rows = q.data.requests ?? [];
@@ -27,10 +29,22 @@ export function Requests() {
           </div>
           {shown.length === 0 ? <Empty>No {state} requests.</Empty> : (
             <ul className="divide-y divide-slate-700/60">
-              {shown.map((r) => <RequestRow key={r.id} r={r} busy={approve.isPending || deny.isPending} onApprove={() => approve.mutate(r.id)} onDeny={() => deny.mutate(r.id)} />)}
+              {shown.map((r) => <RequestRow key={r.id} r={r} busy={approve.isPending || deny.isPending} onApprove={() => setConfirming(r)} onDeny={() => deny.mutate(r.id)} />)}
             </ul>
           )}
         </>
+      )}
+      {confirming && (
+        <div role="alertdialog" aria-label="Please confirm" className="mt-3 rounded-lg border border-slate-600 bg-slate-950/60 p-3">
+          <p className="text-sm text-slate-200">
+            Approve a {confirming.usage || "server and client"} certificate for <strong>{confirming.label || "Certificate request"}</strong>,
+            for {[...(confirming.names ?? []), ...(confirming.ips ?? [])].join(", ") || "no names"}? It is signed at once.
+          </p>
+          <div className="mt-2 flex gap-2">
+            <Button onClick={() => approve.mutate(confirming.id, { onSettled: () => setConfirming(null) })} disabled={approve.isPending}>Approve certificate</Button>
+            <Button variant="outline" onClick={() => setConfirming(null)}>Cancel</Button>
+          </div>
+        </div>
       )}
       {err && <p role="alert" className="mt-2 text-sm text-rose-300">{err.message}</p>}
     </Card>
