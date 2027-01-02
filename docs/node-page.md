@@ -32,3 +32,4 @@ The node page is split by task. Each tab has its own address, so a link or a rel
 - Every section of the old System view is in exactly one tab (`src/nodes/tabs.ts`, tested). Who may open a section is unchanged: operators see Storage, Services, Updates, Time and DNS and Sensors; admins see all; viewers see the Overview only.
 - An unknown tab, or one the signed-in role cannot open, goes to the Overview.
 - The Overview never reads the operating-system inventory. It is read when a system tab opens, and each section still loads only when it is selected.
+- Leaving a section or tab with text typed and not saved asks first; see `docs/unsaved-changes.md`.

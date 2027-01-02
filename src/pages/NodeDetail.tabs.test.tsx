@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider, createMemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { UnsavedGuard } from "@/guard/UnsavedChanges";
 import NodeDetail from "./NodeDetail";
 
 const requested: string[] = [];
@@ -19,6 +20,7 @@ vi.mock("@/api/client", async (orig) => {
       requested.push(path);
       if (path === "/nodes/5") return Promise.resolve(node);
       if (path === "/nodes/5/system") return Promise.resolve({ collected_at: new Date().toISOString(), inventory: { os_name: "Debian 13", hostname: "pi5-core", architecture: "arm64", package_manager: "apt", block_devices: [], mounts: [], services: [], updates: [], init_system: "systemd" } });
+      if (path === "/nodes/5/system/hosts") return Promise.resolve({ known: true, can_change: true, hostname: "pi5-core", entries: [] });
       if (path.includes("/gpio")) return Promise.resolve({ devices: [] });
       if (path.includes("/metrics/history")) return Promise.resolve({ since: new Date().toISOString(), interval_seconds: 60, series: {} });
       if (path === "/observe/sources") return Promise.resolve({ netdata_url: "" });
@@ -31,8 +33,8 @@ vi.mock("@/api/client", async (orig) => {
 async function open(url: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createMemoryRouter([
-    { path: "/nodes/:id", element: <NodeDetail /> },
-    { path: "/nodes/:id/:tab", element: <NodeDetail /> },
+    { path: "/nodes/:id", element: <><UnsavedGuard /><NodeDetail /></> },
+    { path: "/nodes/:id/:tab", element: <><UnsavedGuard /><NodeDetail /></> },
     { path: "/nodes", element: <p>the node list</p> },
   ], { initialEntries: [url] });
   const host = document.createElement("div");
@@ -106,5 +108,28 @@ describe("node page tabs", () => {
     expect(tabs(c.host)).toEqual([]); // a viewer has no tabs, as before
     expect(requested).not.toContain("/nodes/5/system");
     await c.done();
+  });
+
+  it("asks before a tab or a section is left with a form half filled in, and not once it is saved", async () => {
+    const { host, router, done } = await open("/nodes/5/network?s=Names");
+    await until(() => !!host.querySelector('input[aria-label="Address"], [aria-label="Address"]'));
+    const field = host.querySelector('[aria-label="Address"]') as HTMLInputElement;
+    await act(async () => {
+      field.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "192.0.2.77");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => { ([...host.querySelectorAll('nav[aria-label="System sections"] button')].find((b) => b.textContent === "Firewall") as HTMLElement).click(); });
+    expect(host.querySelector('[role="alertdialog"]')?.getAttribute("aria-label")).toBe("Leave without saving?");
+    expect(router.state.location.search).toBe("?s=Names");
+    await act(async () => { ([...host.querySelectorAll('[role="alertdialog"] button')].find((b) => b.textContent === "Stay and keep editing") as HTMLElement).click(); });
+    expect((host.querySelector('[aria-label="Address"]') as HTMLInputElement).value).toBe("192.0.2.77");
+    await act(async () => { ([...host.querySelectorAll('nav[aria-label="Node sections"] a')].find((a) => a.textContent === "Overview") as HTMLElement).click(); });
+    expect(host.querySelector('[role="alertdialog"]')).not.toBeNull();
+    expect(router.state.location.pathname).toBe("/nodes/5/network");
+    await act(async () => { ([...host.querySelectorAll('[role="alertdialog"] button')].find((b) => b.textContent === "Leave without saving") as HTMLElement).click(); });
+    await settle();
+    expect(router.state.location.pathname).toBe("/nodes/5");
+    await done();
   });
 });

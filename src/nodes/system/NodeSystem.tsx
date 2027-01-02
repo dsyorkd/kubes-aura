@@ -31,6 +31,7 @@ import { ProcessesCard } from "./Processes";
 import { SensorsCard } from "./Sensors";
 import { Fail2banControls } from "./Fail2ban";
 import type { Section } from "../tabs";
+import { UnsavedScope } from "@/guard/UnsavedChanges";
 import type { BlockDevice, BootFallbackInfo, PackageUpdate, RestartInfo, ServiceEntry, SystemInventory } from "./types";
 
 /** The node's operating system, read live from its agent. Read only for now. */
@@ -74,6 +75,7 @@ export default function NodeSystem({ nodeId, sections, section, onSection }: { n
           ))}
         </nav>
       )}
+      <UnsavedScope className="space-y-4">
       {section === "Storage" && <><DiskHealthCard nodeId={nodeId} /><Storage inv={inv} />{can("admin") && <MountControls nodeId={nodeId} inv={inv} />}{can("admin") && <SelfTestCard nodeId={nodeId} />}{can("admin") && <FormatCard nodeId={nodeId} inv={inv} />}{can("admin") && <StorageLayoutCard nodeId={nodeId} />}</>}
       {section === "Services" && <ServicesWithActions inv={inv} nodeId={nodeId} />}
       {section === "Updates" && <><Updates inv={inv} />{can("admin") && inv.package_manager && <PackageActions nodeId={nodeId} inv={inv} />}{can("admin") && inv.package_manager && <PackageRestoreCard nodeId={nodeId} />}</>}
@@ -98,6 +100,7 @@ export default function NodeSystem({ nodeId, sections, section, onSection }: { n
       {section === "Files" && can("admin") && <FilesCard nodeId={nodeId} />}
       {section === "Power" && can("admin") && <><PowerCard nodeId={nodeId} fallback={inv.boot_fallback} /><WatchdogCard nodeId={nodeId} info={inv.watchdog} netboot={inv.netboot} /></>}
       {section === "Time and DNS" && <><TimeAndDns inv={inv} />{can("admin") && <SystemChanges nodeId={nodeId} inv={inv} />}{can("admin") && <RoutesCard nodeId={nodeId} />}{can("admin") && <WifiCard nodeId={nodeId} />}</>}
+      </UnsavedScope>
     </div>
   );
 }
@@ -462,8 +465,8 @@ export function Services({ inv, onLogs, onAction, busy }: {
   return (
     <Card title={`Services (${rows.length})`} action={
       <div className="flex items-center gap-3 text-sm">
-        <label className="flex items-center gap-1"><input type="checkbox" checked={onlyRunning} onChange={(e) => setOnlyRunning(e.target.checked)} />Running or failed</label>
-        <input aria-label="Filter services" placeholder="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} className="w-40 rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1 placeholder:text-slate-500" />
+        <label className="flex items-center gap-1"><input data-unguarded type="checkbox" checked={onlyRunning} onChange={(e) => setOnlyRunning(e.target.checked)} />Running or failed</label>
+        <input data-unguarded aria-label="Filter services" placeholder="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} className="w-40 rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1 placeholder:text-slate-500" />
       </div>}>
       {rows.length === 0 ? <Empty>No services match.</Empty> : (
         <DataTable rows={rows} rowKey={(s) => s.name} columns={[
