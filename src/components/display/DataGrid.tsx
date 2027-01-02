@@ -43,11 +43,15 @@ export function pageOf<T>(rows: T[], page: number, size: number): { rows: T[]; p
  * The shared table for lists that can grow: search, filter dropdowns, a sort choice and paging,
  * around the table that turns into cards on a phone. Without any of those options it is a plain table.
  */
-export function DataGrid<T>({ columns, rows, rowKey, searchText, filters = [], pageSize = 25, empty = "Nothing matches.", onRowClick, renderRows, defaultSort }: {
+export function DataGrid<T>({ columns, rows, rowKey, searchText, filters = [], pageSize = 25, empty = "Nothing matches.", onRowClick, renderRow, defaultSort }: {
   columns: GridColumn<T>[]; rows: T[]; rowKey: (row: T) => string;
   searchText?: (row: T) => string; filters?: Filter<T>[]; pageSize?: number; empty?: string; onRowClick?: (row: T) => void;
-  /** Draws the rows of the shown page itself (a list whose rows hold forms) instead of as a table. The columns then only name the sort choices. */
-  renderRows?: (rows: T[]) => ReactNode;
+  /**
+   * Draws each row itself, as a list item (a list whose rows hold forms), instead of as a table; the columns then only name
+   * the sort choices. Every row stays mounted, and one that a search, a filter or the page leaves out gets `hidden`, so
+   * whatever was typed in it is kept and the unsaved-edit guard still sees it.
+   */
+  renderRow?: (row: T, hidden: boolean) => ReactNode;
   /** The header of the column to sort by first; the first sortable column when left out. */
   defaultSort?: string;
 }) {
@@ -69,6 +73,8 @@ export function DataGrid<T>({ columns, rows, rowKey, searchText, filters = [], p
     return sortRows(found, cols.find((c) => c.sort && c.header === sortBy)?.sort, desc);
   }, [rows, query, picked, sortBy, desc]);
   const shown = pageOf(view, page, pageSize);
+  const shownKeys = new Set(shown.rows.map(rowKey));
+  const viewKeys = new Set(view.map(rowKey));
   const showBar = !!searchText || filters.length > 0 || sortable.length > 0;
   const reset = <V,>(set: (v: V) => void) => (v: V) => { set(v); setPage(0); };
 
@@ -94,7 +100,10 @@ export function DataGrid<T>({ columns, rows, rowKey, searchText, filters = [], p
           <span className="ml-auto text-xs text-slate-400">{view.length} of {rows.length}</span>
         </div>
       )}
-      {view.length === 0 ? <Empty>{empty}</Empty> : renderRows ? renderRows(shown.rows) : <DataTable columns={columns} rows={shown.rows} rowKey={rowKey} onRowClick={onRowClick} />}
+      {view.length === 0 && <Empty>{empty}</Empty>}
+      {renderRow ? (
+        <ul>{[...view.filter((r) => shownKeys.has(rowKey(r))), ...view.filter((r) => !shownKeys.has(rowKey(r))), ...rows.filter((r) => !viewKeys.has(rowKey(r)))].map((r) => renderRow(r, !shownKeys.has(rowKey(r))))}</ul>
+      ) : view.length > 0 && <DataTable columns={columns} rows={shown.rows} rowKey={rowKey} onRowClick={onRowClick} />}
       {shown.pages > 1 && (
         <div className="flex items-center justify-end gap-3 text-sm text-slate-400">
           <button type="button" disabled={shown.page === 0} onClick={() => setPage(shown.page - 1)} className="rounded border border-slate-600 px-2 py-1 disabled:opacity-40">Previous</button>

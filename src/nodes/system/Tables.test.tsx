@@ -115,7 +115,7 @@ describe("users list", () => {
     ],
     groups: [],
   };
-  const rows = (host: HTMLElement) => [...host.querySelectorAll('[data-testid^="user-"]')].map((r) => r.getAttribute("data-testid"));
+  const rows = (host: HTMLElement) => [...host.querySelectorAll('[data-testid^="user-"]:not([hidden])')].map((r) => r.getAttribute("data-testid"));
 
   it("opens in the node's order, then searches by name, comment or group and filters by state", async () => {
     const host = await show(<AccountsView nodeId={1} data={data} />);
@@ -127,5 +127,27 @@ describe("users list", () => {
     await pick(card.querySelector('select[aria-label="State"]') as HTMLSelectElement, "disabled");
     expect(rows(host)).toEqual(["user-olga"]);
     expect(hasUnsavedEdits()).toBe(false);
+  });
+
+  it("keeps text typed into a user's row when a search or filter hides the row, and still asks before leaving", async () => {
+    const host = await show(<AccountsView nodeId={1} data={data} />);
+    const card = within(host, "Users");
+    const groupField = (name: string) => host.querySelector(`[data-testid="user-${name}"] input[placeholder="group"]`) as HTMLInputElement;
+    await type(groupField("ana"), "devs");
+    expect(hasUnsavedEdits()).toBe(true);
+
+    await type(card.querySelector('input[aria-label="Search"]') as HTMLInputElement, "olga"); // ana's row leaves the list
+    expect(rows(host)).toEqual(["user-olga"]);
+    expect(groupField("ana")).not.toBeNull(); // still mounted, only hidden
+    expect(groupField("ana").value).toBe("devs");
+    expect(hasUnsavedEdits()).toBe(true); // leaving the page still asks
+
+    await type(card.querySelector('input[aria-label="Search"]') as HTMLInputElement, "");
+    expect(rows(host)).toContain("user-ana");
+    expect(groupField("ana").value).toBe("devs"); // back, with the text still in it
+
+    await pick(card.querySelector('select[aria-label="State"]') as HTMLSelectElement, "system"); // a filter hides it too
+    expect(rows(host)).toEqual(["user-daemon"]);
+    expect(groupField("ana").value).toBe("devs");
   });
 });

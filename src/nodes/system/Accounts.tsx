@@ -58,13 +58,13 @@ export function userState(u: AccountUser): string {
   return "active";
 }
 
-function UserRow({ u, data, canChange, onStart }: { u: AccountUser; data: AccountsResponse; canChange: boolean; onStart: (r: SystemChangeRequest | null) => void }) {
+function UserRow({ u, data, canChange, onStart, hidden }: { u: AccountUser; data: AccountsResponse; canChange: boolean; onStart: (r: SystemChangeRequest | null) => void; hidden?: boolean }) {
   const [shell, setShell] = useState(u.shell ?? "");
   const [group, setGroup] = useState("");
   const editable = canChange && !u.system;
   const send = (action: Action, extra: { group?: string; shell?: string; sudo?: boolean } = {}) => onStart(accountRequest(action, { name: u.name, ...extra }, false));
   return (
-    <li className="border-b border-slate-800 py-3 last:border-0" data-testid={`user-${u.name}`}>
+    <li hidden={hidden} className="border-b border-slate-800 py-3 last:border-0" data-testid={`user-${u.name}`}>
       <p className="text-sm"><span className="font-mono text-slate-100">{u.name}</span>
         <span className="ml-2 text-slate-400">{u.uid ?? 0} · {userState(u)} · {passwordText(u)}{u.sudo ? " · sudo" : ""}</span></p>
       {(u.comment || u.home) && <p className="text-xs text-slate-500">{u.comment}{u.comment && u.home ? " · " : ""}{u.home}{u.home && !u.home_exists ? " (missing)" : ""}</p>}
@@ -145,7 +145,7 @@ export function AccountsView({ nodeId, data }: { nodeId: number; data: AccountsR
                 { header: "Name", sort: (u) => u.name, cell: () => null },
                 { header: "State", sort: userState, cell: () => null },
               ]}
-              renderRows={(page) => <ul>{page.map((u) => <UserRow key={u.name} u={u} data={data} canChange={canChange} onStart={start} />)}</ul>} />
+              renderRow={(u, hidden) => <UserRow key={u.name} u={u} data={data} canChange={canChange} onStart={start} hidden={hidden} />} />
           </div>
         )}
         {data.truncated && <p className="mt-2 text-xs text-slate-500">The list was cut short.</p>}
