@@ -1,6 +1,6 @@
 import { Minus, Plus, RotateCcw } from "lucide-react";
 import type { Layout, Project, Tier } from "./catalog";
-import { MAX_PER_ROLE, customRoles, withCount } from "./catalog";
+import { customRoles, layoutProblem, roleLimits, withCount } from "./catalog";
 import Architecture from "./Architecture";
 
 /**
@@ -16,14 +16,15 @@ export default function LayoutEditor({ project, start, tiers, onChange }: { proj
       <ul className="space-y-1">
         {customRoles(project).map((role) => {
           const count = tiers.find((t) => t.role === role)?.count ?? 0;
+          const { min, max } = roleLimits(project, role);
           return (
             <li key={role} className="flex items-center justify-between gap-2 text-sm">
               <span className="capitalize">{role}</span>
               <span className="flex items-center gap-2">
-                <button type="button" aria-label={`Fewer ${role}`} disabled={count <= 0} onClick={() => onChange(withCount(project, tiers, role, count - 1))}
+                <button type="button" aria-label={`Fewer ${role}`} disabled={count <= min} onClick={() => onChange(withCount(project, tiers, role, count - 1))}
                   className="rounded border p-1 disabled:opacity-40 dark:border-slate-700"><Minus size={14} aria-hidden /></button>
                 <span role="status" aria-label={`${role} count`} className="w-5 text-center tabular-nums">{count}</span>
-                <button type="button" aria-label={`More ${role}`} disabled={count >= MAX_PER_ROLE} onClick={() => onChange(withCount(project, tiers, role, count + 1))}
+                <button type="button" aria-label={`More ${role}`} disabled={count >= max} onClick={() => onChange(withCount(project, tiers, role, count + 1))}
                   className="rounded border p-1 disabled:opacity-40 dark:border-slate-700"><Plus size={14} aria-hidden /></button>
               </span>
             </li>
@@ -31,6 +32,7 @@ export default function LayoutEditor({ project, start, tiers, onChange }: { proj
         })}
       </ul>
       {total > 0 ? <Architecture tiers={tiers} /> : <p role="note" className="text-sm dark:text-amber-400">Add at least one part.</p>}
+      {layoutProblem(project, tiers) && total > 0 && <p role="note" className="text-sm dark:text-amber-400">{layoutProblem(project, tiers)}</p>}
       {changed && (
         <button type="button" onClick={() => onChange(start.tiers)} className="inline-flex items-center gap-1 text-xs underline dark:text-indigo-400">
           <RotateCcw size={12} aria-hidden />Back to {start.title}

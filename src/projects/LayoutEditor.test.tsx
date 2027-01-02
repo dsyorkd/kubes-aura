@@ -4,7 +4,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PiNode } from "@/api/types";
 import { GB } from "./format";
-import { MAX_PER_ROLE, PROJECTS, canCustomize, customLayout, customRoles, layoutComponents, layoutSize, withCount } from "./catalog";
+import { MAX_PER_ROLE, PROJECTS, canCustomize, customLayout, customRoles, layoutComponents, layoutProblem, layoutSize, roleLimits, withCount } from "./catalog";
+import { partsFrom } from "./nodeBuild";
+import { planOnNodes } from "./placement";
 import PlacementPicker from "./PlacementPicker";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -42,6 +44,44 @@ describe("rearranging a project's layout (helpers)", () => {
     const comps = layoutComponents(p, mine);
     expect(comps.filter((c) => c.role === "web server")).toHaveLength(3);
     expect(comps.find((c) => c.role === "database")?.minMemoryGB).toBe(2);
+  });
+});
+
+describe("what the build can make", () => {
+  const p = project("web-db-lb");
+  const many = Array.from({ length: 13 }, (_, i) => ({ id: i + 1, name: `n${i + 1}`, ip_address: `10.0.0.${i + 1}`, memory: Math.round(3.7 * GB), status: "ready" }) as PiNode);
+
+  it("explains a layout that cannot be built, for nodes and clusters alike", () => {
+    const t = (lb: number, web: number, db: number) => [{ role: "load balancer", count: lb }, { role: "web server", count: web }, { role: "database", count: db }].filter((x) => x.count > 0);
+    expect(layoutProblem(p, t(1, 2, 1))).toBeUndefined();
+    expect(layoutProblem(p, t(0, 1, 2))).toBeUndefined(); // a replica, no load balancer part: fine
+    expect(layoutProblem(p, t(1, 2, 0))).toBe("This layout has no database.");
+    expect(layoutProblem(p, t(1, 0, 1))).toBe("This layout has no web server.");
+    expect(layoutProblem(p, t(1, 2, 3))).toBe("Use one database, or two for a primary and a replica.");
+    expect(layoutProblem(p, t(1, 2, 4))).toBe("Use one database, or two for a primary and a replica.");
+    expect(layoutProblem(p, t(2, 2, 1))).toBe("Use at most 1 load balancer.");
+    expect(layoutProblem(p, [])).toBe("Add at least one part.");
+    expect(layoutProblem(project("monitoring"), [])).toBeUndefined(); // not a rearrangeable project
+  });
+
+  it("agrees with the node build on every combination the editor could make, so no layout is drawn one way and built another", () => {
+    for (let lb = 0; lb <= MAX_PER_ROLE; lb++) for (let web = 0; web <= MAX_PER_ROLE; web++) for (let db = 0; db <= MAX_PER_ROLE; db++) {
+      const tiers = [{ role: "load balancer", count: lb }, { role: "web server", count: web }, { role: "database", count: db }].filter((x) => x.count > 0);
+      if (tiers.length === 0) continue;
+      const build = partsFrom(planOnNodes(layoutComponents(p, customLayout(p.layouts![0], tiers)), many).placed);
+      expect({ lb, web, db, ok: layoutProblem(p, tiers) === undefined }).toEqual({ lb, web, db, ok: !build.problem });
+    }
+  });
+
+  it("never lets the editor pass what the build takes", () => {
+    for (const role of customRoles(p)) {
+      const { min, max } = roleLimits(p, role);
+      expect(withCount(p, p.layouts![0].tiers, role, 99).find((t) => t.role === role)?.count ?? 0).toBe(max);
+      expect(min).toBeLessThanOrEqual(max);
+    }
+    expect(roleLimits(p, "database")).toEqual({ min: 1, max: 2 });
+    expect(roleLimits(p, "load balancer")).toEqual({ min: 0, max: 1 });
+    expect(roleLimits(p, "web server").min).toBe(1);
   });
 });
 
@@ -87,11 +127,18 @@ describe("making your own layout on the project page", () => {
     expect(host.querySelector('[aria-label="Your own layout"]')).toBeNull();
   });
 
-  it("says so when every part is removed, and never offers a build for nothing", () => {
+  it("does not offer a count the build cannot make: no third database, nothing below one web server or database", () => {
     click(button("Make your own"));
-    click(host.querySelector('[aria-label="Fewer web server"]'));
+    const db = () => host.querySelector('[aria-label="More database"]') as HTMLButtonElement;
+    click(db());
+    expect(text("database count")).toBe("2");
+    expect(db().disabled).toBe(true);
+    click(db()); // a click on a disabled button does nothing
+    expect(text("database count")).toBe("2");
+    expect((host.querySelector('[aria-label="Fewer web server"]') as HTMLButtonElement).disabled).toBe(true); // already at one
+    expect((host.querySelector('[aria-label="Fewer database"]') as HTMLButtonElement).disabled).toBe(false);
     click(host.querySelector('[aria-label="Fewer database"]'));
-    expect(host.textContent).toContain("Add at least one part.");
-    expect(host.textContent).not.toContain("Everything fits");
+    expect((host.querySelector('[aria-label="Fewer database"]') as HTMLButtonElement).disabled).toBe(true);
+    expect(host.textContent).not.toContain("Add at least one part.");
   });
 });

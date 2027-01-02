@@ -4,7 +4,7 @@ import { Check, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { Cluster, PiNode } from "@/api/types";
 import { ramLabel, planOnCluster, planOnNodes, verdict, type Pins } from "./placement";
-import { canCustomize, customLayout, layoutComponents, type Component, type Layout, type Project, type Tier } from "./catalog";
+import { canCustomize, customLayout, layoutComponents, layoutProblem, type Component, type Layout, type Project, type Tier } from "./catalog";
 import LayoutEditor from "./LayoutEditor";
 import { Field, inputClass } from "@/components/ui";
 import ClusterDeploy from "./ClusterDeploy";
@@ -29,6 +29,8 @@ export default function PlacementPicker({ project, nodes, clusters }: { project:
   const editing = layoutId === "custom" && mine !== undefined;
   const layout: Layout | undefined = editing ? customLayout(mine.from, mine.tiers) : layouts.find((l) => l.id === layoutId) ?? layouts[0];
   const shape = layout ? layout.tiers.map((t) => `${t.role}:${t.count}`).join(",") : "";
+  // The same rules guard nodes and clusters: a layout the build would draw differently is never offered to it.
+  const problem = layout ? layoutProblem(project, layout.tiers) : undefined;
   const comps = useMemo(() => (layout ? layoutComponents(project, layout) : project.components), [project, layout]);
   const plan = useMemo(() => planOnNodes(comps, nodes, pins), [comps, nodes, pins]);
   const running = clusters.filter(runnable);
@@ -90,17 +92,17 @@ export default function PlacementPicker({ project, nodes, clusters }: { project:
               </li>
             ))}
           </ul>
-          <Result ok={plan.ok && comps.length > 0} good={`Everything fits on ${comps.length} of your ${nodes.length} nodes.`} bad={comps.length === 0 ? "Add at least one part." : plan.summary} />
+          <Result ok={plan.ok && !problem} good={`Everything fits on ${comps.length} of your ${nodes.length} nodes.`} bad={problem ?? plan.summary} />
           {plan.ok && project.path && <Link className="text-sm underline dark:text-indigo-400" to={project.path}>Open the guided build</Link>}
-          {plan.ok && comps.length > 0 && !project.path && project.nodeDeploy && <NodeDeploy key={shape} plan={plan} nodes={nodes} projectId={project.id} />}
+          {plan.ok && !problem && !project.path && project.nodeDeploy && <NodeDeploy key={shape} plan={plan} nodes={nodes} projectId={project.id} />}
           {plan.ok && !project.path && !project.nodeDeploy && project.k8sDeploy && (
             <p className="text-sm text-slate-500">Building this onto separate nodes isn't ready yet. Pick a cluster above to build it now.</p>
           )}
         </>
       ) : clusterPlan && (
         <>
-          <Result ok={clusterPlan.ok} good={clusterPlan.reason} bad={clusterPlan.reason} />
-          {clusterPlan.ok && comps.length > 0 && <ClusterSection key={shape} project={project} comps={comps} cluster={clusterPlan.cluster} members={clusterPlan.members} />}
+          <Result ok={clusterPlan.ok && !problem} good={clusterPlan.reason} bad={problem ?? clusterPlan.reason} />
+          {clusterPlan.ok && !problem && <ClusterSection key={shape} project={project} comps={comps} cluster={clusterPlan.cluster} members={clusterPlan.members} />}
         </>
       )}
     </div>
