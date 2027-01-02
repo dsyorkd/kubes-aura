@@ -79,6 +79,16 @@ describe("withSystemConfirm", () => {
     }
   });
 
+  it("ignores a hold whose namespace list is malformed or names anything but system namespaces", () => {
+    const bad: unknown[] = [undefined, [], "kube-system", [1], [null], ["default"], ["kube-system", "prod"], { length: 1 }];
+    for (const namespaces of bad) {
+      const e = new ApiError(409, "held", "system_namespace", true);
+      (e as { namespaces?: unknown }).namespaces = namespaces;
+      expect(isSystemHold(e), JSON.stringify(namespaces)).toBe(false);
+    }
+    expect(isSystemHold(hold(["kube-node-lease", "unknown"]))).toBe(true);
+  });
+
   it("does not treat other errors, or other conflicts, as a hold", async () => {
     const other = new ApiError(409, "conflict", "existing_data");
     expect(isSystemHold(other)).toBe(false);

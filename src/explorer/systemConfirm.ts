@@ -7,9 +7,21 @@ export const CONFIRM_HEADER = "X-Confirm-System-Namespace";
 /** What the controller names a target it could not read; confirming it is sent back the same way. */
 export const UNKNOWN_NAMESPACE = "unknown";
 
-/** Whether an error is the controller holding a change in kube-system and friends for confirmation. */
+/** The only namespaces a hold may name: Kubernetes' own, and the sentinel for a target the controller could not read. */
+const HOLDABLE = new Set(["kube-system", "kube-public", "kube-node-lease", UNKNOWN_NAMESPACE]);
+
+/**
+ * Whether an error is the controller holding a change in kube-system and friends for confirmation. The namespace
+ * list comes from a response body, so it must be a non-empty array of those known names before it is trusted or
+ * sent back in a header.
+ */
 export const isSystemHold = (e: unknown): e is ApiError & { namespaces: string[] } =>
-  e instanceof ApiError && e.status === 409 && e.code === "system_namespace" && (e.namespaces?.length ?? 0) > 0;
+  e instanceof ApiError &&
+  e.status === 409 &&
+  e.code === "system_namespace" &&
+  Array.isArray(e.namespaces) &&
+  e.namespaces.length > 0 &&
+  e.namespaces.every((n) => typeof n === "string" && HOLDABLE.has(n));
 
 /** Thrown when the person says no to a held change. Nothing was changed, and it is not a failure to show. */
 export class ChangeDeclined extends Error {
