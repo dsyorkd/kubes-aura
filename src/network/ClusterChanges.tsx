@@ -69,7 +69,7 @@ function Countdown({ change, onExpired }: { change: NetChange; onExpired: () => 
   );
 }
 
-function Review({ change, api, timer, setTimer }: { change: NetChange; api: ReturnType<typeof useClusterChangeMutations>; timer: number; setTimer: (n: number) => void }) {
+function Review({ change, api, timer, setTimer, reachable }: { change: NetChange; api: ReturnType<typeof useClusterChangeMutations>; timer: number; setTimer: (n: number) => void; reachable: boolean }) {
   const busy = api.apply.isPending || api.discard.isPending;
   return (
     <div className="space-y-2 rounded-lg border border-violet-400/50 border-dashed bg-violet-500/5 p-3" aria-label="Proposed change">
@@ -88,7 +88,7 @@ function Review({ change, api, timer, setTimer }: { change: NetChange; api: Retu
       </Field>
       <p className="text-xs text-slate-500">Nothing changes until you apply. Once applied, check that things still work, then keep it. If you do not, it is undone when the timer ends.</p>
       <div className="flex gap-2">
-        <Button disabled={busy} onClick={() => api.apply.mutate({ id: change.id, rollback_seconds: timer })}>Apply</Button>
+        <Button disabled={busy || !reachable} onClick={() => api.apply.mutate({ id: change.id, rollback_seconds: timer })}>Apply</Button>
         <Button variant="outline" disabled={busy} onClick={() => api.discard.mutate(change.id)}>Discard</Button>
       </div>
     </div>
@@ -111,6 +111,8 @@ export default function ClusterChanges({ clusterId, reachable }: { clusterId: nu
   const choices = namespaces.map((n) => n.name).filter((n) => !PROTECTED_NAMESPACES.includes(n) && !blocked.includes(n));
   const failure = [api.stage, api.apply, api.confirm, api.revert, api.discard].map((m) => m.error).find(Boolean) ?? namespacesError;
   const working = api.confirm.isPending || api.revert.isPending;
+  // A selection that is no longer offered (blocked meanwhile, namespace gone) counts as no selection.
+  const chosen = choices.includes(ns) ? ns : "";
   const settled = changes.filter((c) => ["confirmed", "reverted", "failed"].includes(c.status)).slice(0, 5);
 
   return (
@@ -119,7 +121,7 @@ export default function ClusterChanges({ clusterId, reachable }: { clusterId: nu
       <p className="text-xs text-slate-400">Pods in the namespace stop accepting traffic from outside it, unless another policy allows it. You review what would stop working first.</p>
       {(failure || listError) && <p role="alert" className="text-rose-300">{(failure ?? listError)?.message}</p>}
 
-      {open?.status === "staged" && <Review change={open} api={api} timer={timer} setTimer={setTimer} />}
+      {open?.status === "staged" && <Review change={open} api={api} timer={timer} setTimer={setTimer} reachable={reachable} />}
       {(open?.status === "applying" || open?.status === "reverting") && <p role="status" className="text-slate-300">{WORDS[open.status]}: {open.summary}</p>}
       {open?.status === "applied" && (
         <div className="space-y-2 rounded-lg border border-amber-400/50 bg-amber-500/5 p-3" aria-label="Applied change">
@@ -127,20 +129,20 @@ export default function ClusterChanges({ clusterId, reachable }: { clusterId: nu
           <Countdown change={open} onExpired={() => void refetch()} />
           <div className="flex gap-2">
             <Button disabled={working} onClick={() => api.confirm.mutate(open.id)}><Check size={14} aria-hidden />Keep it</Button>
-            <Button variant="outline" disabled={working} onClick={() => api.revert.mutate(open.id)}><Undo2 size={14} aria-hidden />Undo now</Button>
+            <Button variant="outline" disabled={working || !reachable} onClick={() => api.revert.mutate(open.id)}><Undo2 size={14} aria-hidden />Undo now</Button>
           </div>
         </div>
       )}
 
       {!open && (
-        <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (ns) api.stage.mutate({ kind: "policy.add_deny_ingress", namespace: ns }); }}>
+        <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (chosen) api.stage.mutate({ kind: "policy.add_deny_ingress", namespace: chosen }); }}>
           <Field label="Namespace">
-            <select className={inputClass} value={ns} onChange={(e) => setNs(e.target.value)} disabled={!reachable}>
+            <select className={inputClass} value={chosen} onChange={(e) => setNs(e.target.value)} disabled={!reachable}>
               <option value="">Choose one</option>
               {choices.map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
           </Field>
-          <Button type="submit" disabled={!ns || api.stage.isPending || !reachable}>Review change</Button>
+          <Button type="submit" disabled={!chosen || api.stage.isPending || !reachable}>Review change</Button>
         </form>
       )}
       {!reachable && <p className="text-xs text-slate-500">The cluster cannot be reached right now, so it cannot be changed.</p>}

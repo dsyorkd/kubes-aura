@@ -32,7 +32,18 @@ describe("ClusterChanges", () => {
     const qc = new QueryClient();
     qc.setQueryData(["clusters", 1, "network", "changes"], [change({ namespace: "done" })]);
     const html = renderToString(<QueryClientProvider client={qc}><ClusterChanges clusterId={1} reachable={false} /></QueryClientProvider>);
-    expect(html).toMatch(/<button[^>]*disabled[^>]*>Stop blocking/);
+    expect(html).toMatch(/<button[^>]* disabled=""[^>]*>Stop blocking/);
+  });
+  it("disables Apply and Undo now for cached open changes while the cluster cannot be reached, but leaves Discard and Keep it, which only touch the record", () => {
+    const render = (status: string) => {
+      const qc = new QueryClient();
+      qc.setQueryData(["clusters", 1, "network", "changes"], [change({ id: 9, status, confirm_by: new Date(Date.now() + 60_000).toISOString() } as never)]);
+      return renderToString(<QueryClientProvider client={qc}><ClusterChanges clusterId={1} reachable={false} /></QueryClientProvider>);
+    };
+    expect(render("staged")).toMatch(/<button[^>]* disabled=""[^>]*>Apply/);
+    expect(render("staged")).not.toMatch(/<button[^>]* disabled=""[^>]*>Discard/);
+    expect(render("applied")).toMatch(/<button[^>]* disabled=""[^>]*>(<svg.*?<\/svg>)?Undo now/);
+    expect(render("applied")).not.toMatch(/<button[^>]* disabled=""[^>]*>(<svg.*?<\/svg>)?Keep it/);
   });
   it("cannot be used while the cluster is away, and says why", () => {
     const html = renderToString(<QueryClientProvider client={new QueryClient()}><ClusterChanges clusterId={1} reachable={false} /></QueryClientProvider>);
