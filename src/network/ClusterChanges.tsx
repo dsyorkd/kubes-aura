@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Ban, Check, Timer, Undo2 } from "lucide-react";
 import type { NetChange } from "@/api/types";
 import { Button, Field, inputClass } from "@/components/ui";
@@ -48,16 +48,19 @@ export function blockedNamespaces(changes: NetChange[]): string[] {
 function Countdown({ change, onExpired }: { change: NetChange; onExpired: () => void }) {
   const [now, setNow] = useState(() => Date.now());
   const left = secondsLeft(change.confirm_by, now);
+  // The parent passes a new callback on every render; keep the latest in a ref so the expired timer below is not restarted by it.
+  const latest = useRef(onExpired);
+  latest.current = onExpired;
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
   useEffect(() => {
     if (left > 0) return;
-    onExpired();
-    const t = setInterval(onExpired, 10_000); // the controller undoes it on its next look, so keep looking
+    latest.current();
+    const t = setInterval(() => latest.current(), 10_000); // the controller undoes it on its next look, so keep looking
     return () => clearInterval(t);
-  }, [left, onExpired]);
+  }, [left]);
   return (
     <p className="flex items-center gap-2 text-amber-200" role="timer" aria-live="off">
       <Timer size={14} aria-hidden />
@@ -99,14 +102,15 @@ function Review({ change, api, timer, setTimer }: { change: NetChange; api: Retu
  */
 export default function ClusterChanges({ clusterId, reachable }: { clusterId: number; reachable: boolean }) {
   const { data: changes = [], error: listError, refetch } = useClusterChanges(clusterId);
-  const { data: namespaces = [] } = useNamespaces(clusterId);
+  const { data: namespaces = [], error: namespacesError } = useNamespaces(clusterId);
   const api = useClusterChangeMutations(clusterId);
   const [ns, setNs] = useState("");
   const [timer, setTimer] = useState(60);
   const open = changes.find((c) => ["staged", "applying", "applied", "reverting"].includes(c.status));
   const blocked = blockedNamespaces(changes);
   const choices = namespaces.map((n) => n.name).filter((n) => !PROTECTED_NAMESPACES.includes(n) && !blocked.includes(n));
-  const failure = [api.stage, api.apply, api.confirm, api.revert, api.discard].map((m) => m.error).find(Boolean);
+  const failure = [api.stage, api.apply, api.confirm, api.revert, api.discard].map((m) => m.error).find(Boolean) ?? namespacesError;
+  const working = api.confirm.isPending || api.revert.isPending;
   const settled = changes.filter((c) => ["confirmed", "reverted", "failed"].includes(c.status)).slice(0, 5);
 
   return (
@@ -122,8 +126,8 @@ export default function ClusterChanges({ clusterId, reachable }: { clusterId: nu
           <p className="font-medium text-slate-100">{open.summary}</p>
           <Countdown change={open} onExpired={() => void refetch()} />
           <div className="flex gap-2">
-            <Button disabled={api.confirm.isPending} onClick={() => api.confirm.mutate(open.id)}><Check size={14} aria-hidden />Keep it</Button>
-            <Button variant="outline" disabled={api.revert.isPending} onClick={() => api.revert.mutate(open.id)}><Undo2 size={14} aria-hidden />Undo now</Button>
+            <Button disabled={working} onClick={() => api.confirm.mutate(open.id)}><Check size={14} aria-hidden />Keep it</Button>
+            <Button variant="outline" disabled={working} onClick={() => api.revert.mutate(open.id)}><Undo2 size={14} aria-hidden />Undo now</Button>
           </div>
         </div>
       )}
@@ -146,7 +150,7 @@ export default function ClusterChanges({ clusterId, reachable }: { clusterId: nu
           {blocked.map((n) => (
             <li key={n} className="flex items-center justify-between gap-2">
               <span>Blocking traffic into <b className="text-slate-100">{n}</b></span>
-              <Button variant="outline" disabled={api.stage.isPending} onClick={() => api.stage.mutate({ kind: "policy.remove_deny_ingress", namespace: n })}>Stop blocking</Button>
+              <Button variant="outline" disabled={api.stage.isPending || !reachable} onClick={() => api.stage.mutate({ kind: "policy.remove_deny_ingress", namespace: n })}>Stop blocking</Button>
             </li>
           ))}
         </ul>

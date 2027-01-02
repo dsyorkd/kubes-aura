@@ -9,12 +9,30 @@ const change = (o: Partial<NetChange>): NetChange => ({
 });
 
 describe("ClusterChanges", () => {
-  it("offers the change, says nothing happens until review, and leaves out what cannot be changed", () => {
+  it("offers the change and says nothing happens until review", () => {
     const html = renderToString(<QueryClientProvider client={new QueryClient()}><ClusterChanges clusterId={1} reachable /></QueryClientProvider>);
     expect(html).toContain("Block traffic into a namespace");
     expect(html).toContain("You review what would stop working first");
     expect(html).toContain("Review change");
-    expect(html).not.toContain("kube-system");
+  });
+  it("offers ordinary namespaces and leaves out the cluster's own, and those already blocked", () => {
+    const qc = new QueryClient();
+    qc.setQueryData(["clusters", 1, "k8s", "namespaces"], ["kube-system", "kube-public", "kube-node-lease", "shop", "blog", "done"].map((name) => ({ name, status: "Active", created_at: "" })));
+    qc.setQueryData(["clusters", 1, "network", "changes"], [change({ namespace: "done" })]);
+    const html = renderToString(<QueryClientProvider client={qc}><ClusterChanges clusterId={1} reachable /></QueryClientProvider>);
+    expect(html).toContain('<option value="shop">');
+    expect(html).toContain('<option value="blog">');
+    expect(html).not.toContain('value="kube-system"');
+    expect(html).not.toContain('value="kube-public"');
+    expect(html).not.toContain('value="kube-node-lease"');
+    expect(html).not.toContain('<option value="done">');
+    expect(html).toContain("Blocking traffic into");
+  });
+  it("disables every way to change the cluster while it cannot be reached, including stopping a block", () => {
+    const qc = new QueryClient();
+    qc.setQueryData(["clusters", 1, "network", "changes"], [change({ namespace: "done" })]);
+    const html = renderToString(<QueryClientProvider client={qc}><ClusterChanges clusterId={1} reachable={false} /></QueryClientProvider>);
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Stop blocking/);
   });
   it("cannot be used while the cluster is away, and says why", () => {
     const html = renderToString(<QueryClientProvider client={new QueryClient()}><ClusterChanges clusterId={1} reachable={false} /></QueryClientProvider>);
