@@ -1,3 +1,4 @@
+import { confirmDialog, numberDialog } from "@/components/dialogs";
 import { RefreshCw, Scaling } from "lucide-react";
 import { useAuth } from "@/auth/AuthContext";
 import { Button, Card, Empty, ErrorState, fmtTime, Loading, StatusBadge } from "@/components/ui";
@@ -20,10 +21,12 @@ export default function WorkloadDetail({ clusterId, kind, namespace, name, onClo
   const d = wl.data;
   const obj = { name, namespace, created_at: "" };
 
-  const scale = () => {
-    const v = prompt(`Scale ${name} to how many replicas?`, String(d?.desired ?? 1));
-    const n = v === null || v.trim() === "" ? NaN : Number(v);
-    if (Number.isInteger(n) && n >= 0 && n <= 1000) action.mutate({ obj, action: { kind: "scale", replicas: n } });
+  const scale = async () => {
+    const n = await numberDialog({
+      title: "Scale", message: `Scale ${name} to how many replicas?`, confirmLabel: "Scale",
+      number: { label: "Replicas", initial: d?.desired ?? 1, min: 0, max: 1000 },
+    });
+    if (n !== null) action.mutate({ obj, action: { kind: "scale", replicas: n } });
   };
 
   return (
@@ -48,7 +51,7 @@ export default function WorkloadDetail({ clusterId, kind, namespace, name, onClo
             <div className="flex gap-2">
               {kind !== "DaemonSet" && <Button variant="outline" disabled={action.isPending} onClick={scale}><Scaling size={14} /> Scale</Button>}
               <Button variant="outline" disabled={action.isPending}
-                onClick={() => { if (confirm(`Restart ${name}? Its pods are replaced one at a time.`)) action.mutate({ obj, action: { kind: "restart" } }); }}>
+                onClick={async () => { if (await confirmDialog({ title: "Restart", message: `Restart ${name}? Its pods are replaced one at a time.`, confirmLabel: "Restart" })) action.mutate({ obj, action: { kind: "restart" } }); }}>
                 <RefreshCw size={14} /> Restart
               </Button>
             </div>

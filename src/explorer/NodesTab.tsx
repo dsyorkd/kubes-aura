@@ -1,3 +1,4 @@
+import { confirmDialog } from "@/components/dialogs";
 import { Lock, Unlock } from "lucide-react";
 import { useState } from "react";
 import { useAuth } from "@/auth/AuthContext";
@@ -43,7 +44,7 @@ function NodeCard({ clusterId, name }: { clusterId: number; name: string }) {
         {!d.schedulable && <StatusBadge status="pending" label="Cordoned" />}
         {can("admin") && (d.schedulable
           ? <Button variant="outline" aria-label={`Cordon ${name}`} disabled={action.isPending}
-            onClick={() => { if (confirm(`Cordon ${name}? No new pods will be placed on it.`)) action.mutate({ obj, action: { kind: "cordon", schedulable: false } }); }}><Lock size={14} /> Cordon</Button>
+            onClick={async () => { if (await confirmDialog({ title: "Cordon node", message: `Cordon ${name}? No new pods will be placed on it.`, confirmLabel: "Cordon" })) action.mutate({ obj, action: { kind: "cordon", schedulable: false } }); }}><Lock size={14} /> Cordon</Button>
           : <Button variant="outline" aria-label={`Uncordon ${name}`} disabled={action.isPending}
             onClick={() => action.mutate({ obj, action: { kind: "cordon", schedulable: true } })}><Unlock size={14} /> Uncordon</Button>)}
       </span>}>
