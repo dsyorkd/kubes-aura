@@ -51,6 +51,17 @@ describe("withSystemConfirm", () => {
     expect(run).toHaveBeenLastCalledWith({ [CONFIRM_HEADER]: "unknown" });
   });
 
+  it("explains a cluster-wide object and confirms it as cluster-wide, alongside any namespace", async () => {
+    const run = vi.fn(async (h?: HeadersInit) => {
+      if (!h) throw hold(["cluster-wide", "kube-system"]);
+      return "ok";
+    });
+    await withSystemConfirm(run);
+    expect(asked.messages[0]).toContain("applies to the whole cluster");
+    expect(asked.messages[0]).toContain("kube-system belongs to Kubernetes itself");
+    expect(run).toHaveBeenLastCalledWith({ [CONFIRM_HEADER]: "cluster-wide, kube-system" });
+  });
+
   it("changes nothing when the person declines", async () => {
     asked.answer = false;
     const run = vi.fn(async () => { throw hold(["kube-system"]); });
@@ -86,7 +97,7 @@ describe("withSystemConfirm", () => {
       (e as { namespaces?: unknown }).namespaces = namespaces;
       expect(isSystemHold(e), JSON.stringify(namespaces)).toBe(false);
     }
-    expect(isSystemHold(hold(["kube-node-lease", "unknown"]))).toBe(true);
+    expect(isSystemHold(hold(["kube-node-lease", "unknown", "cluster-wide"]))).toBe(true);
   });
 
   it("does not treat other errors, or other conflicts, as a hold", async () => {
