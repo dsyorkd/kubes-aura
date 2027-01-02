@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useAccounts, useApplySystemChange, usePlanSystemChange, type AccountGroup, type AccountUser, type AccountsResponse, type SystemChangeRequest } from "@/api/hooks";
 import { Button, Card, Empty, ErrorState } from "@/components/ui";
+import { DataGrid } from "@/components/display";
 import { AgentTooOld, ChangeOutcome, ChangePlan, PlanError, isAgentTooOld } from "./NodeSystem";
 
 type Action = NonNullable<SystemChangeRequest["account_action"]>;
@@ -57,13 +58,13 @@ export function userState(u: AccountUser): string {
   return "active";
 }
 
-function UserRow({ u, data, canChange, onStart }: { u: AccountUser; data: AccountsResponse; canChange: boolean; onStart: (r: SystemChangeRequest | null) => void }) {
+function UserRow({ u, data, canChange, onStart, hidden }: { u: AccountUser; data: AccountsResponse; canChange: boolean; onStart: (r: SystemChangeRequest | null) => void; hidden?: boolean }) {
   const [shell, setShell] = useState(u.shell ?? "");
   const [group, setGroup] = useState("");
   const editable = canChange && !u.system;
   const send = (action: Action, extra: { group?: string; shell?: string; sudo?: boolean } = {}) => onStart(accountRequest(action, { name: u.name, ...extra }, false));
   return (
-    <li className="border-b border-slate-800 py-3 last:border-0" data-testid={`user-${u.name}`}>
+    <li hidden={hidden} className="border-b border-slate-800 py-3 last:border-0" data-testid={`user-${u.name}`}>
       <p className="text-sm"><span className="font-mono text-slate-100">{u.name}</span>
         <span className="ml-2 text-slate-400">{u.uid ?? 0} · {userState(u)} · {passwordText(u)}{u.sudo ? " · sudo" : ""}</span></p>
       {(u.comment || u.home) && <p className="text-xs text-slate-500">{u.comment}{u.comment && u.home ? " · " : ""}{u.home}{u.home && !u.home_exists ? " (missing)" : ""}</p>}
@@ -134,7 +135,19 @@ export function AccountsView({ nodeId, data }: { nodeId: number; data: AccountsR
         {!data.known && <p className="mt-2 text-sm text-amber-300">The node's user list could not be read.</p>}
         {data.known && !canChange && <p className="mt-2 text-sm text-amber-300">This node does not have the tools to change accounts (useradd, usermod, userdel, groupadd, groupdel, gpasswd), so they are only listed.</p>}
         {(data.warnings ?? []).map((w) => <p key={w} className="mt-2 text-sm text-amber-300">{w}</p>)}
-        {users.length === 0 ? <Empty>No users were listed.</Empty> : <ul className="mt-2">{users.map((u) => <UserRow key={u.name} u={u} data={data} canChange={canChange} onStart={start} />)}</ul>}
+        {users.length === 0 ? <Empty>No users were listed.</Empty> : (
+          <div className="mt-2">
+            <DataGrid rows={users} rowKey={(u) => u.name} pageSize={20} empty="No user matches."
+              searchText={(u) => [u.name, u.comment, u.home, u.shell, ...(u.groups ?? [])].filter(Boolean).join(" ")}
+              filters={[{ label: "State", pick: userState }, { label: "Shell", pick: (u) => u.shell || "none" }]}
+              columns={[
+                { header: "User id", sort: (u) => u.uid ?? 0, cell: () => null }, // first, so the list opens in the order the node keeps it
+                { header: "Name", sort: (u) => u.name, cell: () => null },
+                { header: "State", sort: userState, cell: () => null },
+              ]}
+              renderRow={(u, hidden) => <UserRow key={u.name} u={u} data={data} canChange={canChange} onStart={start} hidden={hidden} />} />
+          </div>
+        )}
         {data.truncated && <p className="mt-2 text-xs text-slate-500">The list was cut short.</p>}
         {plan.error && <PlanError error={plan.error} />}
         {plan.data && <ChangePlan plan={plan.data} busy={apply.isPending} onApply={() => { if (req) { apply.mutate(req); setAck(false); } }} />}
