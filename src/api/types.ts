@@ -274,6 +274,11 @@ export interface NodeHistory {
   /** cpu, memory, disk (percent), temp (°C), load1, net_in and net_out (bytes per second). A series with no data is absent. */
   series: Partial<Record<"cpu" | "memory" | "disk" | "temp" | "load1" | "net_in" | "net_out", MetricPoint[]>>;
 }
+/** The fleet average of each series (GET /metrics/history): cpu and memory for everyone, disk and temp for operators. */
+export type FleetUsage = Omit<NodeHistory, "series"> & {
+  /** `nodes` is how many nodes each point averages, so a node joining or leaving can be told from a change in load. */
+  series: Partial<Record<"cpu" | "memory" | "disk" | "temp" | "nodes", MetricPoint[]>>;
+};
 export interface FleetMetrics { source: string; range_seconds: number; hosts: HostMetrics[]; }
 export interface MetricSources { netdata_url: string; }
 

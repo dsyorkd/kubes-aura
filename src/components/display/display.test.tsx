@@ -1,6 +1,6 @@
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { BarChart, DataGrid, Donut, Gauge, ProgressBar, StatCard, changePercent, filterRows, levelTone, pageOf, percentOf, sortRows } from ".";
+import { BarChart, DataGrid, Donut, Gauge, ProgressBar, RangePicker, StatCard, changePercent, filterRows, levelTone, pageOf, percentOf, sortRows } from ".";
 
 describe("tone helpers", () => {
   it("never divides by zero and clamps", () => {
@@ -50,5 +50,24 @@ describe("rendering", () => {
     const text = out.replace(/<!-- -->/g, "");
     expect(text).toContain("Page 1 of 2");
     expect(text).toContain("30 of 30");
+  });
+});
+
+describe("RangePicker", () => {
+  const opts = [{ label: "10 min", seconds: 600 }, { label: "1 hour", seconds: 3600 }];
+  it("marks the chosen range as pressed and names the group", () => {
+    const html = renderToString(<RangePicker value={3600} options={opts} onChange={() => {}} label="History range" />);
+    expect(html).toContain('aria-label="History range"');
+    expect(html).toMatch(/aria-pressed="true"[^>]*>1 hour/);
+    expect(html).toMatch(/aria-pressed="false"[^>]*>10 min/);
+  });
+});
+
+describe("StatCard change unit", () => {
+  it("says points for a change in a percentage", () => {
+    const html = renderToString(<StatCard label="Fleet CPU" value="40%" change={-5} changeUnit=" pts" goodWhen="down" />);
+    expect(html).toContain("5 points");
+    expect(html).toContain("5 pts");
+    expect(html).toContain("text-emerald-300"); // down is good for CPU
   });
 });
