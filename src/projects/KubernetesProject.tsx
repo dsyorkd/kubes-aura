@@ -11,6 +11,7 @@ import {
 } from "./plan";
 import Topology, { type Slot } from "./Topology";
 import { GB, describeNode } from "./format";
+import { confirmDialog } from "@/components/dialogs";
 
 const STEPS = ["Layout", "Pick nodes", "Review", "Build", "Done"] as const;
 
@@ -87,7 +88,7 @@ function FailedBuilds({ clusters }: { clusters: Cluster[] }) {
             <div className="flex flex-wrap gap-2">
               {can("admin") && (
                 <Button variant="danger" disabled={del.isPending}
-                  onClick={() => { if (confirm(`Remove ${c.name} and free its nodes?`)) del.mutate(c.id); }}>
+                  onClick={async () => { if (await confirmDialog({ title: "Remove cluster", message: `Remove ${c.name} and free its nodes?`, confirmLabel: "Remove", danger: true })) del.mutate(c.id); }}>
                   Remove it and start again
                 </Button>
               )}

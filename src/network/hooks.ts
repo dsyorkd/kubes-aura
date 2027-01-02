@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
-import type { NetObject, ProxmoxCert, ProxmoxStatus, ProxmoxTest, Suggestion, UnifiStatus, UnifiTest } from "@/api/types";
+import { pollInterval } from "@/api/live";
+import type { NetChange, NetChangeKind, NetObject, ProxmoxCert, ProxmoxStatus, ProxmoxTest, Suggestion, UnifiStatus, UnifiTest } from "@/api/types";
 
 const KEY = ["network", "objects"];
 
@@ -68,5 +69,32 @@ export function useProxmoxMutations() {
     test: useMutation({ mutationFn: () => api.post<ProxmoxTest>(`${PROXMOX}/test`), onSuccess: refresh }),
     // Only a handshake: nothing secret is sent.
     certificate: useMutation({ mutationFn: (url: string) => api.post<ProxmoxCert>(`${PROXMOX}/certificate`, { url }) }),
+  };
+}
+
+const changesKey = (cluster: number) => ["clusters", cluster, "network", "changes"];
+const changesPath = (cluster: number) => `/clusters/${cluster}/network/changes`;
+
+/** A cluster's staged, applied and settled network changes. */
+export const useClusterChanges = (cluster: number) =>
+  useQuery({
+    queryKey: changesKey(cluster),
+    queryFn: () => api.get<{ changes: NetChange[] | null }>(changesPath(cluster)).then((r) => r.changes ?? []),
+    refetchInterval: pollInterval,
+  });
+
+export function useClusterChangeMutations(cluster: number) {
+  const qc = useQueryClient();
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: changesKey(cluster) });
+    qc.invalidateQueries({ queryKey: ["network", "map"] });
+  };
+  const act = (verb: string) => (id: number) => api.post<NetChange>(`${changesPath(cluster)}/${id}/${verb}`);
+  return {
+    stage: useMutation({ mutationFn: (b: { kind: NetChangeKind; namespace: string }) => api.post<NetChange>(changesPath(cluster), b), onSuccess: refresh }),
+    discard: useMutation({ mutationFn: (id: number) => api.del<void>(`${changesPath(cluster)}/${id}`), onSuccess: refresh }),
+    apply: useMutation({ mutationFn: (b: { id: number; rollback_seconds: number }) => api.post<NetChange>(`${changesPath(cluster)}/${b.id}/apply`, { rollback_seconds: b.rollback_seconds }), onSuccess: refresh }),
+    confirm: useMutation({ mutationFn: act("confirm"), onSuccess: refresh, onError: refresh }),
+    revert: useMutation({ mutationFn: act("revert"), onSuccess: refresh, onError: refresh }),
   };
 }
