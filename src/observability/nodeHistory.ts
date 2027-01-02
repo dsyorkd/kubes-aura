@@ -47,3 +47,23 @@ export function historyNote(h: NodeHistory | undefined, now = new Date(), proble
   const note = `History since ${clock(since)} (${age}). It is kept in memory, so a controller restart starts it again.`;
   return problem ? `${problem} ${note}` : note;
 }
+
+/** The fleet's usage ranges: the same four steps as a node's history. */
+export const FLEET_RANGES = HISTORY_RANGES;
+
+/**
+ * How a series moved: the latest reading, and the change in percentage points from the start of the window.
+ * The ends are averaged over up to three points so one noisy minute does not flip the arrow. Needs at least four points.
+ * `nodes` says how many nodes each point averages; when that changed inside the window a node joined or left,
+ * the step is not a change in load, and `change` is left out.
+ */
+export function trendOf(points: MetricPoint[] | undefined, nodes?: MetricPoint[]): { latest: number; change?: number; setChanged: boolean } | undefined {
+  if (!points || points.length < 4) return undefined;
+  const counts = nodes?.map((p) => p.v) ?? [];
+  const setChanged = counts.length > 0 && Math.min(...counts) !== Math.max(...counts);
+  const latest = points[points.length - 1].v;
+  if (setChanged) return { latest, setChanged };
+  const mean = (p: MetricPoint[]) => p.reduce((a, b) => a + b.v, 0) / p.length;
+  const n = Math.min(3, Math.floor(points.length / 2));
+  return { latest, change: Math.round(mean(points.slice(-n)) - mean(points.slice(0, n))), setChanged };
+}
