@@ -44,27 +44,7 @@ export default function NodeSystem({ nodeId, sections, section, onSection }: { n
   const inv = q.data.inventory;
   return (
     <div className="space-y-4">
-      <Card
-        title="Operating system"
-        action={<Button variant="outline" disabled={q.isFetching} onClick={() => q.refetch()}>
-          <RefreshCw size={14} className={clsx("mr-1 inline", q.isFetching && "animate-spin")} />Refresh
-        </Button>}
-      >
-        <dl className="grid grid-cols-2 gap-4 text-sm md:grid-cols-4">
-          {([
-            ["System", inv.os_name || "–"], ["Hostname", inv.hostname || "–"], ["Architecture", inv.architecture || "–"],
-            ["Packages", inv.package_manager || "none found"], ["Read", fmtTime(q.data.collected_at)],
-          ] as [string, string][]).map(([k, v]) => <div key={k}><dt className="text-slate-500">{k}</dt><dd className="font-medium">{v}</dd></div>)}
-        </dl>
-        {inv.netboot && (
-          <p className="mt-3 rounded-md bg-amber-400/10 p-2 text-sm text-amber-300 ring-1 ring-inset ring-amber-400/30">
-            This node boots from the network ({inv.netboot_reason}). Storage and network changes will stay off for it.
-          </p>
-        )}
-        {(inv.warnings?.length ?? 0) > 0 && (
-          <ul className="mt-3 list-disc pl-5 text-xs text-slate-400">{inv.warnings!.map((w) => <li key={w}>{w}</li>)}</ul>
-        )}
-      </Card>
+      <SystemNotices inv={inv} />
       {sections.length > 1 && (
         <nav className="flex flex-wrap gap-1 border-b border-slate-700/60" aria-label="System sections">
           {sections.map((s) => (
@@ -218,6 +198,47 @@ export function JobStatus({ state, error }: { state: string; error?: string }) {
 }
 
 /** The controller answers 501 when the node's agent does not know this request yet. */
+/** The two things about the node's system that matter when changing it, kept on every system tab: a network boot and what the read could not see. */
+function SystemNotices({ inv }: { inv: SystemInventory }) {
+  const warnings = inv.warnings ?? [];
+  if (!inv.netboot && warnings.length === 0) return null;
+  return (
+    <div className="space-y-2">
+      {inv.netboot && (
+        <p className="rounded-md bg-amber-400/10 p-2 text-sm text-amber-300 ring-1 ring-inset ring-amber-400/30">
+          This node boots from the network ({inv.netboot_reason}). Storage and network changes will stay off for it.
+        </p>
+      )}
+      {warnings.length > 0 && <ul className="list-disc pl-5 text-xs text-slate-400">{warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
+    </div>
+  );
+}
+
+/** The node's operating system, read live from its agent. Shown on the node's Overview; the system tabs hold the sections that act on it. */
+export function OperatingSystemCard({ nodeId }: { nodeId: number }) {
+  const q = useNodeSystem(nodeId);
+  if (q.isLoading) return <Card title="Operating system"><Loading /></Card>;
+  if (isAgentTooOld(q.error)) return null; // the Details card above still describes the node; the system tabs explain the agent
+  if (q.error || !q.data) return <Card title="Operating system"><ErrorState error={q.error ?? new Error("No answer from the node")} /></Card>;
+  const inv = q.data.inventory;
+  return (
+    <Card
+      title="Operating system"
+      action={<Button variant="outline" disabled={q.isFetching} onClick={() => q.refetch()}>
+        <RefreshCw size={14} className={clsx("mr-1 inline", q.isFetching && "animate-spin")} />Refresh
+      </Button>}
+    >
+      <dl className="grid grid-cols-2 gap-4 text-sm md:grid-cols-4">
+        {([
+          ["System", inv.os_name || "–"], ["Hostname", inv.hostname || "–"], ["Architecture", inv.architecture || "–"],
+          ["Packages", inv.package_manager || "none found"], ["Read", fmtTime(q.data.collected_at)],
+        ] as [string, string][]).map(([k, v]) => <div key={k}><dt className="text-slate-500">{k}</dt><dd className="font-medium">{v}</dd></div>)}
+      </dl>
+      <div className="mt-3"><SystemNotices inv={inv} /></div>
+    </Card>
+  );
+}
+
 export const isAgentTooOld = (e: unknown) => e instanceof ApiError && e.status === 501;
 
 export function AgentTooOld() {

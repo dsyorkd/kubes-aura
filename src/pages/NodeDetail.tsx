@@ -4,7 +4,7 @@ import { useClusters, useDeleteNode, useDeprovisionNode, useProvisionNode, valid
 import { useAuth } from "@/auth/AuthContext";
 import UnreadableTokenNotice from "@/nodes/UnreadableTokenNotice";
 import NodeKpis from "@/nodes/NodeKpis";
-import NodeSystem from "@/nodes/system/NodeSystem";
+import NodeSystem, { OperatingSystemCard } from "@/nodes/system/NodeSystem";
 import { NodeMetrics } from "@/observability/LiveMetrics";
 import { Button, Card, Empty, ErrorState, Loading, NodeStatusBadge, StatusBadge, fmtBytes, fmtTime } from "@/components/ui";
 import { ago } from "@/observability/history";
@@ -67,6 +67,7 @@ export default function NodeDetail() {
           {rows.map(([k, v]) => <div key={k}><dt className="text-slate-500">{k}</dt><dd className="font-medium">{v}</dd></div>)}
         </dl>
       </Card>
+      {can("operator") && <OperatingSystemCard nodeId={id} />}
       <NodeMetrics nodeId={id} nodeName={n.name} agentState={n.agent_state} agentSeenAt={n.agent_seen_at} />
       {can("operator") && <ClusterAssignment id={id} clusterId={n.cluster_id} />}
       <Card title="GPIO">

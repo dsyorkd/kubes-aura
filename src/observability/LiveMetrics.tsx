@@ -101,8 +101,20 @@ function HostCard({ host }: { host: HostMetrics }) {
 /** How old a host's reading is when it can't be shown as current (the host has an error, or its newest point is over five minutes old). */
 const ageOf = (h: HostMetrics, s: MetricSeries | undefined): number | undefined => (s ? staleAge(s.points, !!h.error) : undefined);
 
-export function Gauge({ name, series, stale }: { name: string; series?: MetricSeries; stale?: number }) {
+/**
+ * `history` keeps the chart when the reading is out of date (the past is still worth seeing) but mutes it and says the
+ * number is not current, so an old reading never looks like now. Without it the chart gives way to one line of words.
+ */
+export function Gauge({ name, series, stale, history }: { name: string; series?: MetricSeries; stale?: number; history?: boolean }) {
   if (!series) return <div className="text-xs text-slate-500">{name}: no data</div>;
+  if (stale !== undefined && history) {
+    return (
+      <div className="text-slate-500">
+        <div className="flex items-baseline justify-between text-xs"><span>{name}</span><span>No new readings. Last was {fmtPercent(series.latest)}, {ageWords(stale)} ago</span></div>
+        <AreaChart points={series.points} label={`${name} usage, not current`} max={100} unit="%" />
+      </div>
+    );
+  }
   if (stale !== undefined) return <div className="text-xs text-slate-500">{name}: no new readings. Last was {fmtPercent(series.latest)}, {ageWords(stale)} ago</div>;
   return (
     <div className={TONES[loadTone(series.latest)]}>
@@ -112,7 +124,15 @@ export function Gauge({ name, series, stale }: { name: string; series?: MetricSe
   );
 }
 
-export function Rate({ name, series, stale }: { name: string; series?: MetricSeries; stale?: number }) {
+export function Rate({ name, series, stale, history }: { name: string; series?: MetricSeries; stale?: number; history?: boolean }) {
+  if (series && stale !== undefined && history) {
+    return (
+      <div className="text-slate-500">
+        <div className="flex justify-between"><span>{name}</span><span>No new readings ({ageWords(stale)} ago)</span></div>
+        <AreaChart points={series.points} label={`Network ${name.toLowerCase()}, not current`} className="h-10 w-full" />
+      </div>
+    );
+  }
   if (series && stale !== undefined) return <div className="text-slate-500">{name}: no new readings ({ageWords(stale)} ago)</div>;
   return (
     <div className="text-cyan-300">
@@ -202,6 +222,9 @@ function BuiltInHistory({ nodeId, agentState, agentSeenAt }: { nodeId: number; a
   const s = q.data.series;
   const problem = agentProblem(agentState, agentSeenAt);
   const temp = asSeries(s.temp);
+  // Each series is judged by its own newest point, as on the node's cards: old readings are not shown as current.
+  const nowMs = Date.now();
+  const old = (pts: { t: number; v: number }[] | undefined) => staleAge(pts, problem !== "", nowMs);
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -209,19 +232,26 @@ function BuiltInHistory({ nodeId, agentState, agentSeenAt }: { nodeId: number; a
         <RangePicker value={seconds} options={HISTORY_RANGES} onChange={setSeconds} label="History range" />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Gauge name="CPU" series={asSeries(s.cpu)} />
-        <Gauge name="Memory" series={asSeries(s.memory)} />
-        <Gauge name="Disk" series={asSeries(s.disk)} />
+        <Gauge name="CPU" series={asSeries(s.cpu)} stale={old(s.cpu)} history />
+        <Gauge name="Memory" series={asSeries(s.memory)} stale={old(s.memory)} history />
+        <Gauge name="Disk" series={asSeries(s.disk)} stale={old(s.disk)} history />
         {temp ? (
-          <div className="text-amber-300">
-            <div className="flex items-baseline justify-between text-xs text-slate-400"><span>Temperature</span><span className="text-sm font-semibold text-current">{temp.latest.toFixed(1)} °C</span></div>
-            <AreaChart points={temp.points} label="Temperature" max={100} unit=" °C" />
-          </div>
+          old(s.temp) !== undefined ? (
+            <div className="text-slate-500">
+              <div className="flex items-baseline justify-between text-xs"><span>Temperature</span><span>No new readings. Last was {temp.latest.toFixed(1)} °C, {ageWords(old(s.temp)!)} ago</span></div>
+              <AreaChart points={temp.points} label="Temperature, not current" max={100} unit=" °C" />
+            </div>
+          ) : (
+            <div className="text-amber-300">
+              <div className="flex items-baseline justify-between text-xs text-slate-400"><span>Temperature</span><span className="text-sm font-semibold text-current">{temp.latest.toFixed(1)} °C</span></div>
+              <AreaChart points={temp.points} label="Temperature" max={100} unit=" °C" />
+            </div>
+          )
         ) : <div className="text-xs text-slate-500">Temperature: no data</div>}
       </div>
       <div className="mt-3 grid gap-4 text-sm text-slate-400 sm:grid-cols-2">
-        <Rate name="Network in" series={asSeries(s.net_in, bytesToKbit)} />
-        <Rate name="Network out" series={asSeries(s.net_out, bytesToKbit)} />
+        <Rate name="Network in" series={asSeries(s.net_in, bytesToKbit)} stale={old(s.net_in)} history />
+        <Rate name="Network out" series={asSeries(s.net_out, bytesToKbit)} stale={old(s.net_out)} history />
       </div>
     </div>
   );

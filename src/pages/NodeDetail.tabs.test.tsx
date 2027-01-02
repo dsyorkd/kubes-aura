@@ -55,13 +55,17 @@ const current = (host: HTMLElement) => host.querySelector('nav[aria-label="Node 
 describe("node page tabs", () => {
   beforeEach(() => { requested.length = 0; role = "admin"; });
 
-  it("opens the Overview at the node's own address without reading the operating system", async () => {
+  it("opens the Overview at the node's own address, with the operating system card here and only here", async () => {
     const { host, done } = await open("/nodes/5");
     expect(tabs(host)).toEqual(["Overview", "Software", "Storage", "Network", "Security", "Hardware"]);
     expect(current(host)).toBe("Overview");
     expect(host.textContent).toContain("Details");
     expect(host.textContent).toContain("GPIO");
-    expect(requested).not.toContain("/nodes/5/system"); // a tab's data is read when it is opened
+    await until(() => host.textContent!.includes("Debian 13"));
+    expect(host.textContent).toContain("Debian 13"); // the card that used to sit on top of every system tab
+    await act(async () => { ([...host.querySelectorAll('nav[aria-label="Node sections"] a')].find((a) => a.textContent === "Storage") as HTMLElement).click(); });
+    await until(() => !!host.querySelector('nav[aria-label="System sections"]'));
+    expect(host.textContent).not.toContain("Operating system"); // not repeated on a system tab
     await done();
   });
 
@@ -74,6 +78,7 @@ describe("node page tabs", () => {
     expect(sections.find((b) => b.getAttribute("aria-current") === "true")?.textContent).toBe("Memory");
     expect(requested).toContain("/nodes/5/system");
     expect(host.textContent).not.toContain("GPIO"); // the Overview's cards are not here
+    expect(host.textContent).not.toContain("Operating system");
     await done();
   });
 
@@ -103,6 +108,7 @@ describe("node page tabs", () => {
     expect(tabs(b.host)).toEqual(["Overview", "Software", "Storage", "Network", "Hardware"]);
     await b.done();
     role = "viewer";
+    requested.length = 0; // what the admin and the operator read above does not count
     const c = await open("/nodes/5/storage");
     expect(c.router.state.location.pathname).toBe("/nodes/5");
     expect(tabs(c.host)).toEqual([]); // a viewer has no tabs, as before
