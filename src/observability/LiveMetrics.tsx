@@ -8,7 +8,7 @@ import { useAuth } from "@/auth/AuthContext";
 import { AreaChart } from "@/components/AreaChart";
 import { Button, Card, ErrorState, Loading, inputClass } from "@/components/ui";
 import { cleanUrl, forget, loadSaved } from "./integrations";
-import { HISTORY_RANGES, asSeries, bytesToKbit, historyNote } from "./nodeHistory";
+import { HISTORY_RANGES, agentProblem, asSeries, bytesToKbit, historyNote } from "./nodeHistory";
 import { RANGES, fleetAverage, fleetTotal, fmtPercent, fmtRate, loadTone } from "./metrics";
 
 const TONES = { ok: "text-emerald-400", busy: "text-amber-300", hot: "text-rose-400" };
@@ -159,7 +159,7 @@ function Connect({ canEdit, onSave }: { canEdit: boolean; onSave: (url: string) 
 }
 
 /** One node's live CPU, memory and network, for the node page. */
-export function NodeMetrics({ nodeId, nodeName }: { nodeId: number; nodeName: string }) {
+export function NodeMetrics({ nodeId, nodeName, agentState, agentSeenAt }: { nodeId: number; nodeName: string; agentState?: string; agentSeenAt?: string }) {
   const sources = useMetricSources();
   const [seconds, setSeconds] = useState<number>(RANGES[0].seconds);
   const url = sources.data?.netdata_url ?? "";
@@ -169,9 +169,9 @@ export function NodeMetrics({ nodeId, nodeName }: { nodeId: number; nodeName: st
   let body;
   if (sources.isLoading || (url && metrics.isLoading)) body = <Loading />;
   else if (sources.error) body = <ErrorState error={sources.error} />;
-  else if (!url) body = <BuiltInHistory nodeId={nodeId} />;
+  else if (!url) body = <BuiltInHistory nodeId={nodeId} agentState={agentState} agentSeenAt={agentSeenAt} />;
   else if (metrics.error) body = <p role="alert" className="text-sm text-rose-300">Can't read metrics from {url}.</p>;
-  else if (!host) body = <><BuiltInHistory nodeId={nodeId} /><p className="mt-3 text-xs text-slate-500">{url} has no machine named <span className="font-mono">{nodeName}</span>, so these charts come from the controller. Netdata's host name has to match the node's name.</p></>;
+  else if (!host) body = <><BuiltInHistory nodeId={nodeId} agentState={agentState} agentSeenAt={agentSeenAt} /><p className="mt-3 text-xs text-slate-500">{url} has no machine named <span className="font-mono">{nodeName}</span>, so these charts come from the controller. Netdata's host name has to match the node's name.</p></>;
   else body = (
     <>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -202,7 +202,7 @@ export function NodeMetrics({ nodeId, nodeName }: { nodeId: number; nodeName: st
 }
 
 /** The controller's own history for a node: CPU, memory, disk, temperature and network, with no extra software. */
-function BuiltInHistory({ nodeId }: { nodeId: number }) {
+function BuiltInHistory({ nodeId, agentState, agentSeenAt }: { nodeId: number; agentState?: string; agentSeenAt?: string }) {
   const { can } = useAuth();
   const [seconds, setSeconds] = useState<number>(HISTORY_RANGES[1].seconds);
   const q = useNodeHistory(nodeId, seconds, can("operator"));
@@ -210,11 +210,12 @@ function BuiltInHistory({ nodeId }: { nodeId: number }) {
   if (q.isLoading) return <Loading />;
   if (q.error || !q.data) return <p role="alert" className="text-sm text-rose-300">Can't read this node's history from the controller.</p>;
   const s = q.data.series;
+  const problem = agentProblem(agentState, agentSeenAt);
   const temp = asSeries(s.temp);
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-slate-400">{historyNote(q.data)}</p>
+        <p className={problem ? "text-xs text-amber-300" : "text-xs text-slate-400"} role={problem ? "status" : undefined}>{historyNote(q.data, new Date(), problem)}</p>
         <div className="flex gap-1" role="group" aria-label="History range">
           {HISTORY_RANGES.map((r) => (
             <Button key={r.seconds} variant={r.seconds === seconds ? "default" : "outline"} aria-pressed={r.seconds === seconds} onClick={() => setSeconds(r.seconds)}>{r.label}</Button>
