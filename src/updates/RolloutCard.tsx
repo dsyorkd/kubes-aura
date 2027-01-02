@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { ApiError } from "@/api/client";
 import { Button, Card, StatusBadge } from "@/components/ui";
+import { ProgressBar, type Tone } from "@/components/display";
 import { ClusterRollbackCard } from "./ClusterRollbackCard";
-import { canRelease, canRollback, clusterRollbackHolds, nodeLine, rolloutActions, stepSummary, type RolloutAction } from "./logic";
+import { nodeFraction, canRelease, canRollback, clusterRollbackHolds, nodeLine, nodeState, rolloutActions, rolloutProgress, stepSummary, type NodeState, type RolloutAction } from "./logic";
 import { useRolloutMutations } from "./hooks";
-import type { Rollout } from "./types";
+import type { NodeProgress, Rollout } from "./types";
 
 const STATUS_WORDS: Record<string, string> = {
   ready: "Saved, not started", running: "Running", paused: "Paused", done: "Finished", aborted: "Stopped",
@@ -12,6 +13,10 @@ const STATUS_WORDS: Record<string, string> = {
 const STATUS_TONE: Record<string, string> = { running: "provisioning", paused: "maintenance", done: "ready", aborted: "failed", ready: "pending" };
 const ACTION_WORDS: Record<RolloutAction, string> = { pause: "Pause after this node", resume: "Resume", skip: "Skip this node", abort: "Stop the update" };
 const TONE_CLASS = { green: "text-emerald-300", blue: "text-cyan-300", amber: "text-amber-300", red: "text-rose-300", gray: "text-slate-400" };
+
+const nodeFractionPct = (ns: NodeProgress) => nodeFraction(ns) * 100;
+const STATE_TONE: Record<NodeState, Tone> = { done: "ok", updating: "info", failed: "bad", waiting: "muted", other: "muted" };
+const COUNT_WORDS: [NodeState, string][] = [["done", "done"], ["updating", "updating"], ["failed", "failed"], ["waiting", "waiting"], ["other", "set aside"]];
 
 type Pending = { kind: "abort" } | { kind: "skip" } | { kind: "rollback"; node: string; irreversible?: string } | { kind: "release"; node: string };
 
@@ -21,6 +26,7 @@ export function RolloutCard({ r, canChange }: { r: Rollout; canChange: boolean }
   const [pending, setPending] = useState<Pending | null>(null);
   const [error, setError] = useState<string | null>(null);
   const nodes = r.nodes ?? [];
+  const progress = rolloutProgress(r);
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : "That did not work");
 
   const run = (p: Pending, confirm = false) => {
@@ -52,6 +58,17 @@ export function RolloutCard({ r, canChange }: { r: Rollout; canChange: boolean }
         </p>
       )}
       {r.message && <p role="status" className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">{r.message}</p>}
+      {progress.total > 0 && (
+        <div className="mt-3" aria-label="How far the update has got">
+          <ProgressBar value={progress.fraction * 100} label="The whole update" tone={progress.counts.failed > 0 ? "bad" : r.status === "done" ? "ok" : "info"}
+            caption={`${progress.counts.done + progress.counts.other} of ${progress.total} nodes finished`} />
+          <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label="Nodes by state">
+            {COUNT_WORDS.filter(([k]) => k !== "other" || progress.counts.other > 0).map(([k, word]) => (
+              <li key={k} className={progress.counts[k] > 0 && k === "failed" ? "text-rose-300" : "text-slate-400"}>{progress.counts[k]} {word}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       <ul className="mt-3 divide-y divide-slate-700/50">
         {nodes.map((ns, i) => {
           const line = nodeLine(ns, i, r);
@@ -59,6 +76,7 @@ export function RolloutCard({ r, canChange }: { r: Rollout; canChange: boolean }
             <li key={ns.step.node} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2 text-sm">
               <span className="w-28 font-medium text-slate-100">{ns.step.node}</span>
               <span className="text-xs text-slate-500">{stepSummary(ns.step)}</span>
+              <ProgressBar className="w-full sm:w-24" value={nodeFractionPct(ns)} label={`${ns.step.node} progress`} tone={STATE_TONE[nodeState(ns, i, r)]} />
               <span className={`w-full break-words sm:w-auto sm:min-w-[10rem] sm:flex-1 ${TONE_CLASS[line.tone]}`}>{line.label}</span>
               {canChange && !clusterRollbackHolds(r) && canRollback(ns, r.status) && (
                 <Button variant="outline" onClick={() => setPending({ kind: "rollback", node: ns.step.node })}>Roll back</Button>

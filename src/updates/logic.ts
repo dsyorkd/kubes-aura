@@ -214,3 +214,32 @@ export function ageWords(seconds: number): string {
 export function focusConfirmation(field: { focus: () => void } | null): void {
   field?.focus();
 }
+
+/** How far along one node is, 0 to 1. A skipped, rolled back or let-go node has nothing left to do, so it counts as complete. */
+export function nodeFraction(ns: NodeProgress): number {
+  if (ns.skipped || ns.rolled_back || ns.released) return 1;
+  return Math.min(1, Math.max(0, ns.phase / PHASE_DONE));
+}
+
+export type NodeState = "done" | "updating" | "failed" | "waiting" | "other";
+
+/** Which count a node belongs to: finished, being updated now, stopped on an error, not reached yet, or set aside (skipped, rolled back, let go). */
+export function nodeState(ns: NodeProgress, index: number, r: Pick<Rollout, "status" | "cursor">): NodeState {
+  if (ns.rollback_err) return "failed";
+  if (ns.rolled_back || ns.released || ns.skipped) return "other";
+  if (ns.phase >= PHASE_DONE) return "done";
+  if (ns.err) return "failed";
+  if (index === r.cursor && r.status === "running") return "updating";
+  return "waiting";
+}
+
+export interface RolloutProgress { fraction: number; counts: Record<NodeState, number>; total: number }
+
+/** The whole update as one fraction and a count per state, for the bar and the chips above the node list. */
+export function rolloutProgress(r: Pick<Rollout, "status" | "cursor" | "nodes">): RolloutProgress {
+  const nodes = r.nodes ?? [];
+  const counts: Record<NodeState, number> = { done: 0, updating: 0, failed: 0, waiting: 0, other: 0 };
+  nodes.forEach((n, i) => { counts[nodeState(n, i, r)]++; });
+  const fraction = nodes.length === 0 ? 0 : nodes.reduce((a, n) => a + nodeFraction(n), 0) / nodes.length;
+  return { fraction, counts, total: nodes.length };
+}
