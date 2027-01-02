@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { PiNode } from "@/api/types";
 import { statusCounts } from "@/lib/fleetState";
 import NodeGrid from "./NodeGrid";
+import { onOwnControl } from "./ui";
 
 const mk = (id: number, status: string) => ({ id, name: `n${id}`, ip_address: "10.0.0.1", status, role: "worker", memory: 1, model: "m", last_seen: "" }) as unknown as PiNode;
 
@@ -13,6 +14,21 @@ describe("NodeGrid", () => {
     expect(out).toContain('href="/nodes/7"');
     expect(out).toContain('aria-label="Search"');
     expect(out.replace(/<!-- -->/g, "")).toContain("Status: any");
+  });
+});
+
+describe("NodeGrid rows", () => {
+  it("marks each row as clickable, and keeps the name a real link for the keyboard", () => {
+    const out = renderToString(<MemoryRouter><NodeGrid nodes={[mk(7, "ready")]} /></MemoryRouter>);
+    expect(out).toContain('<tr class="border-t border-slate-700/60 align-top cursor-pointer');
+    expect(out).toContain('href="/nodes/7"');
+  });
+  it("leaves links, buttons and fields to do their own thing", () => {
+    const inside = { closest: (sel: string) => (sel.includes("a,") ? {} : null) } as unknown as Element;
+    const plain = { closest: () => null } as unknown as Element;
+    expect(onOwnControl(inside)).toBe(true);
+    expect(onOwnControl(plain)).toBe(false);
+    expect(onOwnControl(null)).toBe(false);
   });
 });
 

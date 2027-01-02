@@ -1,6 +1,6 @@
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { BarChart, DataGrid, Donut, Gauge, ProgressBar, StatCard, changePercent, filterRows, levelTone, pageOf, percentOf, sortRows } from ".";
+import { BarChart, DataGrid, Donut, Gauge, ProgressBar, RangePicker, StatCard, changePercent, filterRows, levelTone, pageOf, percentOf, sortRows } from ".";
 
 describe("tone helpers", () => {
   it("never divides by zero and clamps", () => {
@@ -50,5 +50,46 @@ describe("rendering", () => {
     const text = out.replace(/<!-- -->/g, "");
     expect(text).toContain("Page 1 of 2");
     expect(text).toContain("30 of 30");
+  });
+});
+
+describe("RangePicker", () => {
+  const opts = [{ label: "10 min", seconds: 600 }, { label: "1 hour", seconds: 3600 }];
+  it("marks the chosen range as pressed and names the group", () => {
+    const html = renderToString(<RangePicker value={3600} options={opts} onChange={() => {}} label="History range" />);
+    expect(html).toContain('aria-label="History range"');
+    expect(html).toMatch(/aria-pressed="true"[^>]*>1 hour/);
+    expect(html).toMatch(/aria-pressed="false"[^>]*>10 min/);
+  });
+});
+
+describe("StatCard change unit", () => {
+  it("says points for a change in a percentage", () => {
+    const html = renderToString(<StatCard label="Fleet CPU" value="40%" change={-5} changeUnit=" pts" goodWhen="down" />);
+    expect(html).toContain("5 points");
+    expect(html).toContain("5 pts");
+    expect(html).toContain("text-emerald-300"); // down is good for CPU
+  });
+});
+
+describe("StatCard compact", () => {
+  it("uses a smaller number only when asked", () => {
+    expect(renderToString(<StatCard label="Network in" value="2.2 Mbit/s" compact />)).toContain("text-xl");
+    expect(renderToString(<StatCard label="Nodes" value="4" />)).toContain("text-3xl");
+  });
+});
+
+describe("Gauge text size", () => {
+  it("keeps short text at full size and shrinks long text so it fits inside the ring", async () => {
+    const { gaugeTextSize, Gauge } = await import("./index");
+    const { renderToString } = await import("react-dom/server");
+    expect(gaugeTextSize("45%")).toBe(18);
+    expect(gaugeTextSize("100%")).toBe(18);
+    const long = gaugeTextSize("123.4 MB");
+    expect(long).toBeLessThan(18);
+    expect(long * 0.62 * "123.4 MB".length).toBeLessThanOrEqual(62); // the text is about 0.62 of its size wide per character
+    expect(gaugeTextSize("1234.5 MiB")).toBeGreaterThanOrEqual(9);
+    const out = renderToString(<Gauge label="Memory in use" value={40} text="123.4 MB" />);
+    expect(out).toContain(`font-size:${long}px`);
   });
 });

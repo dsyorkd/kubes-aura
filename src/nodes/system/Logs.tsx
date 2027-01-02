@@ -48,7 +48,7 @@ export function LogsCard({ nodeId }: { nodeId: number }) {
   const field = "rounded border border-slate-700 bg-slate-950 px-2 py-1 text-sm text-slate-100";
   return (
     <Card title="Logs">
-      <div className="flex flex-wrap items-center gap-2">
+      <div data-unguarded className="flex flex-wrap items-center gap-2">
         <input aria-label="Unit" value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="unit, e.g. ssh.service" className={`w-48 ${field}`} />
         <input aria-label="Text to look for" value={text} onChange={(e) => setText(e.target.value)} placeholder="text" className={`w-40 ${field}`} />
         <select aria-label="Seriousness" value={priority} onChange={(e) => setPriority(Number(e.target.value))} className={field}>{PRIORITIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>

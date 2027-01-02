@@ -30,16 +30,14 @@ import { ModulesCard } from "./Modules";
 import { ProcessesCard } from "./Processes";
 import { SensorsCard } from "./Sensors";
 import { Fail2banControls } from "./Fail2ban";
+import type { Section } from "../tabs";
+import { UnsavedScope } from "@/guard/UnsavedChanges";
 import type { BlockDevice, BootFallbackInfo, PackageUpdate, RestartInfo, ServiceEntry, SystemInventory } from "./types";
 
-const SECTIONS = ["Storage", "Services", "Updates", "Time and DNS", "Names", "Memory", "Language", "Firewall", "SSH", "Security", "Access control", "Sensors", "Users", "Kernel", "Modules", "Devices", "Processes", "Certificates", "Boot", "Firmware", "Jobs", "Logs", "Files", "Power"] as const;
-type Section = (typeof SECTIONS)[number];
-
 /** The node's operating system, read live from its agent. Read only for now. */
-export default function NodeSystem({ nodeId }: { nodeId: number }) {
+export default function NodeSystem({ nodeId, sections, section, onSection }: { nodeId: number; sections: Section[]; section: Section; onSection: (s: Section) => void }) {
   const q = useNodeSystem(nodeId);
   const { can } = useAuth();
-  const [section, setSection] = useState<Section>("Storage");
   if (q.isLoading) return <Loading />;
   if (isAgentTooOld(q.error)) return <AgentTooOld />;
   if (q.error || !q.data) return <ErrorState error={q.error ?? new Error("No answer from the node")} />;
@@ -67,14 +65,17 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
           <ul className="mt-3 list-disc pl-5 text-xs text-slate-400">{inv.warnings!.map((w) => <li key={w}>{w}</li>)}</ul>
         )}
       </Card>
-      <nav className="flex gap-1 border-b border-slate-700/60" aria-label="System sections">
-        {SECTIONS.filter((s) => (s !== "Names" && s !== "Memory" && s !== "Language" && s !== "Firewall" && s !== "SSH" && s !== "Security" && s !== "Access control" && s !== "Users" && s !== "Sensors" && s !== "Kernel" && s !== "Modules" && s !== "Devices" && s !== "Processes" && s !== "Certificates" && s !== "Boot" && s !== "Firmware" && s !== "Jobs" && s !== "Logs" && s !== "Files" && s !== "Power") || (s === "Sensors" ? can("operator") : can("admin"))).map((s) => (
-          <button key={s} type="button" onClick={() => setSection(s)} aria-current={s === section}
-            className={clsx("px-3 py-2 text-sm", s === section ? "border-b-2 border-indigo-400 text-slate-100" : "text-slate-400 hover:text-slate-200")}>
-            {s}{s === "Updates" && (inv.updates?.length ?? 0) > 0 ? ` (${inv.updates!.length})` : ""}
-          </button>
-        ))}
-      </nav>
+      {sections.length > 1 && (
+        <nav className="flex flex-wrap gap-1 border-b border-slate-700/60" aria-label="System sections">
+          {sections.map((s) => (
+            <button key={s} type="button" onClick={() => onSection(s)} aria-current={s === section}
+              className={clsx("px-3 py-2 text-sm", s === section ? "border-b-2 border-indigo-400 text-slate-100" : "text-slate-400 hover:text-slate-200")}>
+              {s}{s === "Updates" && (inv.updates?.length ?? 0) > 0 ? ` (${inv.updates!.length})` : ""}
+            </button>
+          ))}
+        </nav>
+      )}
+      <UnsavedScope className="space-y-4">
       {section === "Storage" && <><DiskHealthCard nodeId={nodeId} /><Storage inv={inv} />{can("admin") && <MountControls nodeId={nodeId} inv={inv} />}{can("admin") && <SelfTestCard nodeId={nodeId} />}{can("admin") && <FormatCard nodeId={nodeId} inv={inv} />}{can("admin") && <StorageLayoutCard nodeId={nodeId} />}</>}
       {section === "Services" && <ServicesWithActions inv={inv} nodeId={nodeId} />}
       {section === "Updates" && <><Updates inv={inv} />{can("admin") && inv.package_manager && <PackageActions nodeId={nodeId} inv={inv} />}{can("admin") && inv.package_manager && <PackageRestoreCard nodeId={nodeId} />}</>}
@@ -99,6 +100,7 @@ export default function NodeSystem({ nodeId }: { nodeId: number }) {
       {section === "Files" && can("admin") && <FilesCard nodeId={nodeId} />}
       {section === "Power" && can("admin") && <><PowerCard nodeId={nodeId} fallback={inv.boot_fallback} /><WatchdogCard nodeId={nodeId} info={inv.watchdog} netboot={inv.netboot} /></>}
       {section === "Time and DNS" && <><TimeAndDns inv={inv} />{can("admin") && <SystemChanges nodeId={nodeId} inv={inv} />}{can("admin") && <RoutesCard nodeId={nodeId} />}{can("admin") && <WifiCard nodeId={nodeId} />}</>}
+      </UnsavedScope>
     </div>
   );
 }
@@ -463,8 +465,8 @@ export function Services({ inv, onLogs, onAction, busy }: {
   return (
     <Card title={`Services (${rows.length})`} action={
       <div className="flex items-center gap-3 text-sm">
-        <label className="flex items-center gap-1"><input type="checkbox" checked={onlyRunning} onChange={(e) => setOnlyRunning(e.target.checked)} />Running or failed</label>
-        <input aria-label="Filter services" placeholder="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} className="w-40 rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1 placeholder:text-slate-500" />
+        <label className="flex items-center gap-1"><input data-unguarded type="checkbox" checked={onlyRunning} onChange={(e) => setOnlyRunning(e.target.checked)} />Running or failed</label>
+        <input data-unguarded aria-label="Filter services" placeholder="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} className="w-40 rounded-lg border border-slate-600 bg-slate-950/80 px-3 py-1 placeholder:text-slate-500" />
       </div>}>
       {rows.length === 0 ? <Empty>No services match.</Empty> : (
         <DataTable rows={rows} rowKey={(s) => s.name} columns={[

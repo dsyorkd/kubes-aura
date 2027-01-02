@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { ApiError, api } from "@/api/client";
 import { Button, Card, ErrorState } from "@/components/ui";
-import type { IssuedList } from "./ServiceCerts";
+import { useIssuedCerts } from "./hooks";
 
 export interface Replacement {
   mode: "planned" | "stolen";
@@ -150,7 +150,7 @@ function Under({ replacement: r }: { replacement: Replacement }) {
 
 /** One tick box per service certificate: issue it again under the new authority, install it, then tick. The page checks nothing. */
 export function Worksheet() {
-  const issued = useQuery({ queryKey: ["ca", "issued"], queryFn: () => api.get<IssuedList>("/ca/issued") });
+  const issued = useIssuedCerts();
   const [ticks, setTicks] = useState<Record<string, boolean>>({});
   const rows = issued.data?.certificates ?? [];
   const toggle = (id: string) => {
