@@ -9,6 +9,7 @@ import { NodeMetrics } from "@/observability/LiveMetrics";
 import { Button, Card, Empty, ErrorState, Loading, NodeStatusBadge, StatusBadge, fmtBytes, fmtTime } from "@/components/ui";
 import { ago } from "@/observability/history";
 import { TAB_LABEL, isTab, pickSection, sectionsOf, tabPath, visibleTabs, type Role } from "@/nodes/tabs";
+import { confirmDialog } from "@/components/dialogs";
 
 export default function NodeDetail() {
   const id = Number(useParams().id);
@@ -45,7 +46,7 @@ export default function NodeDetail() {
         <h1 className="flex items-center gap-3 text-2xl font-bold">{n.name}<NodeStatusBadge status={n.status} /></h1>
         {can("admin") && (
           <Button variant="danger" disabled={del.isPending}
-            onClick={() => { if (confirm(`Delete node ${n.name}?`)) del.mutate(id, { onSuccess: () => nav("/nodes") }); }}>
+            onClick={async () => { if (await confirmDialog({ title: "Delete node", message: `Delete node ${n.name}?`, confirmLabel: "Delete", danger: true })) del.mutate(id, { onSuccess: () => nav("/nodes") }); }}>
             Delete
           </Button>
         )}

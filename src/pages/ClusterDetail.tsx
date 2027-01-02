@@ -6,6 +6,7 @@ import { Button, Card, ErrorState, LinkButton, Loading, StatusBadge } from "@/co
 import { Compass } from "lucide-react";
 import type { Cluster } from "@/api/types";
 import { DEFAULT_POD_CIDR, DEFAULT_SERVICE_CIDR } from "@/network/clusterNetwork";
+import { confirmDialog } from "@/components/dialogs";
 
 function NetworkCard({ cluster }: { cluster: Cluster }) {
   const n = cluster.network ?? {};
@@ -52,7 +53,7 @@ export default function ClusterDetail() {
           )}
         {can("admin") && (
           <Button variant="danger" disabled={del.isPending}
-            onClick={() => { if (confirm(`Delete cluster ${c.name}?`)) del.mutate(id, { onSuccess: () => nav("/clusters") }); }}>
+            onClick={async () => { if (await confirmDialog({ title: "Delete cluster", message: `Delete cluster ${c.name}?`, confirmLabel: "Delete", danger: true })) del.mutate(id, { onSuccess: () => nav("/clusters") }); }}>
             Delete
           </Button>
         )}
