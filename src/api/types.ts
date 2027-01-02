@@ -328,6 +328,12 @@ export interface NetCluster {
   id: number; name: string; status: string; cni: string; flannel_backend?: string; pod_cidr?: string; service_cidr?: string;
   reachable: boolean; error?: string; nodes: NetClusterNode[]; exposed: NetExposedService[]; service_count: number; ingresses: NetIngress[]; policy_count: number; policies?: NetPolicy[]; denies_by_default?: string[];
 }
+export type NetChangeKind = "policy.add_deny_ingress" | "policy.remove_deny_ingress";
+export type NetChangeStatus = "staged" | "applying" | "applied" | "reverting" | "confirmed" | "reverted" | "failed";
+export interface NetChange {
+  id: number; cluster_id: number; kind: NetChangeKind; namespace: string; status: NetChangeStatus; summary: string; before: string; after: string;
+  warnings: string[] | null; confirm_by?: string; reverted_because?: "timer" | "manual"; error?: string; applied_at?: string; resolved_at?: string; created_at: string;
+}
 export interface UnifiStatus { url: string; has_key: boolean; insecure_tls: boolean; configured: boolean; allow_changes: boolean; pinned?: boolean; fingerprint?: string; warning?: string }
 export interface UnifiTest { ok: boolean; site: string; devices: number; networks: number }
 
