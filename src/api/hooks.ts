@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { api } from "./client";
 import { live, pollInterval, watchNetwork } from "./live";
 import type { NodeSystemResponse } from "@/nodes/system/types";
-import type { AppStatus, CIRunnerStatus, Cluster, ClusterNetwork, FleetMetrics, GPIODevice, NodeHistory, FleetUsage, JoinRequest, MetricSources, NetworkMap, PiNode, PlannedNode, SystemMetrics } from "./types";
+import type { LatestReading, AppStatus, CIRunnerStatus, Cluster, ClusterNetwork, FleetMetrics, GPIODevice, NodeHistory, FleetUsage, JoinRequest, MetricSources, NetworkMap, PiNode, PlannedNode, SystemMetrics } from "./types";
 
 /** Route params can be NaN/0; don't fire requests for those. */
 export const valid = (id: number) => Number.isInteger(id) && id > 0;
@@ -731,6 +731,18 @@ export const useFleetUsage = (seconds: number) =>
   useQuery({
     queryKey: ["metrics", "history", seconds],
     queryFn: () => api.get<FleetUsage>(`/metrics/history?seconds=${seconds}`),
+    refetchInterval: 60_000,
+    retry: false,
+  });
+
+/**
+ * The last reading the controller already holds for every node, in one request (not one per node). An older controller
+ * has no such route, so the error is kept and the page leaves the chart out.
+ */
+export const useNodeReadings = () =>
+  useQuery({
+    queryKey: ["metrics", "nodes"],
+    queryFn: () => api.get<{ nodes: LatestReading[] }>("/metrics/nodes"),
     refetchInterval: 60_000,
     retry: false,
   });

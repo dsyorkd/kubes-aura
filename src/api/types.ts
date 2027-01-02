@@ -254,6 +254,8 @@ export interface HelmInstall {
 }
 
 export interface MetricPoint { t: number; v: number; }
+/** The newest reading the controller holds for one node (GET /metrics/nodes). A value the agent could not read is left out, never zero. */
+export interface LatestReading { node_id: number; t: number; cpu?: number; memory?: number; disk?: number; temp?: number }
 export interface MetricSeries { latest: number; points: MetricPoint[]; }
 export interface HostMetrics {
   host: string;
