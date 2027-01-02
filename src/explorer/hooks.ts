@@ -65,7 +65,7 @@ export function useApplyManifest(id: number) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: { manifest: string; namespace: string }) =>
-      withSystemConfirm((h) => api.post<{ applied: AppliedObject[] }>(`${base(id)}/k8s/apply`, body, h)).then((r) => r?.applied ?? []),
+      withSystemConfirm((h) => api.post<{ applied: AppliedObject[] }>(`${base(id)}/k8s/apply`, body, h)).then((r) => r.applied ?? []),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["clusters", id, "k8s"] }),
   });
 }

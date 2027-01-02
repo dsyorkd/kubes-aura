@@ -11,12 +11,20 @@ export const UNKNOWN_NAMESPACE = "unknown";
 export const isSystemHold = (e: unknown): e is ApiError & { namespaces: string[] } =>
   e instanceof ApiError && e.status === 409 && e.code === "system_namespace" && (e.namespaces?.length ?? 0) > 0;
 
+/** Thrown when the person says no to a held change. Nothing was changed, and it is not a failure to show. */
+export class ChangeDeclined extends Error {
+  constructor() {
+    super("Change cancelled");
+    this.name = "ChangeDeclined";
+  }
+}
+
 /**
  * Runs a change. When the controller holds it because it touches a system namespace, asks the person in the
  * app's own dialog and, if they agree, sends it again with the namespaces named. If they decline, nothing
- * changes and the result is undefined.
+ * changes and it throws ChangeDeclined, so a mutation never counts as done (no "Saved", no refresh).
  */
-export async function withSystemConfirm<T>(run: (headers?: HeadersInit) => Promise<T>): Promise<T | undefined> {
+export async function withSystemConfirm<T>(run: (headers?: HeadersInit) => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (e) {
@@ -31,6 +39,7 @@ export async function withSystemConfirm<T>(run: (headers?: HeadersInit) => Promi
       confirmLabel: "Make the change",
       danger: true,
     });
-    return ok ? run({ [CONFIRM_HEADER]: names }) : undefined;
+    if (!ok) throw new ChangeDeclined();
+    return run({ [CONFIRM_HEADER]: names });
   }
 }

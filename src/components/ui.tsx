@@ -70,6 +70,8 @@ export function Loading() {
 }
 
 export function ErrorState({ error }: { error: unknown }) {
+  // A change the person called off is not an error worth showing.
+  if (error instanceof Error && error.name === "ChangeDeclined") return null;
   return (
     <div role="alert" className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-200">
       {error instanceof Error ? error.message : "Something went wrong"}

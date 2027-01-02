@@ -6,7 +6,8 @@ vi.mock("@/components/dialogs", () => ({
   confirmDialog: vi.fn(async (spec: { message: string }) => { asked.messages.push(spec.message); return asked.answer; }),
 }));
 
-import { CONFIRM_HEADER, isSystemHold, withSystemConfirm } from "./systemConfirm";
+import { MutationObserver, QueryClient } from "@tanstack/react-query";
+import { ChangeDeclined, CONFIRM_HEADER, isSystemHold, withSystemConfirm } from "./systemConfirm";
 
 const hold = (namespaces: string[]) => new ApiError(409, "held", "system_namespace", true, namespaces);
 
@@ -53,8 +54,29 @@ describe("withSystemConfirm", () => {
   it("changes nothing when the person declines", async () => {
     asked.answer = false;
     const run = vi.fn(async () => { throw hold(["kube-system"]); });
-    expect(await withSystemConfirm(run)).toBeUndefined();
+    await expect(withSystemConfirm(run)).rejects.toBeInstanceOf(ChangeDeclined);
     expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("never counts a declined change as a finished mutation", async () => {
+    asked.answer = false;
+    const onSuccess = vi.fn();
+    const obs = new MutationObserver(new QueryClient(), {
+      mutationFn: (_: undefined) => withSystemConfirm(async () => { throw hold(["kube-system"]); }),
+      onSuccess,
+    });
+    await expect(obs.mutate(undefined)).rejects.toBeInstanceOf(ChangeDeclined);
+    expect(onSuccess).not.toHaveBeenCalled();
+    expect(obs.getCurrentResult().isSuccess).toBe(false);
+  });
+
+  it("does not retry a declined Helm removal or install in a system namespace", async () => {
+    asked.answer = false;
+    for (const ns of [["kube-system"], ["unknown"]]) {
+      const run = vi.fn(async () => { throw hold(ns); });
+      await expect(withSystemConfirm(run)).rejects.toBeInstanceOf(ChangeDeclined);
+      expect(run).toHaveBeenCalledTimes(1);
+    }
   });
 
   it("does not treat other errors, or other conflicts, as a hold", async () => {
