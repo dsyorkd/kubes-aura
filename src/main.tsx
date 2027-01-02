@@ -1,7 +1,8 @@
 import { StrictMode, lazy } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { RouterProvider, createBrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { UnsavedGuard } from "@/guard/UnsavedChanges";
 import { AuthProvider } from "@/auth/AuthContext";
 import Layout from "@/components/Layout";
 import RequireRole from "@/components/RequireRole";
@@ -40,11 +41,12 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
 });
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
+// A data router (not <BrowserRouter>) so navigation can be held back while a form has unsaved edits. One splat route
+// holds the whole app, so the routes below are unchanged.
+function App() {
+  return (
         <AuthProvider>
+          <UnsavedGuard />
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route element={<Layout />}>
@@ -78,7 +80,15 @@ createRoot(document.getElementById("root")!).render(
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </AuthProvider>
-      </BrowserRouter>
+  );
+}
+
+const router = createBrowserRouter([{ path: "*", element: <App /> }]);
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
     </QueryClientProvider>
   </StrictMode>,
 );
