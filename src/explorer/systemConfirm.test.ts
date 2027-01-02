@@ -62,10 +62,10 @@ describe("withSystemConfirm", () => {
     asked.answer = false;
     const onSuccess = vi.fn();
     const obs = new MutationObserver(new QueryClient(), {
-      mutationFn: (_: undefined) => withSystemConfirm(async () => { throw hold(["kube-system"]); }),
+      mutationFn: () => withSystemConfirm(async () => { throw hold(["kube-system"]); }),
       onSuccess,
     });
-    await expect(obs.mutate(undefined)).rejects.toBeInstanceOf(ChangeDeclined);
+    await expect(obs.mutate(undefined as never)).rejects.toBeInstanceOf(ChangeDeclined);
     expect(onSuccess).not.toHaveBeenCalled();
     expect(obs.getCurrentResult().isSuccess).toBe(false);
   });
