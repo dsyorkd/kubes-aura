@@ -47,3 +47,50 @@ export function historyNote(h: NodeHistory | undefined, now = new Date(), proble
   const note = `History since ${clock(since)} (${age}). It is kept in memory, so a controller restart starts it again.`;
   return problem ? `${problem} ${note}` : note;
 }
+
+/** The fleet's usage ranges: the same four steps as a node's history. */
+export const FLEET_RANGES = HISTORY_RANGES;
+
+/**
+ * How a series moved: the latest reading, and the change in percentage points from the start of the window.
+ * The ends are averaged over up to three points so one noisy minute does not flip the arrow. Needs at least four points.
+ * `nodes` says how many nodes each point averages; when that changed inside the window a node joined or left,
+ * the step is not a change in load, and `change` is left out.
+ */
+export function trendOf(points: MetricPoint[] | undefined, nodes?: MetricPoint[]): { latest: number; change?: number; setChanged: boolean } | undefined {
+  if (!points || points.length < 4) return undefined;
+  const counts = nodes?.map((p) => p.v) ?? [];
+  const setChanged = counts.length > 0 && Math.min(...counts) !== Math.max(...counts);
+  const latest = points[points.length - 1].v;
+  if (setChanged) return { latest, setChanged };
+  const mean = (p: MetricPoint[]) => p.reduce((a, b) => a + b.v, 0) / p.length;
+  const n = Math.min(3, Math.floor(points.length / 2));
+  return { latest, change: Math.round(mean(points.slice(-n)) - mean(points.slice(0, n))), setChanged };
+}
+
+/** A reading older than this is no longer "now". The controller samples once a minute, so five minutes means several were missed. */
+export const STALE_AFTER_SECONDS = 300;
+
+/** How many seconds old the newest point is, or undefined when there are none. `nowMs` is a Date.now() value. */
+export function readingAge(points: MetricPoint[] | undefined, nowMs = Date.now()): number | undefined {
+  if (!points || points.length === 0) return undefined;
+  return Math.max(0, Math.round(nowMs / 1000 - points[points.length - 1].t));
+}
+
+/** "4 min", "2 h 5 min" or "3 d": how long ago, for a sentence. */
+export function ageWords(seconds: number): string {
+  const m = Math.round(seconds / 60);
+  if (m < 60) return `${Math.max(1, m)} min`;
+  if (m < 1440) return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
+  return `${Math.floor(m / 1440)} d`;
+}
+
+/**
+ * Says whether the newest point can be shown as the current reading. It cannot when the agent is unreachable or
+ * rejected, or when the point is more than a few minutes old. Returns the age in seconds when it is stale.
+ */
+export function staleAge(points: MetricPoint[] | undefined, problem: boolean, nowMs = Date.now()): number | undefined {
+  const age = readingAge(points, nowMs);
+  if (age === undefined) return undefined;
+  return problem || age > STALE_AFTER_SECONDS ? age : undefined;
+}

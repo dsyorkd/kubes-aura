@@ -45,7 +45,7 @@ export function ModulesView({ nodeId, data }: { nodeId: number; data: ModulesRes
         {(data.warnings ?? []).map((w) => <p key={w} className="text-sm text-amber-300">{w}</p>)}
         {!data.known ? <Empty>The node's loaded modules could not be read.</Empty> : (
           <>
-            <input aria-label="Filter modules" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="filter" className={`w-48 ${field}`} />
+            <input data-unguarded aria-label="Filter modules" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="filter" className={`w-48 ${field}`} />
             {shown.length === 0 ? <Empty>No modules match.</Empty> : (
               <ul className="mt-2">
                 {shown.map((m) => (

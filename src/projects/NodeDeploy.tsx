@@ -8,7 +8,7 @@ import { useAuth } from "@/auth/AuthContext";
 import { Button, Field, StatusBadge, inputClass } from "@/components/ui";
 import { makePassword } from "./k8sdeploy";
 import {
-  APPS_OF, buildProblems, isExistingData, kindOf, labelOfApp, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, removalOrder, settingsFor, siteUrl, withoutBindAddress, withoutSetupSettings,
+  APPS_OF, buildProblems, isExistingData, kindOf, labelOfApp, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, removalOrder, limitDropped, settingsFor, siteUrl, withoutUnsupported,
   withDataChoice, type BuildSettings, type NodePart, type PartApp, type Phases,
 } from "./nodeBuild";
 import { usableNodes } from "./catalog";
@@ -42,7 +42,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
   const deploy = useDeployApp();
   const remove = useRemoveApp();
   const [, redraw] = useState(0);
-  const [form, setForm] = useState({ database: "app", user: "app", webPort: "8082", lbPort: "8085", exporterPort: "19100", promPort: "9090", grafanaPort: "3000", reach: "auto" as "auto" | "all" });
+  const [form, setForm] = useState({ database: "app", user: "app", webPort: "8082", lbPort: "8085", exporterPort: "19100", promPort: "9090", grafanaPort: "3000", reach: "auto" as "auto" | "all", memoryLimit: "" });
   const [confirming, setConfirming] = useState(false);
   const [failures, setFailures] = useState<string[]>([]); // every deploy or removal that failed, not just the last
   const addProblem = (m: string) => setFailures((l) => (l.includes(m) ? l : [...l, m]));
@@ -72,26 +72,24 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
       requested.current.add(part.key);
       const settings = withDataChoice(settingsFor(part, pending.parts, pending.settings), build.refused.has(part.key) ? build.dataChoice : null);
       const named = (e: unknown) => addProblem(`${part.label} on ${part.node.name} could not be started: ${messageOf(e)}`);
-      deploy.mutateAsync({ nodeId: part.node.id, app: part.app, settings }).catch((error) => {
-        if (isExistingData(error)) { // the node has old data: wait for the person's choice, then send this part again
-          build.refused.add(part.key);
-          build.dataChoice = null;
+      const send = (withSettings: Record<string, string>, left: number): Promise<unknown> =>
+        deploy.mutateAsync({ nodeId: part.node.id, app: part.app, settings: withSettings }).catch((error) => {
+          if (isExistingData(error)) { // the node has old data: wait for the person's choice, then send this part again
+            build.refused.add(part.key);
+            build.dataChoice = null;
+            redraw((n) => n + 1);
+            return;
+          }
+          // An older agent refuses a setting it does not know. Drop that one feature and try again, until it accepts.
+          const next = left > 0 ? withoutUnsupported(withSettings, error) : null;
+          if (!next) return named(error);
+          if (next.dropped === "setup") dropAdminHandover(build, projectId); // nothing was handed over, so the password shown would belong to no administrator
+          else if (next.dropped === "memory") limitDropped.add(part.node.name);
+          else olderAgents.add(part.node.name);
           redraw((n) => n + 1);
-          return;
-        }
-        const noSetup = withoutSetupSettings(settings, error); // an agent from before WordPress setup was finished on deploy
-        if (noSetup) {
-          // Nothing was handed over, so the password shown would belong to no administrator: forget it.
-          dropAdminHandover(build, projectId);
-          redraw((n) => n + 1);
-          return deploy.mutateAsync({ nodeId: part.node.id, app: part.app, settings: noSetup }).catch(named);
-        }
-        const older = withoutBindAddress(settings, error); // an agent from before the bind_address setting
-        if (!older) return named(error);
-        olderAgents.add(part.node.name);
-        redraw((n) => n + 1);
-        return deploy.mutateAsync({ nodeId: part.node.id, app: part.app, settings: older }).catch(named);
-      });
+          return send(next.settings, left - 1);
+        });
+      send(settings, 3);
     }
   }, [step, deploy, pending, build, projectId]);
   // The administrator password is shown once and kept nowhere: leaving before it is saved would lock the person out.
@@ -123,6 +121,7 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
     if (adminPassword) markSetupHanded(projectId); else clearSetupHanded(projectId);
     requested.current = new Set();
     olderAgents.clear();
+    limitDropped.clear();
     build.refused = new Set();
     build.dataChoice = null;
     setFailures([]);
@@ -190,6 +189,12 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
         </div>
           </>
         )}
+        <Field label="Memory limit for each app (optional)" hint="Leave empty and each node caps its apps at a share of its own memory. Type 512m or 2g to choose, or none for no limit. Apps that are already running are not changed.">
+          <input className={inputClass} value={form.memoryLimit} placeholder="automatic" onChange={(e) => set({ memoryLimit: e.target.value })} />
+        </Field>
+        {touched.map((n) => ({ n, note: APPS.map((app) => statusOf(n, app)?.memory_limit_note).find((m) => m) })).filter((x) => x.note).map(({ n, note }) => (
+          <p key={n.id} role="note" className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-sm dark:text-amber-300"><strong>{n.name}:</strong> {note}</p>
+        ))}
         {monitoring && (
           <Field label="Nodes to watch" hint="Each ticked node gets a node exporter. Untick any you don't want touched.">
             <div className="flex flex-wrap gap-3">
@@ -237,6 +242,11 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
           onReuse={(password) => chooseData("reuse", password)}
           onFresh={() => chooseData("move_aside")}
         />
+      )}
+      {limitDropped.size > 0 && (
+        <p role="note" className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-sm dark:text-amber-300">
+          {[...limitDropped].join(", ")} {limitDropped.size === 1 ? "has" : "have"} an older agent, so the memory limit you typed was not applied there. The app was started without one until the agent is updated.
+        </p>
       )}
       {olderAgents.size > 0 && (
         <p role="note" className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-sm dark:text-amber-300">

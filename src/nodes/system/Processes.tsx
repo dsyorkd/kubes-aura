@@ -30,9 +30,9 @@ export function ProcessesView({ data }: { data: ProcessesResponse }) {
         <>
           <p className="text-sm text-slate-400">{coverageText(data)}</p>
           <div className="mt-2 flex flex-wrap items-center gap-3">
-            <input aria-label="Filter processes" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="filter by name, owner or number" className="w-64 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-sm text-slate-100" />
+            <input data-unguarded aria-label="Filter processes" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="filter by name, owner or number" className="w-64 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-sm text-slate-100" />
             <label className="flex items-center gap-1 text-sm text-slate-300">
-              <input type="checkbox" checked={showCmd} onChange={(e) => setShowCmd(e.target.checked)} /> Show command lines
+              <input data-unguarded type="checkbox" checked={showCmd} onChange={(e) => setShowCmd(e.target.checked)} /> Show command lines
             </label>
           </div>
           {showCmd && <p className="mt-1 text-xs text-slate-500">Common secret shapes are hidden in command lines (passwords in URLs, --password style flags, Bearer values). Others are not, so treat them as private.</p>}

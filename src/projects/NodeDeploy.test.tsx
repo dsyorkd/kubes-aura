@@ -6,7 +6,7 @@ import { appStatusQuery } from "@/api/hooks";
 import NodeDeploy from "./NodeDeploy";
 import { buildOf, stopWaiting } from "./buildState";
 import { clearSetupHanded, dropAdminHandover, guardUnload, markSetupHanded, setupWasHanded } from "./setupFlag";
-import { APPS_OF, partsFrom } from "./nodeBuild";
+import { APPS_OF, limitDropped, partsFrom } from "./nodeBuild";
 
 vi.mock("@/auth/AuthContext", () => ({ useAuth: () => ({ can: () => true }) }));
 
@@ -180,5 +180,45 @@ describe("NodeDeploy with WordPress already set up by the node", () => {
     expect(setupWasHanded("web")).toBe(false);
     expect(running()).not.toContain("AdminPass1234567890");
     expect(running()).toContain("Open the site and finish WordPress setup");
+  });
+});
+
+describe("NodeDeploy memory limit", () => {
+  beforeEach(() => stopWaiting("web"));
+  const ready = (note?: string) => html((qc) => {
+    for (const app of APPS_OF.web) for (const n of [1, 2]) {
+      qc.setQueryData(appStatusQuery(n, app).queryKey, { phase: "not_deployed", endpoints: [], ...(n === 2 && note ? { memory_limit_note: note } : {}) });
+    }
+  });
+
+  it("offers the field", () => {
+    expect(ready()).toContain("Memory limit for each app");
+  });
+  it("names the node whose kernel will not enforce limits, and only that node", () => {
+    const out = ready("This node's kernel has memory control switched off, so a memory limit is accepted but will not be enforced.");
+    expect(out).toContain("n2:");
+    expect(out).toContain("will not be enforced");
+    expect(out).not.toContain("n1:");
+  });
+  it("says nothing when every node can enforce limits", () => {
+    expect(ready()).not.toContain("will not be enforced");
+  });
+});
+
+describe("NodeDeploy when an older agent left out the memory limit", () => {
+  beforeEach(() => { stopWaiting("web"); limitDropped.clear(); });
+  const building = () => {
+    buildOf("web").pending = { parts: partsFrom(placed).parts, settings: {} as never };
+    return html((qc) => { for (const app of APPS_OF.web) for (const n of [1, 2]) qc.setQueryData(appStatusQuery(n, app).queryKey, { phase: "not_deployed", endpoints: [] }); });
+  };
+
+  it("says so, naming the node, apart from the bind address note", () => {
+    limitDropped.add("n2");
+    const out = building();
+    expect(out).toContain("n2 has an older agent, so the memory limit you typed was not applied there");
+    expect(out).not.toContain("listen on every network interface");
+  });
+  it("says nothing when every agent took the limit", () => {
+    expect(building()).not.toContain("memory limit you typed was not applied");
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AppStatus, PiNode } from "@/api/types";
 import { PROJECTS, layoutComponents } from "./catalog";
-import { buildProblems, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, removalOrder, settingsFor, siteUrl, webOnlySettings, withoutBindAddress, withoutSetupSettings, type BuildSettings, type NodePart, type PartApp, type Phases } from "./nodeBuild";
+import { buildProblems, memoryLimitProblem, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, removalOrder, settingsFor, siteUrl, webOnlySettings, withoutBindAddress, withoutMemoryLimit, withoutSetupSettings, withoutUnsupported, type BuildSettings, type NodePart, type PartApp, type Phases } from "./nodeBuild";
 import { planOnNodes } from "./placement";
 
 const GB = 1024 ** 3;
@@ -49,6 +49,62 @@ describe("nextStep", () => {
   it("is done when everything runs, and stops at a failure", () => {
     expect(nextStep(four, ph(Object.fromEntries(four.map((p) => [p.key, "running"])))).kind).toBe("done");
     expect(nextStep(four, ph({ "mariadb-1": "failed" }))).toMatchObject({ kind: "failed", part: { key: "mariadb-1" } });
+  });
+});
+
+describe("memory limit", () => {
+  const db = () => four.find((p) => p.app === "mariadb")!;
+  it("is only sent when the person typed one", () => {
+    expect(settingsFor(db(), four, s)).not.toHaveProperty("memory_limit");
+    expect(settingsFor(db(), four, { ...s, memoryLimit: " 512m " })).toMatchObject({ memory_limit: "512m" });
+    expect(settingsFor(db(), four, { ...s, memoryLimit: "none" })).toMatchObject({ memory_limit: "none" });
+  });
+  it("is checked the way the agent checks it", () => {
+    for (const ok of ["", "512m", "2g", "none"]) expect(memoryLimitProblem(ok)).toBeNull();
+    for (const bad of ["0m", "512", "2G", "1.5g", "-1m", "512 m", "12345678m"]) expect(memoryLimitProblem(bad)).not.toBeNull();
+    expect(buildProblems({ ...s, memoryLimit: "lots" })).toHaveLength(1);
+    expect(settingsFor(db(), four, { ...s, memoryLimit: "lots" })).not.toHaveProperty("memory_limit");
+  });
+});
+
+describe("withoutMemoryLimit", () => {
+  const both = { bind_address: "10.0.0.2", memory_limit: "512m", port: "8082" };
+  it("drops only the memory limit when an older agent does not know it", () => {
+    expect(withoutMemoryLimit(both, new Error("unknown setting \"memory_limit\""))).toEqual({ bind_address: "10.0.0.2", port: "8082" });
+  });
+  it("leaves other errors and requests without a limit alone", () => {
+    expect(withoutMemoryLimit(both, new Error("unknown setting bind_address"))).toBeNull();
+    expect(withoutMemoryLimit({ port: "1" }, new Error("unknown setting memory_limit"))).toBeNull();
+    expect(withoutMemoryLimit(both, new Error("connection refused"))).toBeNull();
+  });
+});
+
+describe("withoutUnsupported", () => {
+  const unknown = (name: string) => new Error(`unknown setting "${name}"`);
+  const all = { admin_password: "p", admin_user: "admin", memory_limit: "512m", bind_address: "10.0.0.2", web_port: "8082" };
+
+  it("removes one feature per attempt, so an agent older in several ways is retried until it accepts", () => {
+    let settings: Record<string, string> = all;
+    const order: string[] = [];
+    // An agent that predates all three refuses them one after another, whichever the request still carries first.
+    for (const refusal of ["admin_password", "memory_limit", "bind_address"]) {
+      const next = withoutUnsupported(settings, unknown(refusal));
+      expect(next).not.toBeNull();
+      order.push(next!.dropped);
+      settings = next!.settings;
+    }
+    expect(order).toEqual(["setup", "memory", "bind"]);
+    expect(settings).toEqual({ web_port: "8082" });
+  });
+  it("works in the other order too: memory refused first, then the setup settings", () => {
+    const first = withoutUnsupported(all, unknown("memory_limit"))!;
+    expect(first.dropped).toBe("memory");
+    const second = withoutUnsupported(first.settings, unknown("admin_password"))!;
+    expect(second.dropped).toBe("setup");
+    expect(second.settings).toEqual({ bind_address: "10.0.0.2", web_port: "8082" });
+  });
+  it("gives up on an error about something else", () => {
+    expect(withoutUnsupported(all, new Error("connection refused"))).toBeNull();
   });
 });
 

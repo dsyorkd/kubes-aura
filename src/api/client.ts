@@ -1,5 +1,6 @@
 import type { ApiErrorBody, TokenPair, User } from "./types";
 import { takeEvents } from "./sse";
+import { noteSaved } from "@/guard/saved";
 
 const BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "/api/v1";
 const REFRESH_KEY = "pi-controller.refresh";
@@ -154,13 +155,16 @@ export async function streamEvents(path: string, onData: (data: string) => void,
   }
 }
 
+// A write the controller accepted: tells the unsaved-edit guard that what was typed has been sent.
+const saved = <T>(p: Promise<T>) => p.then((v) => { noteSaved(); return v; });
+
 export const api = {
   get: <T>(path: string) => request<T>(path),
   post: <T>(path: string, body?: unknown) =>
-    request<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) }),
+    saved(request<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) })),
   put: <T>(path: string, body: unknown) =>
-    request<T>(path, { method: "PUT", body: JSON.stringify(body) }),
-  del: <T>(path: string) => request<T>(path, { method: "DELETE" }),
+    saved(request<T>(path, { method: "PUT", body: JSON.stringify(body) })),
+  del: <T>(path: string) => saved(request<T>(path, { method: "DELETE" })),
   text: requestText,
 };
 

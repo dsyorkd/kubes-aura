@@ -122,11 +122,31 @@ export interface BuildSettings {
    * never open to whoever finds it first. Only the first web server gets it; the others share its database.
    */
   adminPassword?: string;
+  /**
+   * The most memory each container this build starts may use, such as "512m" or "2g", or "none" for no cap. Left empty,
+   * the node picks a share of its own memory. It is passed to the agent as the memory_limit setting.
+   */
+  memoryLimit?: string;
+}
+
+/** Nodes whose agent predates memory limits, so the limit the person typed was left out of their deploy. */
+export const limitDropped = new Set<string>();
+
+/** What the agent accepts for memory_limit: a whole number of megabytes or gigabytes, or "none". */
+const MEMORY_LIMIT = /^([1-9][0-9]{0,6}[mg]|none)$/;
+
+/** Why a memory limit would be refused, or null when it is fine (empty means "let the node decide"). */
+export function memoryLimitProblem(v: string | undefined): string | null {
+  const value = (v ?? "").trim();
+  if (value === "" || MEMORY_LIMIT.test(value)) return null;
+  return 'The memory limit should be a number followed by m or g, such as 512m or 2g, or "none" for no limit.';
 }
 
 /** The settings the agent needs to deploy one part. */
 export function settingsFor(part: NodePart, all: NodePart[], s: BuildSettings): Record<string, string> {
   const out = baseSettingsFor(part, all, s);
+  const limit = (s.memoryLimit ?? "").trim();
+  if (limit !== "" && !memoryLimitProblem(limit)) out.memory_limit = limit;
   if (part.app === "nodeexporter" || part.app === "prometheus" || part.app === "grafana") {
     if (s.reach === "all") out.bind_address = "all";
     else if (isIpAddress(part.node.ip_address)) out.bind_address = part.node.ip_address;
@@ -153,6 +173,18 @@ export function withoutBindAddress(settings: Record<string, string>, error: unkn
 }
 
 /**
+ * For an agent from before app memory limits: the same settings without memory_limit, or null when the error is
+ * about something else. The app then deploys as that agent always did, with no cap.
+ */
+export function withoutMemoryLimit(settings: Record<string, string>, error: unknown): Record<string, string> | null {
+  const text = error instanceof Error ? error.message : String(error ?? "");
+  if (!("memory_limit" in settings) || !/unknown setting.*memory_limit/i.test(text)) return null;
+  const rest = { ...settings };
+  delete rest.memory_limit;
+  return rest;
+}
+
+/**
  * For an agent from before WordPress setup was finished on deploy: the same settings without the setup ones, or null
  * when the error is about something else. The site is then open until its owner finishes the setup page.
  */
@@ -162,6 +194,23 @@ export function withoutSetupSettings(settings: Record<string, string>, error: un
   const rest = { ...settings };
   delete rest.admin_password; delete rest.admin_user; delete rest.site_setup;
   return rest;
+}
+
+/** The settings an older agent does not know, in the order they are tried. */
+export type Unsupported = "setup" | "memory" | "bind";
+
+/**
+ * For an agent that refused a setting it does not know: the same settings without that one feature, and which it was.
+ * Only one feature is removed per call, so an agent that is older in several ways is retried until it accepts the
+ * request. Returns null when the error is about something else.
+ */
+export function withoutUnsupported(settings: Record<string, string>, error: unknown): { settings: Record<string, string>; dropped: Unsupported } | null {
+  const noSetup = withoutSetupSettings(settings, error);
+  if (noSetup) return { settings: noSetup, dropped: "setup" };
+  const uncapped = withoutMemoryLimit(settings, error);
+  if (uncapped) return { settings: uncapped, dropped: "memory" };
+  const older = withoutBindAddress(settings, error);
+  return older ? { settings: older, dropped: "bind" } : null;
 }
 
 function baseSettingsFor(part: NodePart, all: NodePart[], s: BuildSettings): Record<string, string> {
@@ -225,6 +274,8 @@ export function buildProblems(s: BuildSettings, hasLoadBalancer = true): string[
     if (!Number.isInteger(n) || n < 1 || n > 65535 || n === 53) out.push(`The ${what} port should be a number from 1 to 65535, and not 53.`);
   }
   if (hasLoadBalancer && s.webPort === s.lbPort) out.push("Use different ports for the web servers and the load balancer, in case you choose to put them on one node later.");
+  const memory = memoryLimitProblem(s.memoryLimit);
+  if (memory) out.push(memory);
   return out;
 }
 
@@ -248,6 +299,8 @@ export function monitoringBuildProblems(s: BuildSettings): string[] {
     if (!Number.isInteger(n) || n < 1 || n > 65535 || n === 53) out.push(`The ${what} port should be a number from 1 to 65535, and not 53.`);
   }
   if (!/^[\x21-\x7e]{8,128}$/.test(s.password) && s.password !== "placeholder1") out.push("The Grafana password should be 8 to 128 printable characters without spaces.");
+  const memory = memoryLimitProblem(s.memoryLimit);
+  if (memory) out.push(memory);
   return out;
 }
 

@@ -153,6 +153,8 @@ export interface AppStatus {
   message?: string;
   image?: string;
   endpoints: AppEndpoint[];
+  /** Set when the node's kernel cannot enforce app memory limits; says what would turn them on. */
+  memory_limit_note?: string;
 }
 
 /** A node asking to join; an admin approves it after matching `code` with the one on the node's screen. */
@@ -252,6 +254,8 @@ export interface HelmInstall {
 }
 
 export interface MetricPoint { t: number; v: number; }
+/** The newest reading the controller holds for one node (GET /metrics/nodes). A value the agent could not read is left out, never zero. */
+export interface LatestReading { node_id: number; t: number; cpu?: number; memory?: number; disk?: number; temp?: number }
 export interface MetricSeries { latest: number; points: MetricPoint[]; }
 export interface HostMetrics {
   host: string;
@@ -274,6 +278,11 @@ export interface NodeHistory {
   /** cpu, memory, disk (percent), temp (°C), load1, net_in and net_out (bytes per second). A series with no data is absent. */
   series: Partial<Record<"cpu" | "memory" | "disk" | "temp" | "load1" | "net_in" | "net_out", MetricPoint[]>>;
 }
+/** The fleet average of each series (GET /metrics/history): cpu and memory for everyone, disk and temp for operators. */
+export type FleetUsage = Omit<NodeHistory, "series"> & {
+  /** `nodes` is how many nodes each point averages, so a node joining or leaving can be told from a change in load. */
+  series: Partial<Record<"cpu" | "memory" | "disk" | "temp" | "nodes", MetricPoint[]>>;
+};
 export interface FleetMetrics { source: string; range_seconds: number; hosts: HostMetrics[]; }
 export interface MetricSources { netdata_url: string; }
 
