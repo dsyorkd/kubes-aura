@@ -231,3 +231,57 @@ export function layoutComponents(project: Project, layout: Layout): Component[] 
     return Array.from({ length: t.count }, () => ({ role: t.role, blurb: base?.blurb ?? "", minMemoryGB: base?.minMemoryGB ?? 1 }));
   });
 }
+
+/** Most copies of one part a custom layout may ask for. The build itself says when a combination cannot be built. */
+export const MAX_PER_ROLE = 4;
+
+/** Projects whose layout can be rearranged: built from parts that can be added or removed one at a time. */
+export const canCustomize = (p: Project) => !p.path && p.id !== "monitoring" && !!p.layouts?.length && !!(p.k8sDeploy || p.nodeDeploy);
+
+/** The parts a custom layout may use, front to back, in the order the project's own layouts list them. */
+export function customRoles(p: Project): string[] {
+  const roles: string[] = [];
+  for (const l of p.layouts ?? []) for (const t of l.tiers) if (!roles.includes(t.role)) roles.push(t.role);
+  return roles;
+}
+
+/**
+ * How many of a part the build can make, for the projects whose layout can be rearranged. The web and database
+ * builds, on nodes and on a cluster alike, take one or two databases (two means a primary and a replica), any number
+ * of web servers and at most one load balancer. The editor never offers a count outside these, and
+ * `layoutProblem` says why a layout outside them cannot be built.
+ */
+export function roleLimits(_p: Project, role: string): { min: number; max: number } {
+  switch (role) {
+    case "database": return { min: 1, max: 2 };
+    case "load balancer": return { min: 0, max: 1 };
+    default: return { min: role === "web server" ? 1 : 0, max: MAX_PER_ROLE };
+  }
+}
+
+/** Why a layout cannot be built, in plain words, or undefined when it can. The same check guards nodes and clusters. */
+export function layoutProblem(p: Project, tiers: Tier[]): string | undefined {
+  if (!canCustomize(p)) return undefined;
+  const total = tiers.reduce((n, t) => n + t.count, 0);
+  if (total === 0) return "Add at least one part.";
+  for (const role of customRoles(p)) {
+    const n = tiers.find((t) => t.role === role)?.count ?? 0;
+    const { min, max } = roleLimits(p, role);
+    if (n > max) return role === "database" ? "Use one database, or two for a primary and a replica." : `Use at most ${max} ${role}${max === 1 ? "" : "s"}.`;
+    if (n < min) return role === "database" ? "This layout has no database." : `This layout has no ${role}.`;
+  }
+  return undefined;
+}
+
+/** A layout with `role` set to `count` parts (0 to MAX_PER_ROLE), keeping the others and the order of the project's roles. */
+export function withCount(p: Project, tiers: Tier[], role: string, count: number): Tier[] {
+  const n = Math.min(roleLimits(p, role).max, Math.max(0, Math.round(count)));
+  return customRoles(p)
+    .map((r) => ({ role: r, count: r === role ? n : tiers.find((t) => t.role === r)?.count ?? 0 }))
+    .filter((t) => t.count > 0);
+}
+
+/** The layout a person made by rearranging `from`, as an ordinary layout the placement and build already understand. */
+export function customLayout(from: Layout, tiers: Tier[]): Layout {
+  return { id: "custom", title: "Your own layout", blurb: `Starts from "${from.title}", changed by you.`, tiers };
+}
