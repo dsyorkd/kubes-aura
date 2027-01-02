@@ -21,12 +21,12 @@ const fleet: FleetMetrics = { source: "http://nd:19999", range_seconds: 600, hos
   { host: "k3s-01", node_id: 4, node_name: "k3s-01", cpu: series(10), memory: series(70), net_in: series(10), net_out: series(5) },
 ] };
 
-function html(netdata: string) {
+function html(netdata: string, hosts = fleet.hosts) {
   const qc = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
   qc.setQueryData(["nodes"], { nodes, total: nodes.length });
   qc.setQueryData(["metrics", "history", FLEET_RANGES[1].seconds], usage);
   qc.setQueryData(["observe", "sources"], { netdata_url: netdata });
-  qc.setQueryData(["observe", "metrics", RANGES[0].seconds], fleet);
+  qc.setQueryData(["observe", "metrics", RANGES[0].seconds], { ...fleet, hosts });
   return renderToString(<QueryClientProvider client={qc}><MemoryRouter><Observability /></MemoryRouter></QueryClientProvider>).split("<!-- -->").join("");
 }
 
@@ -61,5 +61,21 @@ describe("Observe", () => {
     expect(out).toContain("across 2 machines");
     expect(out).toContain("Network in");
     expect(out).toContain("Use a different source");
+  });
+
+  it("counts only machines with a current reading, and says how many of how many", () => {
+    const old = { latest: 99, points: [{ t: now - 30 * 60, v: 99 }] };
+    const out = html("http://nd:19999", [...fleet.hosts, { host: "zero-sensor", node_id: 3, node_name: "zero-sensor", cpu: old, memory: old, net_in: old, net_out: old }]);
+    expect(out).toContain("25%"); // still (40 + 10) / 2: the half-hour-old 99 is left out
+    expect(out).toContain("across 2 of 3 machines");
+    expect(out).toContain("CPU: no new readings. Last was 99%, 30 min ago"); // and the machine's own card says so instead of showing 99% as now
+  });
+
+  it("shows a dash, not 0.0 kbit/s, when no machine has a current reading", () => {
+    const old = { latest: 0, points: [{ t: now - 30 * 60, v: 0 }] };
+    const out = html("http://nd:19999", [{ host: "a", node_id: 1, node_name: "pi5-core", cpu: old, memory: old, net_in: old, net_out: old }]);
+    expect(out).not.toContain("0.0 kbit/s");
+    expect(out).toContain("no current reading from 1 machine");
+    expect(out).toMatch(/Network in[\s\S]*?text-slate-400[^>]*>–/);
   });
 });
