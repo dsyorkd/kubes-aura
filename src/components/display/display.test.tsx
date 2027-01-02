@@ -78,3 +78,18 @@ describe("StatCard compact", () => {
     expect(renderToString(<StatCard label="Nodes" value="4" />)).toContain("text-3xl");
   });
 });
+
+describe("Gauge text size", () => {
+  it("keeps short text at full size and shrinks long text so it fits inside the ring", async () => {
+    const { gaugeTextSize, Gauge } = await import("./index");
+    const { renderToString } = await import("react-dom/server");
+    expect(gaugeTextSize("45%")).toBe(18);
+    expect(gaugeTextSize("100%")).toBe(18);
+    const long = gaugeTextSize("123.4 MB");
+    expect(long).toBeLessThan(18);
+    expect(long * 0.62 * "123.4 MB".length).toBeLessThanOrEqual(62); // the text is about 0.62 of its size wide per character
+    expect(gaugeTextSize("1234.5 MiB")).toBeGreaterThanOrEqual(9);
+    const out = renderToString(<Gauge label="Memory in use" value={40} text="123.4 MB" />);
+    expect(out).toContain(`font-size:${long}px`);
+  });
+});

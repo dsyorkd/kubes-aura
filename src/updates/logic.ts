@@ -214,3 +214,48 @@ export function ageWords(seconds: number): string {
 export function focusConfirmation(field: { focus: () => void } | null): void {
   field?.focus();
 }
+
+export type NodeState = "done" | "updating" | "failed" | "waiting" | "skipped" | "rolledBack" | "rollingBack";
+
+/**
+ * Which count a node belongs to. The order is the one `nodeLine` uses, so the words and the counts never disagree.
+ * A node is "done" only when it was updated and is still updated (a node let go after its update is done too).
+ * One that is being put back, was put back, or was skipped is not done and gets its own count.
+ */
+export function nodeState(ns: NodeProgress, index: number, r: Pick<Rollout, "status" | "cursor">): NodeState {
+  if (ns.rollback_active) return "rollingBack";
+  if (ns.rolled_back) return "rolledBack";
+  if (ns.rollback_err) return "failed";
+  if (ns.released) return "done";
+  if (ns.skipped) return "skipped";
+  if (ns.phase >= PHASE_DONE) return "done";
+  if (ns.err) return "failed";
+  if (index === r.cursor && r.status === "running") return "updating";
+  return "waiting";
+}
+
+/** How much of its update stands for one node, 0 to 1: its share of the eleven steps, nothing for a node that was skipped or is not updated any more. */
+export function nodeFraction(ns: NodeProgress, state: NodeState): number {
+  if (state === "skipped" || state === "rolledBack" || state === "rollingBack") return 0;
+  if (state === "done") return 1;
+  return Math.min(1, Math.max(0, ns.phase / PHASE_DONE));
+}
+
+export interface RolloutProgress { fraction: number; counts: Record<NodeState, number>; total: number; allDone: boolean }
+
+/** The whole update as one fraction of updates that stand, and a count per state. Skipped and rolled back nodes never push it towards 100%. */
+export function rolloutProgress(r: Pick<Rollout, "status" | "cursor" | "nodes">): RolloutProgress {
+  const nodes = r.nodes ?? [];
+  const counts: Record<NodeState, number> = { done: 0, updating: 0, failed: 0, waiting: 0, skipped: 0, rolledBack: 0, rollingBack: 0 };
+  let sum = 0;
+  nodes.forEach((n, i) => { const s = nodeState(n, i, r); counts[s]++; sum += nodeFraction(n, s); });
+  return { fraction: nodes.length === 0 ? 0 : sum / nodes.length, counts, total: nodes.length, allDone: nodes.length > 0 && counts.done === nodes.length };
+}
+
+/** The colour of the whole bar: red if a node failed; green only when the update finished and every node is done; amber when it was stopped or finished with nodes not updated; blue while it goes. */
+export function overallTone(r: Pick<Rollout, "status">, p: RolloutProgress): "bad" | "ok" | "warn" | "info" {
+  if (p.counts.failed > 0) return "bad";
+  if (r.status === "done") return p.allDone ? "ok" : "warn";
+  if (r.status === "aborted") return "warn";
+  return "info";
+}
