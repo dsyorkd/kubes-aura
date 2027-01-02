@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AppStatus, PiNode } from "@/api/types";
 import { PROJECTS, layoutComponents } from "./catalog";
-import { buildProblems, memoryLimitProblem, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, removalOrder, settingsFor, siteUrl, webOnlySettings, withoutBindAddress, withoutSetupSettings, type BuildSettings, type NodePart, type PartApp, type Phases } from "./nodeBuild";
+import { buildProblems, memoryLimitProblem, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, removalOrder, settingsFor, siteUrl, webOnlySettings, withoutBindAddress, withoutMemoryLimit, withoutSetupSettings, type BuildSettings, type NodePart, type PartApp, type Phases } from "./nodeBuild";
 import { planOnNodes } from "./placement";
 
 const GB = 1024 ** 3;
@@ -64,6 +64,18 @@ describe("memory limit", () => {
     for (const bad of ["0m", "512", "2G", "1.5g", "-1m", "512 m", "12345678m"]) expect(memoryLimitProblem(bad)).not.toBeNull();
     expect(buildProblems({ ...s, memoryLimit: "lots" })).toHaveLength(1);
     expect(settingsFor(db(), four, { ...s, memoryLimit: "lots" })).not.toHaveProperty("memory_limit");
+  });
+});
+
+describe("withoutMemoryLimit", () => {
+  const both = { bind_address: "10.0.0.2", memory_limit: "512m", port: "8082" };
+  it("drops only the memory limit when an older agent does not know it", () => {
+    expect(withoutMemoryLimit(both, new Error("unknown setting \"memory_limit\""))).toEqual({ bind_address: "10.0.0.2", port: "8082" });
+  });
+  it("leaves other errors and requests without a limit alone", () => {
+    expect(withoutMemoryLimit(both, new Error("unknown setting bind_address"))).toBeNull();
+    expect(withoutMemoryLimit({ port: "1" }, new Error("unknown setting memory_limit"))).toBeNull();
+    expect(withoutMemoryLimit(both, new Error("connection refused"))).toBeNull();
   });
 });
 

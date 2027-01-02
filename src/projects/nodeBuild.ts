@@ -170,6 +170,18 @@ export function withoutBindAddress(settings: Record<string, string>, error: unkn
 }
 
 /**
+ * For an agent from before app memory limits: the same settings without memory_limit, or null when the error is
+ * about something else. The app then deploys as that agent always did, with no cap.
+ */
+export function withoutMemoryLimit(settings: Record<string, string>, error: unknown): Record<string, string> | null {
+  const text = error instanceof Error ? error.message : String(error ?? "");
+  if (!("memory_limit" in settings) || !/unknown setting.*memory_limit/i.test(text)) return null;
+  const rest = { ...settings };
+  delete rest.memory_limit;
+  return rest;
+}
+
+/**
  * For an agent from before WordPress setup was finished on deploy: the same settings without the setup ones, or null
  * when the error is about something else. The site is then open until its owner finishes the setup page.
  */

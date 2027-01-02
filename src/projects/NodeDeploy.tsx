@@ -8,7 +8,7 @@ import { useAuth } from "@/auth/AuthContext";
 import { Button, Field, StatusBadge, inputClass } from "@/components/ui";
 import { makePassword } from "./k8sdeploy";
 import {
-  APPS_OF, buildProblems, isExistingData, kindOf, labelOfApp, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, removalOrder, settingsFor, siteUrl, withoutBindAddress, withoutSetupSettings,
+  APPS_OF, buildProblems, isExistingData, kindOf, labelOfApp, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, removalOrder, settingsFor, siteUrl, withoutBindAddress, withoutMemoryLimit, withoutSetupSettings,
   withDataChoice, type BuildSettings, type NodePart, type PartApp, type Phases,
 } from "./nodeBuild";
 import { usableNodes } from "./catalog";
@@ -85,6 +85,16 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
           dropAdminHandover(build, projectId);
           redraw((n) => n + 1);
           return deploy.mutateAsync({ nodeId: part.node.id, app: part.app, settings: noSetup }).catch(named);
+        }
+        const uncapped = withoutMemoryLimit(settings, error); // an agent from before memory limits: deploy without one
+        if (uncapped) {
+          return deploy.mutateAsync({ nodeId: part.node.id, app: part.app, settings: uncapped }).catch((again) => {
+            const olderToo = withoutBindAddress(uncapped, again); // such an agent may also predate bind_address
+            if (!olderToo) return named(again);
+            olderAgents.add(part.node.name);
+            redraw((n) => n + 1);
+            return deploy.mutateAsync({ nodeId: part.node.id, app: part.app, settings: olderToo }).catch(named);
+          });
         }
         const older = withoutBindAddress(settings, error); // an agent from before the bind_address setting
         if (!older) return named(error);
