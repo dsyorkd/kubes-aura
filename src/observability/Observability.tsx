@@ -5,6 +5,7 @@ import { useFleetUsage, useNodes } from "@/api/hooks";
 import { Sparkline } from "@/components/Sparkline";
 import { StatCard } from "@/components/display";
 import { FleetDonut, FleetRangeBar, FleetUsageCards } from "./FleetSummary";
+import { NodeBars } from "./NodeBars";
 import { FLEET_RANGES } from "./nodeHistory";
 import { statusCounts } from "@/lib/fleetState";
 import { Button, Card, CodeBlock, ErrorState, Loading, NodeStatusBadge, inputClass } from "@/components/ui";
@@ -46,6 +47,7 @@ export default function Observability() {
           <FleetUsageCards usage={usage} range={range} />
         </div>
         <div className="mt-4"><FleetRangeBar usage={usage} range={range} onChange={setRange} /></div>
+        <div className="mt-4"><NodeBars nodes={list} /></div>
         <div className="mt-4 grid items-center gap-4 md:grid-cols-[auto_1fr]">
           <FleetDonut nodes={list} />
           <div className="dark:text-indigo-400"><Sparkline values={history.map((h) => h.ready)} label="Ready nodes since you opened this page" /></div>
