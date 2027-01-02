@@ -149,6 +149,8 @@ export interface AppStatus {
   message?: string;
   image?: string;
   endpoints: AppEndpoint[];
+  /** Set when the node's kernel cannot enforce app memory limits; says what would turn them on. */
+  memory_limit_note?: string;
 }
 
 /** A node asking to join; an admin approves it after matching `code` with the one on the node's screen. */

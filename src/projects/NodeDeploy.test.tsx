@@ -182,3 +182,25 @@ describe("NodeDeploy with WordPress already set up by the node", () => {
     expect(running()).toContain("Open the site and finish WordPress setup");
   });
 });
+
+describe("NodeDeploy memory limit", () => {
+  beforeEach(() => stopWaiting("web"));
+  const ready = (note?: string) => html((qc) => {
+    for (const app of APPS_OF.web) for (const n of [1, 2]) {
+      qc.setQueryData(appStatusQuery(n, app).queryKey, { phase: "not_deployed", endpoints: [], ...(n === 2 && note ? { memory_limit_note: note } : {}) });
+    }
+  });
+
+  it("offers the field", () => {
+    expect(ready()).toContain("Memory limit for each app");
+  });
+  it("names the node whose kernel will not enforce limits, and only that node", () => {
+    const out = ready("This node's kernel has memory control switched off, so a memory limit is accepted but will not be enforced.");
+    expect(out).toContain("n2:");
+    expect(out).toContain("will not be enforced");
+    expect(out).not.toContain("n1:");
+  });
+  it("says nothing when every node can enforce limits", () => {
+    expect(ready()).not.toContain("will not be enforced");
+  });
+});

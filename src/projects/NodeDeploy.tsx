@@ -193,6 +193,9 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
         <Field label="Memory limit for each app (optional)" hint="Leave empty and each node caps its apps at a share of its own memory. Type 512m or 2g to choose, or none for no limit. Apps that are already running are not changed.">
           <input className={inputClass} value={form.memoryLimit} placeholder="automatic" onChange={(e) => set({ memoryLimit: e.target.value })} />
         </Field>
+        {touched.map((n) => ({ n, note: APPS.map((app) => statusOf(n, app)?.memory_limit_note).find((m) => m) })).filter((x) => x.note).map(({ n, note }) => (
+          <p key={n.id} role="note" className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-sm dark:text-amber-300"><strong>{n.name}:</strong> {note}</p>
+        ))}
         {monitoring && (
           <Field label="Nodes to watch" hint="Each ticked node gets a node exporter. Untick any you don't want touched.">
             <div className="flex flex-wrap gap-3">
