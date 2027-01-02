@@ -7,8 +7,11 @@ export const CONFIRM_HEADER = "X-Confirm-System-Namespace";
 /** What the controller names a target it could not read; confirming it is sent back the same way. */
 export const UNKNOWN_NAMESPACE = "unknown";
 
-/** The only namespaces a hold may name: Kubernetes' own, and the sentinel for a target the controller could not read. */
-const HOLDABLE = new Set(["kube-system", "kube-public", "kube-node-lease", UNKNOWN_NAMESPACE]);
+/** What the controller names an object that lives outside every namespace (a role, CRD, node, volume, webhook). */
+export const CLUSTER_WIDE = "cluster-wide";
+
+/** The only names a hold may carry: Kubernetes' own namespaces, and the sentinels for unreadable and cluster-wide targets. */
+const HOLDABLE = new Set(["kube-system", "kube-public", "kube-node-lease", UNKNOWN_NAMESPACE, CLUSTER_WIDE]);
 
 /**
  * Whether an error is the controller holding a change in kube-system and friends for confirmation. The namespace
@@ -43,11 +46,15 @@ export async function withSystemConfirm<T>(run: (headers?: HeadersInit) => Promi
     if (!isSystemHold(e)) throw e;
     const names = e.namespaces.join(", ");
     const unknown = e.namespaces.includes(UNKNOWN_NAMESPACE);
+    const wide = e.namespaces.includes(CLUSTER_WIDE);
+    const own = e.namespaces.filter((n) => n !== CLUSTER_WIDE && n !== UNKNOWN_NAMESPACE);
+    const parts: string[] = [];
+    if (own.length > 0) parts.push(`${own.join(", ")} ${own.length > 1 ? "belong" : "belongs"} to Kubernetes itself.`);
+    if (wide) parts.push("This change touches an object that applies to the whole cluster (a role, custom resource definition, node, volume, storage class or webhook).");
+    if (unknown) parts.push("The controller could not tell which namespace this change targets, so it may be one that belongs to Kubernetes itself.");
     const ok = await confirmDialog({
       title: "Change the cluster itself?",
-      message: unknown
-        ? "The controller could not tell which namespace this change targets, so it may be one that belongs to Kubernetes itself. A wrong change there can take the cluster down. Make this change anyway?"
-        : `${names} ${e.namespaces.length > 1 ? "belong" : "belongs"} to Kubernetes itself. A wrong change there can take the cluster down. Make this change anyway?`,
+      message: `${parts.join(" ")} A wrong change there can take the cluster down or open it up. Make this change anyway?`,
       confirmLabel: "Make the change",
       danger: true,
     });
