@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ageWords, canRelease, canRollBackCluster, focusConfirmation, clusterRollbackHolds, k3sMinor, rollbackConfirmed, canRollback, canStart, confirmationsNeeded, invalidatesPlan, nodeLine, pickRollout, requestOf, rolloutsToShow, rolloutActions, stepSummary, unansweredAsks } from "./logic";
+import { nodeFraction, nodeState, rolloutProgress, ageWords, canRelease, canRollBackCluster, focusConfirmation, clusterRollbackHolds, k3sMinor, rollbackConfirmed, canRollback, canStart, confirmationsNeeded, invalidatesPlan, nodeLine, pickRollout, requestOf, rolloutsToShow, rolloutActions, stepSummary, unansweredAsks } from "./logic";
 import type { NodeProgress, Rollout, UpdateFacts, UpdatePlanView, UpdateStep } from "./types";
 
 const step = (node: string, extra: Partial<UpdateStep> = {}): UpdateStep => ({
@@ -189,5 +189,38 @@ describe("focusConfirmation", () => {
     focusConfirmation({ focus: () => { focused++; } });
     expect(focused).toBe(1);
     expect(() => focusConfirmation(null)).not.toThrow();
+  });
+});
+
+describe("progress of an update", () => {
+  const r = (extra: Partial<Rollout> = {}) => rollout({ cursor: 1, ...extra });
+
+  it("counts a node's share of its eleven steps, and a skipped, rolled back or let-go node as complete", () => {
+    expect(nodeFraction(ns("a"))).toBe(0);
+    expect(nodeFraction(ns("a", { phase: 11 }))).toBe(1);
+    expect(nodeFraction(ns("a", { phase: 5 }))).toBeCloseTo(5 / 11);
+    expect(nodeFraction(ns("a", { phase: 3, skipped: true }))).toBe(1);
+    expect(nodeFraction(ns("a", { phase: 11, rolled_back: true }))).toBe(1);
+    expect(nodeFraction(ns("a", { phase: 99 }))).toBe(1);
+  });
+
+  it("puts each node in one state: done, updating, failed, waiting or set aside", () => {
+    const run = r();
+    expect(nodeState(ns("a", { phase: 11 }), 0, run)).toBe("done");
+    expect(nodeState(ns("b", { phase: 4 }), 1, run)).toBe("updating");
+    expect(nodeState(ns("b", { phase: 4, err: "etcd down" }), 1, run)).toBe("failed");
+    expect(nodeState(ns("b", { rollback_err: "no space" }), 1, run)).toBe("failed");
+    expect(nodeState(ns("c"), 2, run)).toBe("waiting");
+    expect(nodeState(ns("b", { phase: 4 }), 1, r({ status: "paused" }))).toBe("waiting"); // paused: nothing is being updated
+    expect(nodeState(ns("a", { skipped: true }), 0, run)).toBe("other");
+    expect(nodeState(ns("a", { phase: 11, rolled_back: true }), 0, run)).toBe("other");
+  });
+
+  it("adds the nodes up into one fraction and a count per state", () => {
+    const p = rolloutProgress(r({ nodes: [ns("a", { phase: 11 }), ns("b", { phase: 5.5 }), ns("c"), ns("d")] }));
+    expect(p.total).toBe(4);
+    expect(p.counts).toEqual({ done: 1, updating: 1, failed: 0, waiting: 2, other: 0 });
+    expect(p.fraction).toBeCloseTo((1 + 0.5) / 4);
+    expect(rolloutProgress(r({ nodes: null }))).toEqual({ fraction: 0, counts: { done: 0, updating: 0, failed: 0, waiting: 0, other: 0 }, total: 0 });
   });
 });
