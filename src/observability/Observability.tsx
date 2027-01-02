@@ -1,8 +1,12 @@
 import { useState } from "react";
 import { ExternalLink, Eye, Trash2 } from "lucide-react";
 import LiveMetrics from "./LiveMetrics";
-import { useNodes } from "@/api/hooks";
+import { useFleetUsage, useNodes } from "@/api/hooks";
 import { Sparkline } from "@/components/Sparkline";
+import { StatCard } from "@/components/display";
+import { FleetDonut, FleetRangeBar, FleetUsageCards } from "./FleetSummary";
+import { FLEET_RANGES } from "./nodeHistory";
+import { statusCounts } from "@/lib/fleetState";
 import { Button, Card, CodeBlock, ErrorState, Loading, NodeStatusBadge, inputClass } from "@/components/ui";
 import { ago, useFleetHistory } from "./history";
 import {
@@ -15,12 +19,15 @@ export default function Observability() {
   const list = nodes.data?.nodes ?? [];
   const history = useFleetHistory(nodes.data?.nodes, nodes.dataUpdatedAt);
   const [saved, setSaved] = useState<Saved>(() => loadSaved());
+  const [range, setRange] = useState<number>(FLEET_RANGES[1].seconds);
+  const usage = useFleetUsage(range);
 
   const update = (next: Saved) => { setSaved(next); save(next); };
 
   if (nodes.isLoading) return <Loading />;
   if (nodes.error) return <ErrorState error={nodes.error} />;
   const ready = list.filter((n) => n.status === "ready").length;
+  const counts = statusCounts(list);
 
   return (
     <div className="max-w-4xl space-y-8">
@@ -33,11 +40,17 @@ export default function Observability() {
       </header>
 
       <Card title="Fleet right now">
-        <div className="grid items-center gap-4 md:grid-cols-[auto_1fr]">
-          <div className="text-4xl font-semibold">{ready}<span className="text-xl text-slate-500">/{list.length} ready</span></div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <StatCard label="Nodes ready" value={`${ready}/${list.length}`} tone={counts.attention > 0 ? "warn" : "ok"}
+            hint={counts.attention > 0 ? `${counts.attention} need a look` : counts.starting > 0 ? `${counts.starting} starting` : "all healthy"} />
+          <FleetUsageCards usage={usage} range={range} />
+        </div>
+        <div className="mt-4"><FleetRangeBar usage={usage} range={range} onChange={setRange} /></div>
+        <div className="mt-4 grid items-center gap-4 md:grid-cols-[auto_1fr]">
+          <FleetDonut nodes={list} />
           <div className="dark:text-indigo-400"><Sparkline values={history.map((h) => h.ready)} label="Ready nodes since you opened this page" /></div>
         </div>
-        <p className="mt-1 text-xs text-slate-500">The trend covers this visit only. Connect Prometheus below to keep history.</p>
+        <p className="mt-1 text-xs text-slate-500">The ready-nodes line covers this visit only. The CPU and memory cards use the controller's own history, about a day of it, kept in memory.</p>
         {list.length > 0 && (
           <ul className="mt-4 grid gap-2 sm:grid-cols-2">
             {list.map((n) => (

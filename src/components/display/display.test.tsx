@@ -72,6 +72,13 @@ describe("StatCard change unit", () => {
   });
 });
 
+describe("StatCard compact", () => {
+  it("uses a smaller number only when asked", () => {
+    expect(renderToString(<StatCard label="Network in" value="2.2 Mbit/s" compact />)).toContain("text-xl");
+    expect(renderToString(<StatCard label="Nodes" value="4" />)).toContain("text-3xl");
+  });
+});
+
 describe("Gauge text size", () => {
   it("keeps short text at full size and shrinks long text so it fits inside the ring", async () => {
     const { gaugeTextSize, Gauge } = await import("./index");

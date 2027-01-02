@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import type { PiNode } from "@/api/types";
 import { useAuth } from "@/auth/AuthContext";
 import { useClusters, useFleetUsage, useMetrics, useNodes } from "@/api/hooks";
 import { TerminalHero } from "@/components/TerminalHero";
@@ -9,8 +8,9 @@ import { ago, useFleetHistory } from "@/observability/history";
 import { TOOLS, loadSaved } from "@/observability/integrations";
 import { Card, ErrorState, LinkButton, Loading, NodeStatusBadge, fmtBytes } from "@/components/ui";
 import { justStarting, needsAttention, statusCounts } from "@/lib/fleetState";
-import { Donut, Gauge, RangePicker, StatCard, levelTone, percentOf } from "@/components/display";
-import { FLEET_RANGES, ageWords, staleAge, trendOf } from "@/observability/nodeHistory";
+import { Gauge, StatCard, percentOf } from "@/components/display";
+import { FLEET_RANGES } from "@/observability/nodeHistory";
+import { FleetDonut, FleetRangeBar, FleetUsageCards } from "@/observability/FleetSummary";
 
 
 export default function Dashboard() {
@@ -74,15 +74,9 @@ export default function Dashboard() {
           hint={counts.attention > 0 ? `${counts.attention} need a look` : counts.starting > 0 ? `${counts.starting} starting` : "all healthy"} />
         <StatCard label="Clusters" value={clusters.data?.total ?? 0} />
         <StatCard label="Controller uptime" value={uptime} />
-        <UsageCard label="Fleet CPU" points={usage.data?.series.cpu} nodes={usage.data?.series.nodes} range={range} loading={usage.isLoading} unavailable={!!usage.error} />
-        <UsageCard label="Fleet memory" points={usage.data?.series.memory} nodes={usage.data?.series.nodes} range={range} loading={usage.isLoading} unavailable={!!usage.error} />
+        <FleetUsageCards usage={usage} range={range} />
       </div>
-      {!usage.error && (
-        <div className="-mt-3 flex flex-wrap items-center justify-end gap-2 text-xs text-slate-400">
-          <span>CPU and memory trend, averaged over your nodes</span>
-          <RangePicker value={range} options={FLEET_RANGES} onChange={setRange} label="Fleet usage range" />
-        </div>
-      )}
+      <FleetRangeBar usage={usage} range={range} onChange={setRange} />
       <Card title="Fleet health" action={<Link className="text-xs hover:underline dark:text-indigo-400" to="/observe">Observe more</Link>}>
         <FleetDonut nodes={list} />
         <div className="dark:text-indigo-400"><Sparkline values={history.map((h) => h.ready)} label="Ready nodes since you opened this page" /></div>
@@ -146,42 +140,5 @@ function ConnectedTools() {
         </div>
       )}
     </Card>
-  );
-}
-
-/** Nodes by state as a ring, so a glance shows how many are working, starting or need a look. */
-function FleetDonut({ nodes }: { nodes: PiNode[] }) {
-  const c = statusCounts(nodes);
-  return (
-    <div className="mb-4">
-      <Donut label="Nodes by state" centre={`${c.ready}/${nodes.length}`} slices={[
-        { label: "ready", value: c.ready, tone: "ok" },
-        { label: "starting", value: c.starting, tone: "info" },
-        { label: "available", value: c.available, tone: "muted" },
-        { label: "need a look", value: c.attention, tone: "bad" },
-      ]} />
-    </div>
-  );
-}
-
-/** The fleet-average CPU or memory as a stat card: the latest reading, how it moved over the range, and a small chart. */
-export function UsageCard({ label, points, nodes, range, loading, unavailable }: {
-  label: string; points: { t: number; v: number }[] | undefined; nodes: { t: number; v: number }[] | undefined; range: number; loading: boolean; unavailable: boolean;
-}) {
-  if (unavailable) return null; // an older controller has no fleet history: leave the card out rather than show a blank
-  const trend = trendOf(points, nodes);
-  const age = staleAge(points, false);
-  const rangeLabel = FLEET_RANGES.find((r) => r.seconds === range)?.label ?? "";
-  if (!trend) {
-    return <StatCard label={label} value="–" tone="muted" hint={loading ? "Loading" : "Collecting: a few minutes of readings are needed"} />;
-  }
-  if (age !== undefined) {
-    return <StatCard label={label} value="–" tone="muted" hint={`No new readings. Last was ${Math.round(trend.latest)}%, ${ageWords(age)} ago`} />;
-  }
-  return (
-    <StatCard label={label} value={`${Math.round(trend.latest)}%`} tone={levelTone(trend.latest)} change={trend.change} changeUnit=" pts" goodWhen="down"
-      hint={trend.setChanged ? "Nodes joined or left, so no trend" : `vs ${rangeLabel} ago`}>
-      <div className="text-cyan-300"><Sparkline values={points!.map((p) => p.v)} label={`${label} over ${rangeLabel}`} className="h-8 w-full" /></div>
-    </StatCard>
   );
 }

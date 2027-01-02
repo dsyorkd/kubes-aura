@@ -1,18 +1,18 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Activity } from "lucide-react";
-import clsx from "clsx";
 import { useFleetMetrics, useMetricSources, useNodeHistory, useSetMetricSources } from "@/api/hooks";
 import type { HostMetrics, MetricSeries } from "@/api/types";
 import { useAuth } from "@/auth/AuthContext";
 import { AreaChart } from "@/components/AreaChart";
 import { Button, Card, ErrorState, Loading, inputClass } from "@/components/ui";
-import { RangePicker } from "@/components/display";
+import { RangePicker, StatCard, type Tone } from "@/components/display";
 import { cleanUrl, forget, loadSaved } from "./integrations";
-import { HISTORY_RANGES, agentProblem, asSeries, bytesToKbit, historyNote } from "./nodeHistory";
-import { RANGES, fleetAverage, fleetTotal, fmtPercent, fmtRate, loadTone } from "./metrics";
+import { HISTORY_RANGES, agentProblem, ageWords, asSeries, bytesToKbit, historyNote, staleAge } from "./nodeHistory";
+import { RANGES, acrossWords, countedHosts, fleetAverage, fleetTotal, fmtPercent, fmtRate, loadTone } from "./metrics";
 
 const TONES = { ok: "text-emerald-400", busy: "text-amber-300", hot: "text-rose-400" };
+const STAT_TONE: Record<"ok" | "busy" | "hot", Tone> = { ok: "ok", busy: "warn", hot: "bad" };
 
 /** Live CPU, memory and network for every machine, drawn here from the controller's own metrics feed. */
 export default function LiveMetrics() {
@@ -40,6 +40,7 @@ export default function LiveMetrics() {
   const mem = fleetAverage(hosts, (h) => h.memory);
   const down = fleetTotal(hosts, (h) => h.net_in);
   const up = fleetTotal(hosts, (h) => h.net_out);
+  const across = (pick: (h: HostMetrics) => MetricSeries | undefined) => acrossWords(countedHosts(hosts, pick), hosts.length);
 
   return (
     <Card
@@ -57,12 +58,12 @@ export default function LiveMetrics() {
       {metrics.data && hosts.length === 0 && <p className="text-sm text-slate-400">{url} answered but reported no machines yet.</p>}
       {hosts.length > 0 && (
         <>
-          <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Total label="Average CPU" value={cpu === undefined ? "–" : fmtPercent(cpu)} tone={cpu === undefined ? undefined : TONES[loadTone(cpu)]} />
-            <Total label="Average memory" value={mem === undefined ? "–" : fmtPercent(mem)} tone={mem === undefined ? undefined : TONES[loadTone(mem)]} />
-            <Total label="Network in" value={fmtRate(down)} />
-            <Total label="Network out" value={fmtRate(up)} />
-          </dl>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <StatCard label="Average CPU" value={cpu === undefined ? "–" : fmtPercent(cpu)} tone={cpu === undefined ? "muted" : STAT_TONE[loadTone(cpu)]} hint={across((h) => h.cpu)} />
+            <StatCard label="Average memory" value={mem === undefined ? "–" : fmtPercent(mem)} tone={mem === undefined ? "muted" : STAT_TONE[loadTone(mem)]} hint={across((h) => h.memory)} />
+            <StatCard compact label="Network in" value={down === undefined ? "–" : fmtRate(down)} tone={down === undefined ? "muted" : "info"} hint={across((h) => h.net_in)} />
+            <StatCard compact label="Network out" value={up === undefined ? "–" : fmtRate(up)} tone={up === undefined ? "muted" : "info"} hint={across((h) => h.net_out)} />
+          </div>
           <ul className="mt-4 grid gap-3 lg:grid-cols-2">
             {hosts.map((h) => <HostCard key={h.host} host={h} />)}
           </ul>
@@ -76,15 +77,6 @@ export default function LiveMetrics() {
   );
 }
 
-function Total({ label, value, tone }: { label: string; value: string; tone?: string }) {
-  return (
-    <div className="rounded-md border border-slate-700/60 px-3 py-2">
-      <dt className="text-xs text-slate-400">{label}</dt>
-      <dd className={clsx("text-xl font-semibold", tone)}>{value}</dd>
-    </div>
-  );
-}
-
 function HostCard({ host }: { host: HostMetrics }) {
   const title = host.node_name ?? host.host;
   return (
@@ -95,19 +87,23 @@ function HostCard({ host }: { host: HostMetrics }) {
       </div>
       {host.error && !host.cpu && <p className="mt-2 text-xs text-slate-500">No data: {host.error}</p>}
       <div className="mt-2 grid grid-cols-2 gap-3">
-        <Gauge name="CPU" series={host.cpu} />
-        <Gauge name="Memory" series={host.memory} />
+        <Gauge name="CPU" series={host.cpu} stale={ageOf(host, host.cpu)} />
+        <Gauge name="Memory" series={host.memory} stale={ageOf(host, host.memory)} />
       </div>
       <div className="mt-2 grid grid-cols-2 gap-3 text-xs text-slate-400">
-        <Rate name="In" series={host.net_in} />
-        <Rate name="Out" series={host.net_out} />
+        <Rate name="In" series={host.net_in} stale={ageOf(host, host.net_in)} />
+        <Rate name="Out" series={host.net_out} stale={ageOf(host, host.net_out)} />
       </div>
     </li>
   );
 }
 
-export function Gauge({ name, series }: { name: string; series?: MetricSeries }) {
+/** How old a host's reading is when it can't be shown as current (the host has an error, or its newest point is over five minutes old). */
+const ageOf = (h: HostMetrics, s: MetricSeries | undefined): number | undefined => (s ? staleAge(s.points, !!h.error) : undefined);
+
+export function Gauge({ name, series, stale }: { name: string; series?: MetricSeries; stale?: number }) {
   if (!series) return <div className="text-xs text-slate-500">{name}: no data</div>;
+  if (stale !== undefined) return <div className="text-xs text-slate-500">{name}: no new readings. Last was {fmtPercent(series.latest)}, {ageWords(stale)} ago</div>;
   return (
     <div className={TONES[loadTone(series.latest)]}>
       <div className="flex items-baseline justify-between text-xs text-slate-400"><span>{name}</span><span className="text-sm font-semibold text-current">{fmtPercent(series.latest)}</span></div>
@@ -116,7 +112,8 @@ export function Gauge({ name, series }: { name: string; series?: MetricSeries })
   );
 }
 
-export function Rate({ name, series }: { name: string; series?: MetricSeries }) {
+export function Rate({ name, series, stale }: { name: string; series?: MetricSeries; stale?: number }) {
+  if (series && stale !== undefined) return <div className="text-slate-500">{name}: no new readings ({ageWords(stale)} ago)</div>;
   return (
     <div className="text-cyan-300">
       <div className="flex justify-between"><span>{name}</span><span>{series ? fmtRate(series.latest) : "–"}</span></div>
@@ -172,12 +169,12 @@ export function NodeMetrics({ nodeId, nodeName, agentState, agentSeenAt }: { nod
   else body = (
     <>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Gauge name="CPU" series={host.cpu} />
-        <Gauge name="Memory" series={host.memory} />
+        <Gauge name="CPU" series={host.cpu} stale={ageOf(host, host.cpu)} />
+        <Gauge name="Memory" series={host.memory} stale={ageOf(host, host.memory)} />
       </div>
       <div className="mt-3 grid gap-4 text-sm text-slate-400 sm:grid-cols-2">
-        <Rate name="Network in" series={host.net_in} />
-        <Rate name="Network out" series={host.net_out} />
+        <Rate name="Network in" series={host.net_in} stale={ageOf(host, host.net_in)} />
+        <Rate name="Network out" series={host.net_out} stale={ageOf(host, host.net_out)} />
       </div>
     </>
   );

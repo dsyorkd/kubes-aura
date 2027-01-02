@@ -1,6 +1,6 @@
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { UsageCard } from "./Dashboard";
+import { UsageCard } from "@/observability/FleetSummary";
 
 const pts = (endSecondsAgo: number) => Array.from({ length: 6 }, (_, i) => ({ t: Math.round(Date.now() / 1000) - endSecondsAgo - (5 - i) * 60, v: i < 3 ? 20 : 40 }));
 const html = (points: { t: number; v: number }[]) =>

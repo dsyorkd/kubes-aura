@@ -1,4 +1,5 @@
 import type { HostMetrics, MetricSeries } from "@/api/types";
+import { staleAge } from "./nodeHistory";
 
 export const RANGES = [
   { label: "10 min", seconds: 600 },
@@ -23,12 +24,35 @@ export function loadTone(percent: number): "ok" | "busy" | "hot" {
 
 const average = (values: number[]) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : undefined);
 
-/** Fleet-wide average of the newest value of a series across hosts that report it. */
-export function fleetAverage(hosts: HostMetrics[], pick: (h: HostMetrics) => MetricSeries | undefined): number | undefined {
-  return average(hosts.flatMap((h) => { const s = pick(h); return s ? [s.latest] : []; }));
+/**
+ * The host's series when it can be counted as a current reading: it exists, the host has no error, and its newest point is at
+ * most five minutes old (the same rule as the node and fleet cards). Otherwise undefined, so it is left out of every total.
+ */
+export function currentSeries(h: HostMetrics, pick: (h: HostMetrics) => MetricSeries | undefined, nowMs = Date.now()): MetricSeries | undefined {
+  const s = pick(h);
+  if (!s) return undefined;
+  return staleAge(s.points, !!h.error, nowMs) === undefined ? s : undefined;
 }
 
-/** Sum of the newest value of a series across hosts, for totals such as network. */
-export function fleetTotal(hosts: HostMetrics[], pick: (h: HostMetrics) => MetricSeries | undefined): number {
-  return hosts.reduce((sum, h) => sum + (pick(h)?.latest ?? 0), 0);
+/** How many hosts have a current reading of a series. */
+export function countedHosts(hosts: HostMetrics[], pick: (h: HostMetrics) => MetricSeries | undefined, nowMs = Date.now()): number {
+  return hosts.filter((h) => currentSeries(h, pick, nowMs)).length;
+}
+
+/** Fleet-wide average of the newest value of a series across hosts with a current reading. Undefined when none has one. */
+export function fleetAverage(hosts: HostMetrics[], pick: (h: HostMetrics) => MetricSeries | undefined, nowMs = Date.now()): number | undefined {
+  return average(hosts.flatMap((h) => { const s = currentSeries(h, pick, nowMs); return s ? [s.latest] : []; }));
+}
+
+/** Sum of the newest value of a series across hosts with a current reading, for totals such as network. Undefined when none has one, which is not the same as a quiet network. */
+export function fleetTotal(hosts: HostMetrics[], pick: (h: HostMetrics) => MetricSeries | undefined, nowMs = Date.now()): number | undefined {
+  const values = hosts.flatMap((h) => { const s = currentSeries(h, pick, nowMs); return s ? [s.latest] : []; });
+  return values.length ? values.reduce((a, b) => a + b, 0) : undefined;
+}
+
+/** "across 3 machines", or "across 2 of 3 machines" when some have no current reading. */
+export function acrossWords(counted: number, total: number): string {
+  const plural = total === 1 ? "machine" : "machines";
+  if (counted === 0) return `no current reading from ${total} ${plural}`;
+  return counted === total ? `across ${total} ${plural}` : `across ${counted} of ${total} ${plural}`;
 }
