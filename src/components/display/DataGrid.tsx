@@ -40,9 +40,9 @@ export function pageOf<T>(rows: T[], page: number, size: number): { rows: T[]; p
  * The shared table for lists that can grow: search, filter dropdowns, a sort choice and paging,
  * around the table that turns into cards on a phone. Without any of those options it is a plain table.
  */
-export function DataGrid<T>({ columns, rows, rowKey, searchText, filters = [], pageSize = 25, empty = "Nothing matches." }: {
+export function DataGrid<T>({ columns, rows, rowKey, searchText, filters = [], pageSize = 25, empty = "Nothing matches.", onRowClick }: {
   columns: GridColumn<T>[]; rows: T[]; rowKey: (row: T) => string;
-  searchText?: (row: T) => string; filters?: Filter<T>[]; pageSize?: number; empty?: string;
+  searchText?: (row: T) => string; filters?: Filter<T>[]; pageSize?: number; empty?: string; onRowClick?: (row: T) => void;
 }) {
   const sortable = columns.filter((c) => c.sort);
   const [query, setQuery] = useState("");
@@ -87,7 +87,7 @@ export function DataGrid<T>({ columns, rows, rowKey, searchText, filters = [], p
           <span className="ml-auto text-xs text-slate-400">{view.length} of {rows.length}</span>
         </div>
       )}
-      {view.length === 0 ? <Empty>{empty}</Empty> : <DataTable columns={columns} rows={shown.rows} rowKey={rowKey} />}
+      {view.length === 0 ? <Empty>{empty}</Empty> : <DataTable columns={columns} rows={shown.rows} rowKey={rowKey} onRowClick={onRowClick} />}
       {shown.pages > 1 && (
         <div className="flex items-center justify-end gap-3 text-sm text-slate-400">
           <button type="button" disabled={shown.page === 0} onClick={() => setPage(shown.page - 1)} className="rounded border border-slate-600 px-2 py-1 disabled:opacity-40">Previous</button>

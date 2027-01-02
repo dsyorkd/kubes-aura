@@ -42,6 +42,10 @@ export interface PiNode {
   os_version: string;
   kernel_version: string;
   last_seen: string;
+  /** What the controller found when it last probed this node's agent: healthy, upgrading, unreachable or rejected. */
+  agent_state?: string;
+  /** When the controller last got an answer from the agent. */
+  agent_seen_at?: string;
   /** Set when this node's stored agent token could not be read (damaged row or wrong key). */
   secret_unreadable?: boolean;
   created_at: string;
@@ -306,7 +310,20 @@ export interface NetworkMap { nodes: NetNode[]; segments: NetSegment[]; devices:
   /** The virtual layer. Older controllers don't send these. */
   overlays?: NetOverlay[];
   clusters?: NetCluster[];
+  /** Machines that run virtual machines and containers, from the Proxmox integration. Older controllers don't send these. */
+  hypervisors?: NetHypervisor[];
+  proxmox?: { connected: boolean; error?: string; partial?: boolean };
 }
+export interface NetHostBridge { name: string; type: string; cidr?: string; gateway?: string; ports: string[]; vlan_aware?: boolean; vlan_id?: number; segment?: string }
+export interface NetGuestNIC { name: string; model?: string; mac?: string; bridge?: string; vlan?: number; ip?: string; segment?: string }
+export interface NetGuest {
+  vmid: number; name: string; kind: "vm" | "ct"; status: string; template?: boolean; cpus?: number; memory_bytes?: number;
+  node_id?: number; match?: "mac" | "ip" | "name"; nics_known: boolean; nics: NetGuestNIC[];
+}
+export interface NetHypervisor { id: string; kind: "proxmox"; name: string; status: string; ip?: string; node_id?: number; bridges: NetHostBridge[]; guests: NetGuest[] }
+export interface ProxmoxStatus { url: string; token_id: string; has_secret: boolean; configured: boolean; pinned: boolean; fingerprint?: string; warning?: string }
+export interface ProxmoxCert { fingerprint: string; subject: string; issuer: string; not_after: string; self_signed: boolean; trusted: boolean }
+export interface ProxmoxTest { ok: boolean; hosts: number; summary: string; partial?: boolean; message?: string }
 export interface NetOverlay { id: string; kind: "vxlan" | "ipip" | "wireguard" | "vpn"; label: string; members: { node_id: number; interface: string; address?: string }[] }
 export interface NetClusterNode { node_id?: number; name: string; role?: string; pod_cidrs: string[]; ready: boolean; pods?: number }
 export interface NetPolicy { namespace: string; name: string; all_pods: boolean; ingress: boolean; egress: boolean; deny_all: boolean }
@@ -373,3 +390,26 @@ export interface KubeResourceRef { group: string; version: string; resource: str
 export interface KubeResourceType extends KubeResourceRef { kind: string; namespaced: boolean; verbs: string[] }
 export interface KubeObject { name: string; namespace?: string; labels?: Record<string, string>; created_at: string }
 export interface KubeEvent { type: string; reason: string; message: string; object: string; count: number; last_seen: string; namespace: string }
+
+export interface KubeCondition { type: string; status: string; reason?: string; message?: string }
+export interface KubeContainer {
+  name: string; image: string; ready: boolean; restarts: number; state: string; state_reason?: string; last_exit?: string;
+  cpu_request?: string; cpu_limit?: string; memory_request?: string; memory_limit?: string; ports: string[]; init?: boolean;
+}
+export interface KubePodDescription extends KubePod {
+  owner?: string; qos: string; labels?: Record<string, string>;
+  container_details: KubeContainer[]; conditions: KubeCondition[]; events: KubeEvent[];
+}
+export interface KubeNodeDescription {
+  name: string; ready: boolean; roles: string[]; schedulable: boolean; kubelet_version: string; os: string; arch: string;
+  kernel: string; container_runtime: string; addresses: string[]; taints: string[]; labels?: Record<string, string>;
+  cpu_capacity_millicores: number; cpu_requested_millicores: number; memory_capacity_bytes: number; memory_requested_bytes: number;
+  pod_capacity: number; pod_count: number; conditions: KubeCondition[]; pods: KubePod[];
+}
+export interface KubeWorkloadDescription extends KubeWorkload {
+  strategy: string; updated: number; available: number; rollout: "complete" | "progressing" | "stalled";
+  selector: string; conditions: KubeCondition[]; pods: KubePod[]; events: KubeEvent[];
+}
+
+export interface KubeUsage { name: string; namespace?: string; cpu_millicores: number; memory_bytes: number }
+export interface KubeUsageResult { available: boolean; items: KubeUsage[] }

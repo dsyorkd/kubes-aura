@@ -2,7 +2,7 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import type { NetCluster, NetNode } from "@/api/types";
-import { ClusterPanel, DevicePanel, deviceTitle, NodePanel, NodeVirtual, OverlayPanel, primaryAddress, segmentLabel } from "./panels";
+import { ClusterPanel, DevicePanel, deviceTitle, GuestPanel, HypervisorPanel, NodePanel, NodeVirtual, OverlayPanel, primaryAddress, segmentLabel } from "./panels";
 
 // The controller sends `null` for a list that is empty in Go (an interface with
 // no address, a node with no DNS servers). Selecting such a node used to blank the page.
@@ -83,5 +83,44 @@ describe("virtual layer panels", () => {
   it("renders nothing for a node in no cluster or tunnel", () => {
     expect(renderToString(<NodeVirtual clusters={[]} overlays={[]} />)).toBe("");
     expect(renderToString(<NodeVirtual clusters={[c]} overlays={[]} />)).toContain("lab");
+  });
+});
+
+describe("Proxmox panels", () => {
+  const nic = { name: "net0", model: "virtio", mac: "bc:24:11:aa:00:01", bridge: "vmbr0", vlan: 20, segment: "10.20.0.0/24" };
+  const g = { vmid: 100, name: "k3s-01", kind: "vm" as const, status: "running", cpus: 4, memory_bytes: 8 * 1024 ** 3, node_id: 2, match: "mac" as const, nics_known: true, nics: [nic] };
+  const h = { id: "pve:pve-beast", kind: "proxmox" as const, name: "pve-beast", status: "online", ip: "192.168.4.20", node_id: 4, guests: [g, { ...g, vmid: 9000, template: true }],
+    bridges: [{ name: "vmbr0", type: "bridge", cidr: "192.168.4.20/24", ports: ["eno1"], vlan_aware: true, segment: "192.168.4.0/24" }, { name: "vmbr1", type: "bridge", ports: [] }] };
+  const render = (el: JSX.Element) => renderToString(<MemoryRouter>{el}</MemoryRouter>);
+  const segmentName = (id: string) => `Segment ${id}`;
+
+  it("shows a host's bridges and counts machines without templates", () => {
+    const html = render(<HypervisorPanel host={h} segmentName={segmentName} />);
+    expect(html).toContain("vmbr0");
+    expect(html).toContain("VLAN aware");
+    expect(html).toContain("no port: internal only");
+    expect(html).toContain("Segment 192.168.4.0/24");
+    expect(html).toContain("This host is a node");
+    expect(html).toContain("of 1");
+  });
+  it("says so when a host's bridges are not read yet", () => {
+    expect(render(<HypervisorPanel host={{ ...h, bridges: [] }} segmentName={segmentName} />)).toContain("haven&#x27;t been read yet");
+  });
+  it("shows a machine's cards, where they sit and which node it is", () => {
+    const html = render(<GuestPanel host={h} guest={g} segmentName={segmentName} nodeName={() => "k3s-01"} />);
+    expect(html).toContain("bridge vmbr0 · VLAN 20");
+    expect(html).toContain("bc:24:11:aa:00:01");
+    expect(html).toContain("Segment 10.20.0.0/24");
+    expect(html).toContain("8 GiB");
+    expect(html).toContain("matched by the same network card address");
+  });
+  it("copes with a machine whose cards are unknown or absent", () => {
+    expect(render(<GuestPanel host={h} guest={{ ...g, nics_known: false, nics: [], node_id: undefined, match: undefined }} segmentName={segmentName} nodeName={() => ""} />)).toContain("haven&#x27;t been read yet");
+    expect(render(<GuestPanel host={h} guest={{ ...g, nics: [], node_id: undefined }} segmentName={segmentName} nodeName={() => ""} />)).toContain("No network card is configured");
+  });
+  it("tells a node it is a machine on a host, or a host", () => {
+    const html = render(<NodeVirtual clusters={[]} overlays={[]} machine={{ host: h, guest: g }} />);
+    expect(html).toContain("Virtual machine 100 on Proxmox host");
+    expect(render(<NodeVirtual clusters={[]} overlays={[]} runs={h} />)).toContain("Proxmox host with 1 virtual machines and containers");
   });
 });

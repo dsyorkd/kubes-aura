@@ -56,7 +56,7 @@ export default function NodeDetail() {
           {rows.map(([k, v]) => <div key={k}><dt className="text-slate-500">{k}</dt><dd className="font-medium">{v}</dd></div>)}
         </dl>
       </Card>
-      <NodeMetrics nodeId={id} nodeName={n.name} />
+      <NodeMetrics nodeId={id} nodeName={n.name} agentState={n.agent_state} agentSeenAt={n.agent_seen_at} />
       {can("operator") && <ClusterAssignment id={id} clusterId={n.cluster_id} />}
       <Card title="GPIO">
         {write.error && <ErrorState error={write.error} />}

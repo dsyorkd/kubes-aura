@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
-import type { NetObject, Suggestion, UnifiStatus, UnifiTest } from "@/api/types";
+import type { NetObject, ProxmoxCert, ProxmoxStatus, ProxmoxTest, Suggestion, UnifiStatus, UnifiTest } from "@/api/types";
 
 const KEY = ["network", "objects"];
 
@@ -45,5 +45,28 @@ export function useUnifiMutations() {
     }),
     forget: useMutation({ mutationFn: () => api.del<void>(UNIFI), onSuccess: refresh }),
     test: useMutation({ mutationFn: () => api.post<UnifiTest>(`${UNIFI}/test`), onSuccess: refresh }),
+  };
+}
+
+const PROXMOX = "/network/integrations/proxmox";
+
+export const useProxmox = (enabled: boolean) =>
+  useQuery({ queryKey: ["network", "proxmox"], queryFn: () => api.get<ProxmoxStatus>(PROXMOX), enabled });
+
+export function useProxmoxMutations() {
+  const qc = useQueryClient();
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["network", "proxmox"] });
+    qc.invalidateQueries({ queryKey: ["network", "map"] });
+  };
+  return {
+    save: useMutation({
+      mutationFn: (b: { url: string; token_id: string; secret?: string; fingerprint?: string }) => api.put<ProxmoxStatus>(PROXMOX, b),
+      onSuccess: refresh,
+    }),
+    forget: useMutation({ mutationFn: () => api.del<void>(PROXMOX), onSuccess: refresh }),
+    test: useMutation({ mutationFn: () => api.post<ProxmoxTest>(`${PROXMOX}/test`), onSuccess: refresh }),
+    // Only a handshake: nothing secret is sent.
+    certificate: useMutation({ mutationFn: (url: string) => api.post<ProxmoxCert>(`${PROXMOX}/certificate`, { url }) }),
   };
 }

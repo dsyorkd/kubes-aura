@@ -2,8 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { valid } from "@/api/hooks";
 import type {
-  AppliedObject, HelmInstall, HelmRelease, KubeEvent, KubeNamespace, KubeObject, KubePod, KubeResourceRef,
-  KubeResourceType, KubeService, KubeWorkload,
+  AppliedObject, HelmInstall, HelmRelease, KubeEvent, KubeNamespace, KubeObject, KubePod, KubeResourceRef, KubePodDescription, KubeNodeDescription, KubeWorkloadDescription,
+  KubeResourceType, KubeService, KubeUsageResult, KubeWorkload,
 } from "@/api/types";
 
 const REFRESH = 10_000;
@@ -191,3 +191,48 @@ export function useObjectAction(id: number, ref: KubeResourceRef) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["clusters", id, "k8s"] }),
   });
 }
+
+// Pods, nodes and events are not pushed over the live socket, so detail pages poll on their own short timer.
+export const usePodDescription = (id: number, namespace: string, name: string) =>
+  useQuery({
+    queryKey: ["clusters", id, "k8s", "describe", "pod", namespace, name],
+    queryFn: () => api.get<{ data: KubePodDescription }>(`${base(id)}/k8s/describe/pods/${namespace}/${name}`).then((r) => r.data),
+    enabled: valid(id),
+    refetchInterval: REFRESH,
+  });
+
+export const useNodeDescription = (id: number, name: string | null) =>
+  useQuery({
+    queryKey: ["clusters", id, "k8s", "describe", "node", name],
+    queryFn: () => api.get<{ data: KubeNodeDescription }>(`${base(id)}/k8s/describe/nodes/${name}`).then((r) => r.data),
+    enabled: valid(id) && name !== null,
+    refetchInterval: REFRESH,
+  });
+
+export const useWorkloadDescription = (id: number, kind: string, namespace: string, name: string) =>
+  useQuery({
+    queryKey: ["clusters", id, "k8s", "describe", "workload", kind, namespace, name],
+    queryFn: () => api.get<{ data: KubeWorkloadDescription }>(`${base(id)}/k8s/describe/workloads/${kind}/${namespace}/${name}`).then((r) => r.data),
+    enabled: valid(id),
+    refetchInterval: REFRESH,
+  });
+
+/** The cluster's own nodes (not Pi Controller's), for the Nodes tab. */
+export const useKubeNodes = (id: number) => useObjects(id, { group: "", version: "v1", resource: "nodes" }, "");
+
+// Usage is read from metrics-server, which refreshes about every 15 s; the page reads it as often as the other explorer data.
+export const useNodeUsage = (id: number) =>
+  useQuery({
+    queryKey: ["clusters", id, "k8s", "usage", "nodes"],
+    queryFn: () => api.get<{ data: KubeUsageResult }>(`${base(id)}/k8s/metrics/nodes`).then((r) => r.data),
+    enabled: valid(id),
+    refetchInterval: REFRESH,
+  });
+
+export const usePodUsage = (id: number, namespace: string) =>
+  useQuery({
+    queryKey: ["clusters", id, "k8s", "usage", "pods", namespace],
+    queryFn: () => api.get<{ data: KubeUsageResult }>(`${base(id)}/k8s/metrics/pods${qs(namespace)}`).then((r) => r.data),
+    enabled: valid(id),
+    refetchInterval: REFRESH,
+  });
