@@ -3,9 +3,11 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useClusters, useDeleteNode, useDeprovisionNode, useProvisionNode, valid, useNode, useNodeGPIO, useWriteGPIO } from "@/api/hooks";
 import { useAuth } from "@/auth/AuthContext";
 import UnreadableTokenNotice from "@/nodes/UnreadableTokenNotice";
+import NodeKpis from "@/nodes/NodeKpis";
 import NodeSystem from "@/nodes/system/NodeSystem";
 import { NodeMetrics } from "@/observability/LiveMetrics";
 import { Button, Card, Empty, ErrorState, Loading, NodeStatusBadge, StatusBadge, fmtBytes, fmtTime } from "@/components/ui";
+import { ago } from "@/observability/history";
 
 export default function NodeDetail() {
   const id = Number(useParams().id);
@@ -26,7 +28,7 @@ export default function NodeDetail() {
     ["IP address", n.ip_address], ["MAC", n.mac_address || "–"], ["Role", n.role],
     ["Model", n.model || "–"], ["Architecture", n.architecture || "–"], ["CPU cores", String(n.cpu_cores || "–")],
     ["Memory", fmtBytes(n.memory)], ["OS", n.os_version || "–"], ["Kernel", n.kernel_version || "–"],
-    ["Kubernetes", n.kube_version || "–"], ["Last seen", fmtTime(n.last_seen)],
+    ["Kubernetes", n.kube_version || "–"], ["Last seen", `${ago(n.last_seen)} (${fmtTime(n.last_seen)})`],
   ];
 
   return (
@@ -51,6 +53,7 @@ export default function NodeDetail() {
         </nav>
       )}
       {tab === "system" && can("operator") ? <NodeSystem nodeId={id} /> : <>
+      <NodeKpis nodeId={id} canSeeAll={can("operator")} agentState={n.agent_state} agentSeenAt={n.agent_seen_at} />
       <Card title="Details">
         <dl className="grid grid-cols-2 gap-4 text-sm md:grid-cols-3">
           {rows.map(([k, v]) => <div key={k}><dt className="text-slate-500">{k}</dt><dd className="font-medium">{v}</dd></div>)}

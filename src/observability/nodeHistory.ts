@@ -67,3 +67,30 @@ export function trendOf(points: MetricPoint[] | undefined, nodes?: MetricPoint[]
   const n = Math.min(3, Math.floor(points.length / 2));
   return { latest, change: Math.round(mean(points.slice(-n)) - mean(points.slice(0, n))), setChanged };
 }
+
+/** A reading older than this is no longer "now". The controller samples once a minute, so five minutes means several were missed. */
+export const STALE_AFTER_SECONDS = 300;
+
+/** How many seconds old the newest point is, or undefined when there are none. `nowMs` is a Date.now() value. */
+export function readingAge(points: MetricPoint[] | undefined, nowMs = Date.now()): number | undefined {
+  if (!points || points.length === 0) return undefined;
+  return Math.max(0, Math.round(nowMs / 1000 - points[points.length - 1].t));
+}
+
+/** "4 min", "2 h 5 min" or "3 d": how long ago, for a sentence. */
+export function ageWords(seconds: number): string {
+  const m = Math.round(seconds / 60);
+  if (m < 60) return `${Math.max(1, m)} min`;
+  if (m < 1440) return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
+  return `${Math.floor(m / 1440)} d`;
+}
+
+/**
+ * Says whether the newest point can be shown as the current reading. It cannot when the agent is unreachable or
+ * rejected, or when the point is more than a few minutes old. Returns the age in seconds when it is stale.
+ */
+export function staleAge(points: MetricPoint[] | undefined, problem: boolean, nowMs = Date.now()): number | undefined {
+  const age = readingAge(points, nowMs);
+  if (age === undefined) return undefined;
+  return problem || age > STALE_AFTER_SECONDS ? age : undefined;
+}
