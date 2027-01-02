@@ -4,6 +4,9 @@ import { confirmDialog } from "@/components/dialogs";
 /** The header the controller wants before it changes anything in the cluster's own namespaces. */
 export const CONFIRM_HEADER = "X-Confirm-System-Namespace";
 
+/** What the controller names a target it could not read; confirming it is sent back the same way. */
+export const UNKNOWN_NAMESPACE = "unknown";
+
 /** Whether an error is the controller holding a change in kube-system and friends for confirmation. */
 export const isSystemHold = (e: unknown): e is ApiError & { namespaces: string[] } =>
   e instanceof ApiError && e.status === 409 && e.code === "system_namespace" && (e.namespaces?.length ?? 0) > 0;
@@ -19,9 +22,12 @@ export async function withSystemConfirm<T>(run: (headers?: HeadersInit) => Promi
   } catch (e) {
     if (!isSystemHold(e)) throw e;
     const names = e.namespaces.join(", ");
+    const unknown = e.namespaces.includes(UNKNOWN_NAMESPACE);
     const ok = await confirmDialog({
       title: "Change the cluster itself?",
-      message: `${names} ${e.namespaces.length > 1 ? "belong" : "belongs"} to Kubernetes itself. A wrong change there can take the cluster down. Make this change anyway?`,
+      message: unknown
+        ? "The controller could not tell which namespace this change targets, so it may be one that belongs to Kubernetes itself. A wrong change there can take the cluster down. Make this change anyway?"
+        : `${names} ${e.namespaces.length > 1 ? "belong" : "belongs"} to Kubernetes itself. A wrong change there can take the cluster down. Make this change anyway?`,
       confirmLabel: "Make the change",
       danger: true,
     });

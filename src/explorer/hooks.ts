@@ -81,7 +81,7 @@ export const useHelmReleases = (id: number) =>
 export function useInstallChart(id: number) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: HelmInstall) => api.post(`${base(id)}/helm/releases`, body),
+    mutationFn: (body: HelmInstall) => withSystemConfirm((h) => api.post(`${base(id)}/helm/releases`, body, h)),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["clusters", id, "helm"] }),
   });
 }
@@ -89,7 +89,7 @@ export function useInstallChart(id: number) {
 export function useRemoveChart(id: number) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (name: string) => api.del(`${base(id)}/helm/releases/${name}`),
+    mutationFn: (name: string) => withSystemConfirm((h) => api.del(`${base(id)}/helm/releases/${name}`, h)),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["clusters", id, "helm"] }),
   });
 }

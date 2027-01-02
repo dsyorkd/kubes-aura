@@ -40,6 +40,16 @@ describe("withSystemConfirm", () => {
     expect(asked.messages[0]).toContain("belong to Kubernetes itself");
   });
 
+  it("explains a target the controller could not read, and confirms it as unknown", async () => {
+    const run = vi.fn(async (h?: HeadersInit) => {
+      if (!h) throw hold(["unknown"]);
+      return "ok";
+    });
+    await withSystemConfirm(run);
+    expect(asked.messages[0]).toContain("could not tell which namespace");
+    expect(run).toHaveBeenLastCalledWith({ [CONFIRM_HEADER]: "unknown" });
+  });
+
   it("changes nothing when the person declines", async () => {
     asked.answer = false;
     const run = vi.fn(async () => { throw hold(["kube-system"]); });
