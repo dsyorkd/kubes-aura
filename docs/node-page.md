@@ -33,3 +33,6 @@ The node page is split by task. Each tab has its own address, so a link or a rel
 - An unknown tab, or one the signed-in role cannot open, goes to the Overview.
 - The Overview never reads the operating-system inventory. It is read when a system tab opens, and each section still loads only when it is selected.
 - Leaving a section or tab with text typed and not saved asks first; see `docs/unsaved-changes.md`.
+
+## Searching and sorting the long lists
+The Users, Scheduled jobs (systemd timers and cron) and Devices (USB and PCI) sections use the shared `DataGrid` (`@/components/display`): a search box, filters (user state and shell; timer state; cron user; device class and driver), a sort choice with a reverse button, and paging. Each list opens in the order the node gave it (users by user id, timers by next run, cron by file, devices by port or address). The users list keeps its per-user actions; the grid takes a `renderRows` function for lists whose rows hold forms. The search and filter fields are not edits, so they never trigger the unsaved-changes question.

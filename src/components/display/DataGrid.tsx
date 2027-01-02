@@ -1,5 +1,8 @@
-import { useMemo, useRef, useState } from "react";
-import { DataTable, Empty, inputClass, type Column } from "../ui";
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import { DataTable, Empty, inputClass as fullWidthInput, type Column } from "../ui";
+
+// The shared field style is full width; the bar sizes its own fields, and two width classes would fight.
+const inputClass = fullWidthInput.replace("w-full", "").trim();
 
 export interface GridColumn<T> extends Column<T> {
   /** Makes the column sortable by this value. */
@@ -40,14 +43,18 @@ export function pageOf<T>(rows: T[], page: number, size: number): { rows: T[]; p
  * The shared table for lists that can grow: search, filter dropdowns, a sort choice and paging,
  * around the table that turns into cards on a phone. Without any of those options it is a plain table.
  */
-export function DataGrid<T>({ columns, rows, rowKey, searchText, filters = [], pageSize = 25, empty = "Nothing matches.", onRowClick }: {
+export function DataGrid<T>({ columns, rows, rowKey, searchText, filters = [], pageSize = 25, empty = "Nothing matches.", onRowClick, renderRows, defaultSort }: {
   columns: GridColumn<T>[]; rows: T[]; rowKey: (row: T) => string;
   searchText?: (row: T) => string; filters?: Filter<T>[]; pageSize?: number; empty?: string; onRowClick?: (row: T) => void;
+  /** Draws the rows of the shown page itself (a list whose rows hold forms) instead of as a table. The columns then only name the sort choices. */
+  renderRows?: (rows: T[]) => ReactNode;
+  /** The header of the column to sort by first; the first sortable column when left out. */
+  defaultSort?: string;
 }) {
   const sortable = columns.filter((c) => c.sort);
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<Record<string, string>>({});
-  const [sortBy, setSortBy] = useState(sortable[0]?.header ?? "");
+  const [sortBy, setSortBy] = useState(defaultSort ?? sortable[0]?.header ?? "");
   const [desc, setDesc] = useState(false);
   const [page, setPage] = useState(0);
 
@@ -68,7 +75,7 @@ export function DataGrid<T>({ columns, rows, rowKey, searchText, filters = [], p
   return (
     <div className="space-y-3">
       {showBar && (
-        <div className="flex flex-wrap items-end gap-2 text-sm">
+        <div data-unguarded className="flex flex-wrap items-end gap-2 text-sm">
           {searchText && <input aria-label="Search" placeholder="Search" value={query} onChange={(e) => reset(setQuery)(e.target.value)} className={`${inputClass} mt-0 w-48`} />}
           {filters.map((f, i) => (
             <select key={f.label} aria-label={f.label} value={picked[f.label] ?? ""} onChange={(e) => reset(setPicked)({ ...picked, [f.label]: e.target.value })} className={`${inputClass} mt-0 w-auto`}>
@@ -87,7 +94,7 @@ export function DataGrid<T>({ columns, rows, rowKey, searchText, filters = [], p
           <span className="ml-auto text-xs text-slate-400">{view.length} of {rows.length}</span>
         </div>
       )}
-      {view.length === 0 ? <Empty>{empty}</Empty> : <DataTable columns={columns} rows={shown.rows} rowKey={rowKey} onRowClick={onRowClick} />}
+      {view.length === 0 ? <Empty>{empty}</Empty> : renderRows ? renderRows(shown.rows) : <DataTable columns={columns} rows={shown.rows} rowKey={rowKey} onRowClick={onRowClick} />}
       {shown.pages > 1 && (
         <div className="flex items-center justify-end gap-3 text-sm text-slate-400">
           <button type="button" disabled={shown.page === 0} onClick={() => setPage(shown.page - 1)} className="rounded border border-slate-600 px-2 py-1 disabled:opacity-40">Previous</button>
