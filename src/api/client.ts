@@ -9,7 +9,7 @@ const LEGACY_REFRESH_KEY = "kubes-aura.refresh";
 const SIGNED_IN_KEY = "pi-controller.signed-in";
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string, public code?: string, public needsConfirm?: boolean) {
+  constructor(public status: number, message: string, public code?: string, public needsConfirm?: boolean, public namespaces?: string[]) {
     super(message);
     this.name = "ApiError";
   }
@@ -57,7 +57,7 @@ export const session = {
 async function fail(res: Response): Promise<never> {
   let body: ApiErrorBody = {};
   try { body = await res.json(); } catch { /* non-JSON error body */ }
-  throw new ApiError(res.status, body.message ?? body.error ?? res.statusText, body.code, body.needs_confirm || undefined);
+  throw new ApiError(res.status, body.message ?? body.error ?? res.statusText, body.code, body.needs_confirm || undefined, body.namespaces);
 }
 
 async function parse<T>(res: Response): Promise<T> {
@@ -125,11 +125,11 @@ export async function requestText(path: string): Promise<string> {
 
 export const api = {
   get: <T>(path: string) => request<T>(path),
-  post: <T>(path: string, body?: unknown) =>
-    request<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) }),
+  post: <T>(path: string, body?: unknown, headers?: HeadersInit) =>
+    request<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body), headers }),
   put: <T>(path: string, body: unknown) =>
     request<T>(path, { method: "PUT", body: JSON.stringify(body) }),
-  del: <T>(path: string) => request<T>(path, { method: "DELETE" }),
+  del: <T>(path: string, headers?: HeadersInit) => request<T>(path, { method: "DELETE", headers }),
   text: requestText,
 };
 

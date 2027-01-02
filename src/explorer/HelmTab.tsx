@@ -1,3 +1,4 @@
+import { confirmDialog } from "@/components/dialogs";
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import type { HelmInstall } from "@/api/types";
@@ -34,7 +35,7 @@ export default function HelmTab({ clusterId }: { clusterId: number }) {
             ) },
             { header: "", action: true, cell: (r) => can("admin") && (
               <Button variant="outline" aria-label={`Remove ${r.name}`} disabled={remove.isPending}
-                onClick={() => { if (confirm(`Uninstall ${r.name}?`)) remove.mutate(r.name); }}><Trash2 size={14} /></Button>
+                onClick={async () => { if (await confirmDialog({ title: "Uninstall release", message: `Uninstall ${r.name}?`, confirmLabel: "Uninstall", danger: true })) remove.mutate(r.name); }}><Trash2 size={14} /></Button>
             ) },
           ]} />
         )}

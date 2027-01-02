@@ -1,3 +1,4 @@
+import { confirmDialog } from "@/components/dialogs";
 import { useState } from "react";
 import { ScrollText, Trash2 } from "lucide-react";
 import type { KubePod } from "@/api/types";
@@ -63,7 +64,7 @@ export default function PodsTab({ clusterId, namespace }: { clusterId: number; n
               <>
                 <Button variant="outline" aria-label={`Logs of ${p.name}`} onClick={() => setSelected(p)}><ScrollText size={14} /> Logs</Button>{" "}
                 <Button variant="outline" aria-label={`Delete ${p.name}`} disabled={del.isPending}
-                  onClick={() => { if (confirm(`Delete pod ${p.name}? Its controller will start a new one.`)) del.mutate(p); }}>
+                  onClick={async () => { if (await confirmDialog({ title: "Delete pod", message: `Delete pod ${p.name}? Its controller will start a new one.`, confirmLabel: "Delete", danger: true })) del.mutate(p); }}>
                   <Trash2 size={14} />
                 </Button>
               </>

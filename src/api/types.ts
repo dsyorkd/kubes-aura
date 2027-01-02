@@ -115,6 +115,8 @@ export interface ApiErrorBody {
   code?: string;
   /** Set when the request is held until the person confirms it (send it again with ?confirm=true). */
   needs_confirm?: boolean;
+  /** The system namespaces a held change needs confirming for. */
+  namespaces?: string[];
   error?: string;
   message?: string;
 }

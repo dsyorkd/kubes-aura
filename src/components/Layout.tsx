@@ -1,3 +1,4 @@
+import { DialogHost } from "@/components/dialogs";
 import { useEffect, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { live, startLiveUpdates } from "@/api/live";
@@ -92,6 +93,7 @@ export default function Layout() {
           <SignOutEverywhere />
         </div>
       </aside>
+      <DialogHost />
       <main className="min-w-0 flex-1 p-4 pb-24 md:p-8 md:pb-8"><ErrorBoundary resetKey={loc.pathname}><Suspense fallback={<Loading />}><Outlet /></Suspense></ErrorBoundary></main>
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 flex overflow-x-auto border-t border-slate-700/60 bg-slate-950/90 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
         {navFor(user.role, false).map(({ to, label, icon: Icon, end }) => (

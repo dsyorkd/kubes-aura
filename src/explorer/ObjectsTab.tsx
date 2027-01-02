@@ -1,3 +1,4 @@
+import { confirmDialog, numberDialog } from "@/components/dialogs";
 import { useMemo, useState } from "react";
 import { Pencil, RefreshCw, Scaling, Trash2, Lock, Unlock } from "lucide-react";
 import type { KubeObject, KubeResourceRef } from "@/api/types";
@@ -28,14 +29,16 @@ export default function ObjectsTab({ clusterId, namespace }: { clusterId: number
   const option = (t: { group: string; version: string; resource: string; kind: string }) =>
     <option key={kindKey(t)} value={kindKey(t)}>{t.kind}{t.group ? ` (${t.group})` : ""}</option>;
 
-  const run = (o: KubeObject, a: Parameters<typeof action.mutate>[0]["action"], confirmText?: string) => {
-    if (confirmText && !confirm(confirmText)) return;
+  const run = async (o: KubeObject, a: Parameters<typeof action.mutate>[0]["action"], ask?: { title: string; message: string; label: string; danger?: boolean }) => {
+    if (ask && !(await confirmDialog({ title: ask.title, message: ask.message, confirmLabel: ask.label, danger: ask.danger }))) return;
     action.mutate({ obj: o, action: a });
   };
-  const scale = (o: KubeObject) => {
-    const v = prompt(`Scale ${o.name} to how many replicas?`, "1");
-    const n = v === null || v.trim() === "" ? NaN : Number(v);
-    if (Number.isInteger(n) && n >= 0 && n <= 1000) run(o, { kind: "scale", replicas: n });
+  const scale = async (o: KubeObject) => {
+    const n = await numberDialog({
+      title: "Scale", message: `Scale ${o.name} to how many replicas?`, confirmLabel: "Scale",
+      number: { label: "Replicas", initial: 1, min: 0, max: 1000 },
+    });
+    if (n !== null) run(o, { kind: "scale", replicas: n });
   };
 
   return (
@@ -67,17 +70,17 @@ export default function ObjectsTab({ clusterId, namespace }: { clusterId: number
                 <Button variant="outline" aria-label={`YAML of ${o.name}`} onClick={() => setEditing(o)}><Pencil size={14} /> YAML</Button>
                 {canScale(kind) && <Button variant="outline" aria-label={`Scale ${o.name}`} disabled={action.isPending} onClick={() => scale(o)}><Scaling size={14} /> Scale</Button>}
                 {canRestart(kind) && <Button variant="outline" aria-label={`Restart ${o.name}`} disabled={action.isPending}
-                  onClick={() => run(o, { kind: "restart" }, `Restart ${o.name}? Its pods are replaced one at a time.`)}><RefreshCw size={14} /> Restart</Button>}
+                  onClick={() => run(o, { kind: "restart" }, { title: "Restart", message: `Restart ${o.name}? Its pods are replaced one at a time.`, label: "Restart" })}><RefreshCw size={14} /> Restart</Button>}
                 {can("admin") && isNodes(kind) && (
                   <>
                     <Button variant="outline" aria-label={`Cordon ${o.name}`} disabled={action.isPending}
-                      onClick={() => run(o, { kind: "cordon", schedulable: false }, `Cordon ${o.name}? No new pods will be placed on it.`)}><Lock size={14} /></Button>
+                      onClick={() => run(o, { kind: "cordon", schedulable: false }, { title: "Cordon node", message: `Cordon ${o.name}? No new pods will be placed on it.`, label: "Cordon" })}><Lock size={14} /></Button>
                     <Button variant="outline" aria-label={`Uncordon ${o.name}`} disabled={action.isPending}
                       onClick={() => run(o, { kind: "cordon", schedulable: true })}><Unlock size={14} /></Button>
                   </>
                 )}
                 {can("admin") && <Button variant="outline" aria-label={`Delete ${o.name}`} disabled={action.isPending}
-                  onClick={() => run(o, { kind: "delete" }, `Delete ${meta?.kind ?? kind.resource} ${o.name}? This cannot be undone.`)}><Trash2 size={14} /></Button>}
+                  onClick={() => run(o, { kind: "delete" }, { title: "Delete object", message: `Delete ${meta?.kind ?? kind.resource} ${o.name}? This cannot be undone.`, label: "Delete", danger: true })}><Trash2 size={14} /></Button>}
               </span>
             ) },
           ]} />
