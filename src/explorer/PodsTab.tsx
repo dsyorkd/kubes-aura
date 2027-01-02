@@ -2,10 +2,11 @@ import { useState } from "react";
 import { ScrollText, Trash2 } from "lucide-react";
 import type { KubePod } from "@/api/types";
 import { useAuth } from "@/auth/AuthContext";
-import { Button, Card, CodeBlock, Empty, ErrorState, fmtBytes, fmtTime, inputClass, Loading, StatusBadge } from "@/components/ui";
+import { Button, Card, Empty, ErrorState, fmtBytes, fmtTime, Loading, StatusBadge } from "@/components/ui";
 import { DataGrid, StatCard } from "@/components/display";
+import LogsCard from "./LogsCard";
 import PodDetail from "./PodDetail";
-import { useDeletePod, usePodLogs, usePodUsage, usePods } from "./hooks";
+import { useDeletePod, usePodUsage, usePods } from "./hooks";
 
 /** Pod status words kubectl uses, mapped to the badge colours. */
 export const podTone = (status: string) =>
@@ -31,7 +32,7 @@ export default function PodsTab({ clusterId, namespace }: { clusterId: number; n
   return (
     <div className="space-y-6">
       {del.error && <ErrorState error={del.error} />}
-      {selected && <Logs key={`${selected.namespace}/${selected.name}`} clusterId={clusterId} pod={selected} onClose={() => setSelected(null)} />}
+      {selected && <LogsCard key={`${selected.namespace}/${selected.name}`} clusterId={clusterId} pod={selected} onClose={() => setSelected(null)} />}
       {rows.length > 0 && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <StatCard label="Pods" value={rows.length} />
@@ -72,33 +73,5 @@ export default function PodsTab({ clusterId, namespace }: { clusterId: number; n
         )}
       </Card>
     </div>
-  );
-}
-
-function Logs({ clusterId, pod, onClose }: { clusterId: number; pod: KubePod; onClose: () => void }) {
-  const [container, setContainer] = useState(pod.containers[0] ?? "");
-  const [tail, setTail] = useState(200);
-  const logs = usePodLogs(clusterId, pod, container, tail);
-
-  return (
-    <Card title={`Logs: ${pod.namespace}/${pod.name}`} action={<Button variant="outline" onClick={onClose}>Close</Button>}>
-      <div className="mb-3 flex flex-wrap gap-3 text-sm">
-        {pod.containers.length > 1 && (
-          <label>Container
-            <select className={inputClass} value={container} onChange={(e) => setContainer(e.target.value)}>
-              {pod.containers.map((c) => <option key={c}>{c}</option>)}
-            </select>
-          </label>
-        )}
-        <label>Lines
-          <select className={inputClass} value={tail} onChange={(e) => setTail(Number(e.target.value))}>
-            {[100, 200, 500, 1000].map((n) => <option key={n} value={n}>{n}</option>)}
-          </select>
-        </label>
-      </div>
-      {logs.isLoading ? <Loading /> : logs.error ? <ErrorState error={logs.error} /> : (
-        <CodeBlock label="pod logs" text={logs.data || "(no output)"} maxHeight copy={false} />
-      )}
-    </Card>
   );
 }
