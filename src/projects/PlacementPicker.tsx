@@ -6,6 +6,7 @@ import type { Cluster, PiNode } from "@/api/types";
 import { ramLabel, planOnCluster, planOnNodes, verdict, type Pins } from "./placement";
 import { canCustomize, customLayout, layoutComponents, layoutProblem, type Component, type Layout, type Project, type Tier } from "./catalog";
 import LayoutEditor from "./LayoutEditor";
+import PlacementBoard from "./PlacementBoard";
 import { Field, inputClass } from "@/components/ui";
 import ClusterDeploy from "./ClusterDeploy";
 import NodeDeploy from "./NodeDeploy";
@@ -72,6 +73,7 @@ export default function PlacementPicker({ project, nodes, clusters }: { project:
 
       {target === "nodes" ? (
         <>
+          {comps.length > 0 && <PlacementBoard plan={plan} nodes={nodes} onPlace={(i, id) => setPins((x) => ({ ...x, [i]: id }))} />}
           <ul className="space-y-2">
             {plan.placed.map((p, i) => (
               <li key={i} className="rounded-lg border p-3 dark:border-slate-800">
