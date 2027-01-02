@@ -10,3 +10,7 @@ The Overview tab of a node starts with four cards from the controller's own hist
 - History is kept in the controller's memory for about a day and starts again when the controller restarts. Only the node serving the fleet keeps it.
 
 Below the cards are the details (address, model, memory, versions, last seen as an age with the exact time), the live metrics charts, cluster assignment and GPIO, as before.
+
+## Quiet nodes
+
+A reading is shown as current only while the node's agent answers and the newest point is at most five minutes old. Otherwise the card is muted, has no arrow or colour band, and says "No new readings. Last was 40%, 12 min ago". The fleet cards on the dashboard follow the same five-minute rule.

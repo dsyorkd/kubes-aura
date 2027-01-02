@@ -2,15 +2,18 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { NodeHistory } from "@/api/types";
+import { staleAge } from "@/observability/nodeHistory";
 import NodeKpis, { KPI_SECONDS, kpisFrom } from "./NodeKpis";
 
-const pts = (...v: number[]) => v.map((x, i) => ({ t: 1000 + i * 60, v: x }));
+// Points end one minute before NOW, so they count as current unless a test moves the clock.
+const NOW = 1_000_000 * 1000;
+const pts = (...v: number[]) => v.map((x, i) => ({ t: 1_000_000 - 60 - (v.length - 1 - i) * 60, v: x }));
 const history = (series: NodeHistory["series"]): NodeHistory => ({ since: "2026-12-30T07:00:00Z", interval_seconds: 60, series });
 
-const render = (h: NodeHistory | undefined, props: { canSeeAll?: boolean; agentState?: string } = {}) => {
+const render = (h: NodeHistory | undefined, props: { canSeeAll?: boolean; agentState?: string; now?: number } = {}) => {
   const qc = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
   if (h) qc.setQueryData(["nodes", 7, "history", KPI_SECONDS], h);
-  return renderToString(<QueryClientProvider client={qc}><NodeKpis nodeId={7} canSeeAll={props.canSeeAll ?? true} agentState={props.agentState} /></QueryClientProvider>).replace(/<!-- -->/g, "");
+  return renderToString(<QueryClientProvider client={qc}><NodeKpis nodeId={7} canSeeAll={props.canSeeAll ?? true} agentState={props.agentState} now={props.now ?? NOW} /></QueryClientProvider>).replace(/<!-- -->/g, "");
 };
 
 describe("kpisFrom", () => {
@@ -56,5 +59,34 @@ describe("NodeKpis", () => {
   it("says what is going on when there is no reading yet, and when the node can't be reached", () => {
     expect(render(history({}))).toContain("Collecting readings");
     expect(render(history({}), { agentState: "unreachable" })).toContain("Not reachable");
+  });
+
+  it("does not show the last reading as current for a node that has gone quiet", () => {
+    // The agent is unreachable but the series still has points from before it went quiet.
+    const out = render(full, { agentState: "unreachable" });
+    expect(out).toContain("No new readings. Last was 40%, 1 min ago");
+    expect(out).not.toMatch(/font-mono[^>]*>40%/);
+    expect(out).not.toContain("up 20 points");
+    expect(out).not.toContain("hot: the node will slow itself down");
+    expect(out).toContain("Last was 82.0 °C");
+    expect(render(full, { agentState: "rejected" })).toContain("No new readings");
+  });
+
+  it("does the same for a reachable node whose newest point is old", () => {
+    const out = render(full, { agentState: "reachable", now: NOW + 20 * 60 * 1000 });
+    expect(out).toContain("No new readings. Last was 40%, 21 min ago");
+    expect(out).not.toContain("up 20 points");
+    expect(out).not.toMatch(/text-rose-300/); // no colour band on a stale reading
+    expect(render(full, { agentState: "reachable" })).toContain("up 20 points"); // a recent point still counts
+  });
+});
+
+describe("staleAge", () => {
+  it("is undefined for a recent point and for no points, and the age otherwise", () => {
+    const now = 1_000_000 * 1000;
+    expect(staleAge(pts(1, 2), false, now)).toBeUndefined();
+    expect(staleAge([], false, now)).toBeUndefined();
+    expect(staleAge(pts(1, 2), true, now)).toBe(60);
+    expect(staleAge(pts(1, 2), false, now + 10 * 60_000)).toBe(660);
   });
 });

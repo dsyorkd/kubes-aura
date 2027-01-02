@@ -10,7 +10,7 @@ import { TOOLS, loadSaved } from "@/observability/integrations";
 import { Card, ErrorState, LinkButton, Loading, NodeStatusBadge, fmtBytes } from "@/components/ui";
 import { justStarting, needsAttention, statusCounts } from "@/lib/fleetState";
 import { Donut, Gauge, RangePicker, StatCard, levelTone, percentOf } from "@/components/display";
-import { FLEET_RANGES, trendOf } from "@/observability/nodeHistory";
+import { FLEET_RANGES, ageWords, staleAge, trendOf } from "@/observability/nodeHistory";
 
 
 export default function Dashboard() {
@@ -165,14 +165,18 @@ function FleetDonut({ nodes }: { nodes: PiNode[] }) {
 }
 
 /** The fleet-average CPU or memory as a stat card: the latest reading, how it moved over the range, and a small chart. */
-function UsageCard({ label, points, nodes, range, loading, unavailable }: {
+export function UsageCard({ label, points, nodes, range, loading, unavailable }: {
   label: string; points: { t: number; v: number }[] | undefined; nodes: { t: number; v: number }[] | undefined; range: number; loading: boolean; unavailable: boolean;
 }) {
   if (unavailable) return null; // an older controller has no fleet history: leave the card out rather than show a blank
   const trend = trendOf(points, nodes);
+  const age = staleAge(points, false);
   const rangeLabel = FLEET_RANGES.find((r) => r.seconds === range)?.label ?? "";
   if (!trend) {
     return <StatCard label={label} value="–" tone="muted" hint={loading ? "Loading" : "Collecting: a few minutes of readings are needed"} />;
+  }
+  if (age !== undefined) {
+    return <StatCard label={label} value="–" tone="muted" hint={`No new readings. Last was ${Math.round(trend.latest)}%, ${ageWords(age)} ago`} />;
   }
   return (
     <StatCard label={label} value={`${Math.round(trend.latest)}%`} tone={levelTone(trend.latest)} change={trend.change} changeUnit=" pts" goodWhen="down"
