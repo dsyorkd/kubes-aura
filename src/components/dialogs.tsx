@@ -95,8 +95,9 @@ export function DialogView({ pending }: { pending: Pending }) {
           </label>
         )}
         <div className="mt-5 flex justify-end gap-2">
-          <Button variant="outline" onClick={() => done(spec.number ? null : false)}>Cancel</Button>
-          <Button autoFocus={!spec.number} variant={spec.danger ? "danger" : "default"} disabled={!valid} onClick={accept}>
+          {/* A destructive question starts on Cancel, so an Enter pressed by accident cannot confirm it. */}
+          <Button autoFocus={!!spec.danger && !spec.number} variant="outline" onClick={() => done(spec.number ? null : false)}>Cancel</Button>
+          <Button autoFocus={!spec.number && !spec.danger} variant={spec.danger ? "danger" : "default"} disabled={!valid} onClick={accept}>
             {spec.confirmLabel ?? "Confirm"}
           </Button>
         </div>
