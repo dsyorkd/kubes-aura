@@ -1,10 +1,12 @@
 import { CheckCircle2, Download } from "lucide-react";
-import { useCa, useCaMutations, useCertRequests } from "@/certs/hooks";
-import { Button, Card, Empty, ErrorState, Loading, StatusBadge, fmtTime } from "@/components/ui";
-import type { CertRequest, NameLimits } from "@/api/types";
+import { useCa, useCaMutations } from "@/certs/hooks";
+import { Button, Card, ErrorState, Loading } from "@/components/ui";
+import type { NameLimits } from "@/api/types";
 import { TrustNodes } from "@/certs/TrustNodes";
 import { ServiceCerts } from "@/certs/ServiceCerts";
 import { ReplaceAuthority } from "@/certs/ReplaceAuthority";
+import { Requests } from "@/certs/Requests";
+import CertKpis from "@/certs/CertKpis";
 
 /**
  * The fleet's own certificate authority: create it, check its fingerprint, and
@@ -24,6 +26,7 @@ export default function Certificates() {
           outside service. A certificate is only signed after you approve its request below.
         </p>
       </div>
+      {ca.data.exists && <CertKpis />}
       <AuthorityCard exists={ca.data.exists} fingerprint={ca.data.fingerprint} limits={ca.data.name_limits} />
       {ca.data.exists && <TrustCard />}
       {ca.data.exists && <TrustNodes />}
@@ -116,43 +119,5 @@ function TrustCard() {
         ))}
       </ul>
     </Card>
-  );
-}
-
-function Requests() {
-  const q = useCertRequests(true);
-  const { approve, deny } = useCaMutations();
-  if (q.isLoading) return <Loading />;
-  if (q.error || !q.data) return <ErrorState error={q.error} />;
-  const rows = q.data.requests;
-  const err = (approve.error ?? deny.error) as Error | null;
-  return (
-    <Card title="Certificate requests">
-      {rows.length === 0 ? <Empty>No requests yet. Nodes and services will show up here when they ask for a certificate.</Empty> : (
-        <ul className="divide-y divide-slate-700/60">
-          {rows.map((r) => <RequestRow key={r.id} r={r} busy={approve.isPending || deny.isPending} onApprove={() => approve.mutate(r.id)} onDeny={() => deny.mutate(r.id)} />)}
-        </ul>
-      )}
-      {err && <p role="alert" className="mt-2 text-sm text-rose-300">{err.message}</p>}
-    </Card>
-  );
-}
-
-function RequestRow({ r, busy, onApprove, onDeny }: { r: CertRequest; busy: boolean; onApprove: () => void; onDeny: () => void }) {
-  const wants = [...(r.names ?? []), ...(r.ips ?? [])].join(", ");
-  return (
-    <li className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
-      <div className="min-w-0">
-        <p className="font-medium text-slate-100">{r.label || "Certificate request"} <StatusBadge status={r.state} /></p>
-        <p className="break-all text-slate-400">Wants a {r.usage || "server and client"} certificate for {wants}</p>
-        <p className="text-xs text-slate-500">Asked {fmtTime(r.created_at)}{r.decided_at ? `, decided ${fmtTime(r.decided_at)}` : ""}{r.reason ? `: ${r.reason}` : ""}</p>
-      </div>
-      {r.state === "pending" && (
-        <div className="flex gap-2">
-          <Button onClick={onApprove} disabled={busy}>Approve</Button>
-          <Button variant="outline" onClick={onDeny} disabled={busy}>Deny</Button>
-        </div>
-      )}
-    </li>
   );
 }

@@ -43,7 +43,7 @@ describe("Certificates", () => {
     expect(out).toContain('href="/trust"');
     expect(out).toContain("Certificate Trust Settings"); // the iPhone step people miss
     expect(out).toContain("pi-03.fleet.home.arpa, 192.168.4.12");
-    expect(out.match(/Approve/g)).toHaveLength(1); // only the pending one
+    expect(out.match(/>Approve</g)).toHaveLength(1); // only the pending one
     expect(out).toContain("Deny");
   });
 

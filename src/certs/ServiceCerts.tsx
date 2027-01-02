@@ -1,7 +1,10 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { api } from "@/api/client";
+import { useIssuedCerts } from "./hooks";
+import { expiryOf, expiryWords } from "./summary";
+import { ProgressBar, type Tone } from "@/components/display";
 import { Button, Card, Empty, ErrorState, Loading, StatusBadge, fmtTime } from "@/components/ui";
 
 export interface IssuedCert { id: string; label: string; names?: string[] | null; ips?: string[] | null; serial: string; not_after: string; days_left: number; issued_by?: string }
@@ -37,6 +40,10 @@ export function issueRequest(label: string, names: string, ips: string, days: nu
   return { label: label.trim(), names: n, ips: i, ttl_days: days, csr: csr.trim() || undefined };
 }
 
+/** A year of validity fills the bar; the colour follows the warning window. */
+export const BAR_DAYS = 365;
+export const EXPIRY_TONE: Record<"expired" | "soon" | "ok" | "unknown", Tone> = { expired: "bad", soon: "warn", ok: "ok", unknown: "muted" };
+
 /** How a certificate's expiry reads on the list. */
 export function expiryTone(daysLeft: number, warnDays: number): "expired" | "soon" | "ok" {
   if (daysLeft < 0) return "expired";
@@ -55,7 +62,7 @@ function save(name: string, text: string) {
 /** Issues a certificate for a service outside the fleet, and lists every certificate with its expiry. */
 export function ServiceCerts() {
   const qc = useQueryClient();
-  const list = useQuery({ queryKey: ["ca", "issued"], queryFn: () => api.get<IssuedList>("/ca/issued") });
+  const list = useIssuedCerts();
   const [preset, setPreset] = useState(PRESETS[0]);
   const [label, setLabel] = useState(PRESETS[0].name);
   const [names, setNames] = useState("");
@@ -127,13 +134,16 @@ export function ServiceCerts() {
           (list.data.certificates ?? []).length === 0 ? <Empty>No certificates yet.</Empty> : (
             <ul className="divide-y divide-slate-700/60">
               {(list.data.certificates ?? []).map((c) => {
-                const tone = expiryTone(c.days_left, list.data.warn_days);
+                const e = expiryOf(c, list.data.warn_days);
+                const tone = e.state;
                 return (
                   <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
                     <div className="min-w-0">
-                      <p className="font-medium text-slate-100">{c.label} <StatusBadge status={tone === "ok" ? "active" : tone === "soon" ? "degraded" : "failed"} label={tone === "expired" ? "expired" : `${c.days_left} days left`} /></p>
+                      <p className="font-medium text-slate-100">{c.label} <StatusBadge status={tone === "ok" ? "active" : tone === "soon" ? "degraded" : tone === "expired" ? "failed" : "pending"} label={expiryWords(e)} /></p>
                       <p className="break-all text-slate-400">{[...(c.names ?? []), ...(c.ips ?? [])].join(", ")}</p>
-                      <p className="text-xs text-slate-500">Expires {fmtTime(c.not_after)}</p>
+                      <p className="text-xs text-slate-500">{Number.isFinite(Date.parse(c.not_after)) ? `Expires ${fmtTime(c.not_after)}` : "Expiry date not readable"}</p>
+                      <ProgressBar className="mt-1.5 max-w-xs" value={e.state === "unknown" ? 0 : e.days} total={BAR_DAYS} tone={EXPIRY_TONE[tone]}
+                        label={`Days left for ${c.label}, out of a year`} />
                     </div>
                     <Button variant="outline" onClick={() => reissue(c)}>Reissue</Button>
                   </li>
