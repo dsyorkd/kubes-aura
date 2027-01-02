@@ -231,3 +231,29 @@ export function layoutComponents(project: Project, layout: Layout): Component[] 
     return Array.from({ length: t.count }, () => ({ role: t.role, blurb: base?.blurb ?? "", minMemoryGB: base?.minMemoryGB ?? 1 }));
   });
 }
+
+/** Most copies of one part a custom layout may ask for. The build itself says when a combination cannot be built. */
+export const MAX_PER_ROLE = 4;
+
+/** Projects whose layout can be rearranged: built from parts that can be added or removed one at a time. */
+export const canCustomize = (p: Project) => !p.path && p.id !== "monitoring" && !!p.layouts?.length && !!(p.k8sDeploy || p.nodeDeploy);
+
+/** The parts a custom layout may use, front to back, in the order the project's own layouts list them. */
+export function customRoles(p: Project): string[] {
+  const roles: string[] = [];
+  for (const l of p.layouts ?? []) for (const t of l.tiers) if (!roles.includes(t.role)) roles.push(t.role);
+  return roles;
+}
+
+/** A layout with `role` set to `count` parts (0 to MAX_PER_ROLE), keeping the others and the order of the project's roles. */
+export function withCount(p: Project, tiers: Tier[], role: string, count: number): Tier[] {
+  const n = Math.min(MAX_PER_ROLE, Math.max(0, Math.round(count)));
+  return customRoles(p)
+    .map((r) => ({ role: r, count: r === role ? n : tiers.find((t) => t.role === r)?.count ?? 0 }))
+    .filter((t) => t.count > 0);
+}
+
+/** The layout a person made by rearranging `from`, as an ordinary layout the placement and build already understand. */
+export function customLayout(from: Layout, tiers: Tier[]): Layout {
+  return { id: "custom", title: "Your own layout", blurb: `Starts from "${from.title}", changed by you.`, tiers };
+}

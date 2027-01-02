@@ -4,7 +4,8 @@ import { Check, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { Cluster, PiNode } from "@/api/types";
 import { ramLabel, planOnCluster, planOnNodes, verdict, type Pins } from "./placement";
-import { layoutComponents, type Component, type Project } from "./catalog";
+import { canCustomize, customLayout, layoutComponents, type Component, type Layout, type Project, type Tier } from "./catalog";
+import LayoutEditor from "./LayoutEditor";
 import { Field, inputClass } from "@/components/ui";
 import ClusterDeploy from "./ClusterDeploy";
 import NodeDeploy from "./NodeDeploy";
@@ -23,7 +24,11 @@ export default function PlacementPicker({ project, nodes, clusters }: { project:
   const [layoutId, setLayoutId] = useState(layouts[0]?.id);
   const [target, setTarget] = useState<"nodes" | number>("nodes");
   const [pins, setPins] = useState<Pins>({});
-  const layout = layouts.find((l) => l.id === layoutId) ?? layouts[0];
+  // A custom layout remembers which ready-made layout it started from, so it can be reset.
+  const [mine, setMine] = useState<{ from: Layout; tiers: Tier[] } | undefined>();
+  const editing = layoutId === "custom" && mine !== undefined;
+  const layout: Layout | undefined = editing ? customLayout(mine.from, mine.tiers) : layouts.find((l) => l.id === layoutId) ?? layouts[0];
+  const shape = layout ? layout.tiers.map((t) => `${t.role}:${t.count}`).join(",") : "";
   const comps = useMemo(() => (layout ? layoutComponents(project, layout) : project.components), [project, layout]);
   const plan = useMemo(() => planOnNodes(comps, nodes, pins), [comps, nodes, pins]);
   const running = clusters.filter(runnable);
@@ -32,17 +37,26 @@ export default function PlacementPicker({ project, nodes, clusters }: { project:
 
   return (
     <div className="space-y-4">
-      {layouts.length > 1 && (
+      {(layouts.length > 1 || canCustomize(project)) && (
         <div className="flex flex-wrap gap-2" role="group" aria-label="Layout">
           {layouts.map((l) => (
-            <button key={l.id} type="button" aria-pressed={l.id === layout?.id}
-              onClick={() => { setLayoutId(l.id); setPins({}); }}
-              className={clsx("rounded-full border px-3 py-1 text-sm", l.id === layout?.id ? "border-indigo-500 dark:bg-indigo-950 dark:text-indigo-300" : "dark:border-slate-700")}>
+            <button key={l.id} type="button" aria-pressed={!editing && l.id === layout?.id}
+              onClick={() => { setLayoutId(l.id); setMine(undefined); setPins({}); }}
+              className={clsx("rounded-full border px-3 py-1 text-sm", !editing && l.id === layout?.id ? "border-indigo-500 dark:bg-indigo-950 dark:text-indigo-300" : "dark:border-slate-700")}>
               {l.title}
             </button>
           ))}
+          {canCustomize(project) && (
+            <button type="button" aria-pressed={editing}
+              onClick={() => { const from = layouts.find((l) => l.id === layoutId) ?? mine?.from ?? layouts[0]; if (!from) return; setMine((m) => m ?? { from, tiers: from.tiers }); setLayoutId("custom"); setPins({}); }}
+              className={clsx("rounded-full border border-dashed px-3 py-1 text-sm", editing ? "border-violet-400 dark:bg-violet-950 dark:text-violet-300" : "dark:border-slate-700")}>
+              Make your own
+            </button>
+          )}
         </div>
       )}
+
+      {editing && <LayoutEditor project={project} start={mine.from} tiers={mine.tiers} onChange={(tiers) => { setMine({ from: mine.from, tiers }); setPins({}); }} />}
 
       <div className="flex flex-wrap gap-2" role="group" aria-label="Where to run it">
         <TargetButton active={target === "nodes"} onClick={() => setTarget("nodes")}>On separate nodes</TargetButton>
@@ -76,9 +90,9 @@ export default function PlacementPicker({ project, nodes, clusters }: { project:
               </li>
             ))}
           </ul>
-          <Result ok={plan.ok} good={`Everything fits on ${comps.length} of your ${nodes.length} nodes.`} bad={plan.summary} />
+          <Result ok={plan.ok && comps.length > 0} good={`Everything fits on ${comps.length} of your ${nodes.length} nodes.`} bad={comps.length === 0 ? "Add at least one part." : plan.summary} />
           {plan.ok && project.path && <Link className="text-sm underline dark:text-indigo-400" to={project.path}>Open the guided build</Link>}
-          {plan.ok && !project.path && project.nodeDeploy && <NodeDeploy plan={plan} nodes={nodes} projectId={project.id} />}
+          {plan.ok && comps.length > 0 && !project.path && project.nodeDeploy && <NodeDeploy key={shape} plan={plan} nodes={nodes} projectId={project.id} />}
           {plan.ok && !project.path && !project.nodeDeploy && project.k8sDeploy && (
             <p className="text-sm text-slate-500">Building this onto separate nodes isn't ready yet. Pick a cluster above to build it now.</p>
           )}
@@ -86,7 +100,7 @@ export default function PlacementPicker({ project, nodes, clusters }: { project:
       ) : clusterPlan && (
         <>
           <Result ok={clusterPlan.ok} good={clusterPlan.reason} bad={clusterPlan.reason} />
-          {clusterPlan.ok && <ClusterSection project={project} comps={comps} cluster={clusterPlan.cluster} members={clusterPlan.members} />}
+          {clusterPlan.ok && comps.length > 0 && <ClusterSection key={shape} project={project} comps={comps} cluster={clusterPlan.cluster} members={clusterPlan.members} />}
         </>
       )}
     </div>
