@@ -5,6 +5,7 @@ import { StatusDot, filterRows } from "@/components/display";
 import { Empty, inputClass } from "@/components/ui";
 import { GROUP_LABEL, GROUP_TONE, clusterGroup, type ClusterGroup } from "@/lib/clusterState";
 
+/** Servers and workers per cluster id. `undefined` means the node list is not available; a loaded list that has no node for a cluster means it has none. */
 type Members = Map<number, { servers: number; workers: number }> | undefined;
 
 const FILTERS: { value: "" | ClusterGroup; label: string }[] = [
@@ -30,7 +31,7 @@ export default function ClusterCards({ clusters, members }: { clusters: Cluster[
       </div>
       {shown.length === 0 ? <Empty>No clusters match.</Empty> : (
         <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {shown.map((c) => <li key={c.id} className="min-w-0"><ClusterCard cluster={c} members={members?.get(c.id)} /></li>)}
+          {shown.map((c) => <li key={c.id} className="min-w-0"><ClusterCard cluster={c} members={members ? (members.get(c.id) ?? { servers: 0, workers: 0 }) : undefined} /></li>)}
         </ul>
       )}
     </div>

@@ -33,7 +33,7 @@ export default function Clusters() {
             </div>
           )}
           {nodes.error && <p role="status" className="text-xs text-amber-300">Node counts are unavailable right now ({nodes.error instanceof Error ? nodes.error.message : "the node list could not be read"}). The clusters below are still current.</p>}
-          <ClusterCards clusters={list} members={nodes.data ? membersByCluster(nodes.data.nodes) : undefined} />
+          <ClusterCards clusters={list} members={nodes.data && !nodes.error ? membersByCluster(nodes.data.nodes) : undefined} />
         </>
       )}
     </div>

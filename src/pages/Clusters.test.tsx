@@ -54,4 +54,10 @@ describe("Clusters", () => {
     expect(out).toContain("No clusters yet.");
     expect(out).not.toContain("Healthy");
   });
+
+  it("shows 0 nodes, not a dash, when the node list loaded and the cluster has none", () => {
+    const out = render(mixed, []);
+    expect(out).toMatch(/Nodes<\/dt><dd[^>]*>0<\/dd><dd[^>]*>0 servers/);
+    expect(out).not.toMatch(/Nodes<\/dt><dd[^>]*>–<\/dd>/);
+  });
 });
