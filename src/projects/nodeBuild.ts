@@ -196,6 +196,23 @@ export function withoutSetupSettings(settings: Record<string, string>, error: un
   return rest;
 }
 
+/** The settings an older agent does not know, in the order they are tried. */
+export type Unsupported = "setup" | "memory" | "bind";
+
+/**
+ * For an agent that refused a setting it does not know: the same settings without that one feature, and which it was.
+ * Only one feature is removed per call, so an agent that is older in several ways is retried until it accepts the
+ * request. Returns null when the error is about something else.
+ */
+export function withoutUnsupported(settings: Record<string, string>, error: unknown): { settings: Record<string, string>; dropped: Unsupported } | null {
+  const noSetup = withoutSetupSettings(settings, error);
+  if (noSetup) return { settings: noSetup, dropped: "setup" };
+  const uncapped = withoutMemoryLimit(settings, error);
+  if (uncapped) return { settings: uncapped, dropped: "memory" };
+  const older = withoutBindAddress(settings, error);
+  return older ? { settings: older, dropped: "bind" } : null;
+}
+
 function baseSettingsFor(part: NodePart, all: NodePart[], s: BuildSettings): Record<string, string> {
   if (part.app === "mariadb") {
     const dbs = all.filter((p) => p.app === "mariadb");

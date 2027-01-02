@@ -8,7 +8,7 @@ import { useAuth } from "@/auth/AuthContext";
 import { Button, Field, StatusBadge, inputClass } from "@/components/ui";
 import { makePassword } from "./k8sdeploy";
 import {
-  APPS_OF, buildProblems, isExistingData, kindOf, labelOfApp, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, removalOrder, limitDropped, settingsFor, siteUrl, withoutBindAddress, withoutMemoryLimit, withoutSetupSettings,
+  APPS_OF, buildProblems, isExistingData, kindOf, labelOfApp, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, removalOrder, limitDropped, settingsFor, siteUrl, withoutUnsupported,
   withDataChoice, type BuildSettings, type NodePart, type PartApp, type Phases,
 } from "./nodeBuild";
 import { usableNodes } from "./catalog";
@@ -72,38 +72,24 @@ export default function NodeDeploy({ plan, nodes, projectId }: { plan: NodePlan;
       requested.current.add(part.key);
       const settings = withDataChoice(settingsFor(part, pending.parts, pending.settings), build.refused.has(part.key) ? build.dataChoice : null);
       const named = (e: unknown) => addProblem(`${part.label} on ${part.node.name} could not be started: ${messageOf(e)}`);
-      deploy.mutateAsync({ nodeId: part.node.id, app: part.app, settings }).catch((error) => {
-        if (isExistingData(error)) { // the node has old data: wait for the person's choice, then send this part again
-          build.refused.add(part.key);
-          build.dataChoice = null;
-          redraw((n) => n + 1);
-          return;
-        }
-        const noSetup = withoutSetupSettings(settings, error); // an agent from before WordPress setup was finished on deploy
-        if (noSetup) {
-          // Nothing was handed over, so the password shown would belong to no administrator: forget it.
-          dropAdminHandover(build, projectId);
-          redraw((n) => n + 1);
-          return deploy.mutateAsync({ nodeId: part.node.id, app: part.app, settings: noSetup }).catch(named);
-        }
-        const uncapped = withoutMemoryLimit(settings, error); // an agent from before memory limits: deploy without one
-        if (uncapped) {
-          limitDropped.add(part.node.name);
-          redraw((n) => n + 1);
-          return deploy.mutateAsync({ nodeId: part.node.id, app: part.app, settings: uncapped }).catch((again) => {
-            const olderToo = withoutBindAddress(uncapped, again); // such an agent may also predate bind_address
-            if (!olderToo) return named(again);
-            olderAgents.add(part.node.name);
+      const send = (withSettings: Record<string, string>, left: number): Promise<unknown> =>
+        deploy.mutateAsync({ nodeId: part.node.id, app: part.app, settings: withSettings }).catch((error) => {
+          if (isExistingData(error)) { // the node has old data: wait for the person's choice, then send this part again
+            build.refused.add(part.key);
+            build.dataChoice = null;
             redraw((n) => n + 1);
-            return deploy.mutateAsync({ nodeId: part.node.id, app: part.app, settings: olderToo }).catch(named);
-          });
-        }
-        const older = withoutBindAddress(settings, error); // an agent from before the bind_address setting
-        if (!older) return named(error);
-        olderAgents.add(part.node.name);
-        redraw((n) => n + 1);
-        return deploy.mutateAsync({ nodeId: part.node.id, app: part.app, settings: older }).catch(named);
-      });
+            return;
+          }
+          // An older agent refuses a setting it does not know. Drop that one feature and try again, until it accepts.
+          const next = left > 0 ? withoutUnsupported(withSettings, error) : null;
+          if (!next) return named(error);
+          if (next.dropped === "setup") dropAdminHandover(build, projectId); // nothing was handed over, so the password shown would belong to no administrator
+          else if (next.dropped === "memory") limitDropped.add(part.node.name);
+          else olderAgents.add(part.node.name);
+          redraw((n) => n + 1);
+          return send(next.settings, left - 1);
+        });
+      send(settings, 3);
     }
   }, [step, deploy, pending, build, projectId]);
   // The administrator password is shown once and kept nowhere: leaving before it is saved would lock the person out.

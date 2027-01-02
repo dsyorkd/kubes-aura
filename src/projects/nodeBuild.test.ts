@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AppStatus, PiNode } from "@/api/types";
 import { PROJECTS, layoutComponents } from "./catalog";
-import { buildProblems, memoryLimitProblem, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, removalOrder, settingsFor, siteUrl, webOnlySettings, withoutBindAddress, withoutMemoryLimit, withoutSetupSettings, type BuildSettings, type NodePart, type PartApp, type Phases } from "./nodeBuild";
+import { buildProblems, memoryLimitProblem, monitoringBuildProblems, monitoringParts, nextStep, nodesTouched, partsFrom, removalOrder, settingsFor, siteUrl, webOnlySettings, withoutBindAddress, withoutMemoryLimit, withoutSetupSettings, withoutUnsupported, type BuildSettings, type NodePart, type PartApp, type Phases } from "./nodeBuild";
 import { planOnNodes } from "./placement";
 
 const GB = 1024 ** 3;
@@ -76,6 +76,35 @@ describe("withoutMemoryLimit", () => {
     expect(withoutMemoryLimit(both, new Error("unknown setting bind_address"))).toBeNull();
     expect(withoutMemoryLimit({ port: "1" }, new Error("unknown setting memory_limit"))).toBeNull();
     expect(withoutMemoryLimit(both, new Error("connection refused"))).toBeNull();
+  });
+});
+
+describe("withoutUnsupported", () => {
+  const unknown = (name: string) => new Error(`unknown setting "${name}"`);
+  const all = { admin_password: "p", admin_user: "admin", memory_limit: "512m", bind_address: "10.0.0.2", web_port: "8082" };
+
+  it("removes one feature per attempt, so an agent older in several ways is retried until it accepts", () => {
+    let settings: Record<string, string> = all;
+    const order: string[] = [];
+    // An agent that predates all three refuses them one after another, whichever the request still carries first.
+    for (const refusal of ["admin_password", "memory_limit", "bind_address"]) {
+      const next = withoutUnsupported(settings, unknown(refusal));
+      expect(next).not.toBeNull();
+      order.push(next!.dropped);
+      settings = next!.settings;
+    }
+    expect(order).toEqual(["setup", "memory", "bind"]);
+    expect(settings).toEqual({ web_port: "8082" });
+  });
+  it("works in the other order too: memory refused first, then the setup settings", () => {
+    const first = withoutUnsupported(all, unknown("memory_limit"))!;
+    expect(first.dropped).toBe("memory");
+    const second = withoutUnsupported(first.settings, unknown("admin_password"))!;
+    expect(second.dropped).toBe("setup");
+    expect(second.settings).toEqual({ bind_address: "10.0.0.2", web_port: "8082" });
+  });
+  it("gives up on an error about something else", () => {
+    expect(withoutUnsupported(all, new Error("connection refused"))).toBeNull();
   });
 });
 
